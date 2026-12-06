@@ -1,18 +1,27 @@
 import { createClient } from "@supabase/supabase-js";
 import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
-import { normName } from "@/lib/supabase";
+import { normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Row = { id: string; name_kanji: string; visit_at: string | null; second_interview_at: string | null };
+type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "visit_at" | "second_interview_at" | "start_available" | StepKey>;
 
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
-function fmt(e: TTEvent) {
-  const ms = e.start_at < 1e12 ? e.start_at * 1000 : e.start_at;
-  const d = new Date(ms + 9 * 3600 * 1000); // JST
+const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
+function fmt(e: TTEvent, withTime = true) {
+  const d = new Date(ms(e) + 9 * 3600 * 1000); // JST
   const s = `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`;
-  return e.all_day ? s : `${s} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return e.all_day || !withTime ? s : `${s} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+// 件名から予定の種類を判定
+//  「スタート」→ スタート予定日 / 「電話」→ 一次面談（通過なら一次通過）/ 🔥 → 来社（二次面接）
+function kind(title: string): "start" | "phone" | "visit" | null {
+  if (/スタート/.test(title)) return "start";
+  if (/電話/.test(title)) return "phone";
+  if (/🔥|来社|二次/.test(title)) return "visit";
+  return null;
 }
 
 export async function POST() {
@@ -25,58 +34,104 @@ export async function POST() {
     const calId = await ttCalendarId(session, TIMETREE_CALENDAR);
     const all = await ttEvents(session, calId);
 
-    // 直近60日〜先90日の予定だけ
     const now = Date.now();
-    const events = all.filter((e) => {
-      const ms = e.start_at < 1e12 ? e.start_at * 1000 : e.start_at;
-      return ms > now - 60 * 864e5 && ms < now + 90 * 864e5;
-    });
+    const events = all
+      .filter((e) => ms(e) > now - 60 * 864e5 && ms(e) < now + 90 * 864e5)
+      .sort((a, b) => ms(a) - ms(b)); // 古い順に処理し、新しい予定で上書き
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const people: Row[] = [];
+    const cols = ["id", "name_kanji", "name_kana", "age", "visit_at", "second_interview_at", "start_available", ...STEPS.map((s) => s.key)];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb
-        .from("applicants")
-        .select("id,name_kanji,visit_at,second_interview_at")
-        .range(from, from + 999);
+      const { data, error } = await sb.from("applicants").select(cols.join(",")).range(from, from + 999);
       if (error) throw new Error(error.message);
-      people.push(...((data ?? []) as Row[]));
+      people.push(...((data ?? []) as unknown as Row[]));
       if (!data || data.length < 1000) break;
     }
-    const byName = new Map<string, Row[]>();
-    for (const p of people) {
-      const n = normName(p.name_kanji);
-      if (n.length < 2) continue;
-      byName.set(n, [...(byName.get(n) ?? []), p]);
-    }
-    const names = [...byName.keys()].sort((a, b) => b.length - a.length);
 
-    const updated: { name: string; field: string; value: string; title: string }[] = [];
+    // 名前（漢字・カナ）→ 人 の索引。3文字以上のみ（担当者名などの誤一致を防ぐ）
+    const index = new Map<string, Row[]>();
+    const add = (k: string, p: Row) => {
+      if (k.length < 3) return;
+      const list = index.get(k) ?? [];
+      if (!list.includes(p)) index.set(k, [...list, p]);
+    };
+    for (const p of people) {
+      add(normName(p.name_kanji), p);
+      add(normKana(p.name_kana), p);
+    }
+    const keys = [...index.keys()].sort((a, b) => b.length - a.length);
+
+    const changes = new Map<string, { p: Row; patch: Partial<Applicant>; notes: string[] }>();
     const unmatched: string[] = [];
     const ambiguous: string[] = [];
+
     for (const e of events) {
-      const text = normName(`${e.title ?? ""} ${e.note ?? ""}`);
-      const name = names.find((n) => text.includes(n));
-      if (!name) {
-        unmatched.push(`${fmt(e)} ${e.title}`);
+      const title = e.title ?? "";
+      const k = kind(title);
+      if (!k) continue; // 担当者のシフト等は無視
+      const text = normKana(`${title} ${e.note ?? ""}`);
+      const key = keys.find((n) => text.includes(n));
+      if (!key) {
+        unmatched.push(`${fmt(e)} ${title}`);
         continue;
       }
-      const rows = byName.get(name)!;
+      let rows = index.get(key)!;
       if (rows.length > 1) {
-        ambiguous.push(`${fmt(e)} ${e.title}（同名${rows.length}人）`);
-        continue;
+        const age = /[(（](\d{2})[)）]/.exec(title)?.[1];
+        const byAge = age ? rows.filter((r) => r.age === age) : [];
+        if (byAge.length === 1) rows = byAge;
+        else {
+          ambiguous.push(`${fmt(e)} ${title}（同名${rows.length}人）`);
+          continue;
+        }
       }
       const p = rows[0];
-      const field = /二次/.test(e.title ?? "") ? "second_interview_at" : "visit_at";
-      const value = fmt(e);
-      if (p[field] === value) continue;
-      const { error } = await sb.from("applicants").update({ [field]: value }).eq("id", p.id);
+      const c = changes.get(p.id) ?? { p, patch: {}, notes: [] };
+      const cur = { ...p, ...c.patch } as Row;
+      const past = ms(e) <= now;
+
+      if (k === "start") {
+        c.patch.start_available = fmt(e, false);
+        c.notes.push(`スタート予定日 ${fmt(e, false)}`);
+      } else if (k === "phone") {
+        if (/通過/.test(title) && !cur.pass_first) {
+          Object.assign(c.patch, pick(applyStep(cur, 0, true)));
+          c.notes.push("一次通過✓");
+        }
+      } else if (k === "visit") {
+        c.patch.second_interview_at = fmt(e);
+        c.patch.visit_at = fmt(e);
+        c.notes.push(`二次面接 ${fmt(e)}`);
+        const notCame = /来ず|リスケ|仮|辞退|キャンセル/.test(title);
+        if (past && !notCame && !cur.visited) {
+          Object.assign(c.patch, pick(applyStep({ ...cur, ...c.patch } as Row, 1, true)));
+          c.notes.push("来社✓");
+        }
+        if (/(^|[^ン])クローズ/.test(title) && !/アンクロ/.test(title) && !cur.hired) {
+          Object.assign(c.patch, pick(applyStep({ ...cur, ...c.patch } as Row, 2, true)));
+          c.notes.push("採用✓");
+        }
+      }
+      changes.set(p.id, c);
+    }
+
+    const updated: { name: string; notes: string }[] = [];
+    for (const { p, patch, notes } of changes.values()) {
+      const merged = { ...p, ...patch } as Row;
+      const diff = Object.fromEntries(Object.entries(patch).filter(([k, v]) => p[k as keyof Row] !== v));
+      if (!Object.keys(diff).length) continue;
+      if (STEPS.some((s) => s.key in diff)) diff.stage = deriveStage(merged);
+      const { error } = await sb.from("applicants").update(diff).eq("id", p.id);
       if (error) throw new Error(error.message);
-      p[field] = value;
-      updated.push({ name: p.name_kanji, field: field === "visit_at" ? "来社日時" : "二次面接日時", value, title: e.title });
+      updated.push({ name: p.name_kanji, notes: [...new Set(notes)].join(" / ") });
     }
     return Response.json({ total: events.length, updated, unmatched: unmatched.slice(0, 50), ambiguous });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
+}
+
+function pick(a: Pick<Applicant, StepKey>) {
+  return Object.fromEntries(STEPS.map((s) => [s.key, a[s.key]])) as Pick<Applicant, StepKey>;
 }

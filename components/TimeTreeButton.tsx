@@ -5,7 +5,7 @@ import { useState } from "react";
 type Result = {
   error?: string;
   total?: number;
-  updated?: { name: string; field: string; value: string; title: string }[];
+  updated?: { name: string; notes: string }[];
   unmatched?: string[];
   ambiguous?: string[];
 };
@@ -48,7 +48,7 @@ export default function TimeTreeButton() {
                 <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
                   {r.updated.map((u, i) => (
                     <li key={i}>
-                      {u.name}：{u.field}を {u.value} に
+                      {u.name}：{u.notes}
                     </li>
                   ))}
                 </ul>
