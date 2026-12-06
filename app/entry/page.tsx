@@ -292,7 +292,7 @@ export default function EntryPage() {
               </ul>
             </>
           ) : (
-            <p className="font-semibold text-green-800">✓ 重複なし</p>
+            <p className="font-semibold text-green-800">{sheetErr ? "✓ アプリ内は重複なし（スプシは未確認）" : "✓ 重複なし"}</p>
           )}
           {sheetErr && <p className="mt-2 text-xs text-rose-600">スプシ確認できず: {sheetErr}</p>}
         </section>
