@@ -110,7 +110,7 @@ export type TextKey = {
   [K in keyof Applicant]: Applicant[K] extends string | null ? K : never;
 }[keyof Applicant];
 
-export const AREAS = ["大阪", "東京", "地方"];
+export const AREAS = ["大阪", "東京", "地方", "その他", "不明"];
 
 // 旧項目（折りたたみ表示）
 export const LEGACY_FIELDS: { key: TextKey; label: string }[] = [
@@ -186,8 +186,14 @@ export function endLabel(a: { end_type?: string | null }): EndType {
 
 // ===== 入力フォームの項目（1列表示・選択式） =====
 export const PREFS = "北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県,海外".split(",");
-export const SOURCES = ["Airwork", "エン転職", "type", "女の転職", "バイトル", "Indeed", "スポジョバ", "Wantedly", "タイミー", "doda", "HP", "インスタ", "学生交流会", "DOMO", "紹介", "その他"];
-export const JOBS = ["動画編集", "webデザイン", "SNSマーケター", "一般事務", "企画営業", "社長秘書", "コールセンター", "人材コーディネーター", "イベント", "動画クリエイター", "その他"];
+// 応募管理スプシ（Antrace）のプルダウンと同じ表記
+export const SOURCES = ["バイトル", "エン転職", "Indeed", "type", "スポジョバ", "紹介", "doda", "HP", "Form", "Wantedly", "インスタ", "マッハ", "女の転職", "学生交流会", "Airワーク"];
+export const JOBS = ["動画", "SNS", "人材", "WEB", "イベント", "コルセン", "事務", "起業", "不明", "ライバー", "秘書", "企画営業", "スポーツ"];
+// 長い表記・旧表記 → プルダウンの表記
+const ALIASES: Record<string, string> = {
+  airwork: "Airワーク", エアワーク: "Airワーク", wantedlly: "Wantedly",
+  コールセンター: "コルセン", webデザイン: "WEB", webデザイナー: "WEB",
+};
 export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
 export const OTHER_APPS = ["なし", "あり", "不明"];
 export const GENDERS = ["男", "女"];
@@ -247,6 +253,8 @@ export function fitOption(v: string | null | undefined, options: readonly string
     if (/なし|無|ない|no/.test(x)) return "なし";
     if (/あり|有|社|yes|\d/.test(x)) return "あり";
   }
+  const alias = Object.entries(ALIASES).find(([k]) => x.startsWith(n(k)));
+  if (alias && options.includes(alias[1])) return alias[1];
   const base = (o: string) => n(o).replace(/[都府県]$/, "");
   return (
     options.find((o) => n(o) === x) ||
