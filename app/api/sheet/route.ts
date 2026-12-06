@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     else if (/doPost|関数が見つかりません|Script function not found/i.test(text)) hint = "：doPost が見つかりません（最新のコードでデプロイし直してください）";
     else if (res.status === 404) hint = "：GAS_URL が間違っています";
     return Response.json(
-      { error: `スプシ連携の応答が不正です (${firstStatus}→${res.status})${hint}`, debug: { url: url.replace(/(\/s\/.{6}).*(.{4}\/\w+)$/, "$1…$2"), loc: loc?.slice(0, 50) }, detail: text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) },
+      { error: `スプシ連携の応答が不正です (${firstStatus}→${res.status})${hint}`, detail: text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) },
       { status: 502 }
     );
   }
