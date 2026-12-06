@@ -15,6 +15,10 @@ create table if not exists applicants (
   phone text,
   source text,              -- 媒体
   desired_job text,         -- 希望職種
+  other_applications text,  -- 他社応募
+  visit_at text,            -- 来社日時
+  impression text,          -- 感想
+  apply_date text,          -- 応募日
   job text,                 -- 業種/職
   location text,            -- 面接場所/エリア
   staff text,               -- 対応者/最終担当

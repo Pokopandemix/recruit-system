@@ -48,6 +48,10 @@ export type Applicant = {
   email: string | null;
   source: string | null;
   desired_job: string | null;
+  other_applications: string | null;
+  visit_at: string | null;
+  impression: string | null;
+  apply_date: string | null;
   job: string | null;
   location: string | null;
   staff: string | null;
@@ -119,6 +123,11 @@ export const BASIC_FIELDS: { key: TextKey; label: string; type?: string; placeho
   { key: "job", label: "お仕事" },
   { key: "start_available", label: "スタート予定日", placeholder: "例: 1/5" },
   { key: "second_interview_at", label: "二次面接日時", placeholder: "例: 12/3 14:00" },
+  { key: "apply_date", label: "応募日" },
+  { key: "residence", label: "住まい" },
+  { key: "other_applications", label: "他社応募" },
+  { key: "visit_at", label: "来社日時" },
+  { key: "impression", label: "感想" },
 ];
 
 export const AREAS = ["大阪", "東京"];
@@ -149,3 +158,32 @@ export const LEGACY_FIELDS: { key: TextKey; label: string }[] = [
   { key: "apply_month", label: "月" },
   { key: "apply_id", label: "応募ID" },
 ];
+
+// 応募管理（スクショ読み取り）の項目
+export const ENTRY_FIELDS: { key: TextKey; label: string; type?: string; multiline?: boolean }[] = [
+  { key: "name_kanji", label: "名前（漢字）" },
+  { key: "name_kana", label: "名前（カナ）" },
+  { key: "gender", label: "性別" },
+  { key: "age", label: "年齢", type: "number" },
+  { key: "phone", label: "電話番号", type: "tel" },
+  { key: "residence", label: "住まい" },
+  { key: "source", label: "応募媒体" },
+  { key: "desired_job", label: "希望職種" },
+  { key: "days_per_week", label: "週の勤務日数" },
+  { key: "job", label: "お仕事" },
+  { key: "other_applications", label: "他社応募" },
+  { key: "start_available", label: "スタート可能日" },
+  { key: "visit_at", label: "来社日時" },
+  { key: "impression", label: "感想", multiline: true },
+  { key: "memo", label: "メモ", multiline: true },
+];
+
+export type EntryData = Partial<Record<TextKey, string>>;
+
+export const normName = (s?: string | null) => (s ?? "").replace(/[\s\u3000]/g, "");
+export const normKana = (s?: string | null) =>
+  normName(s).replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+export const normPhone = (s?: string | null) => {
+  const d = (s ?? "").replace(/\D/g, "");
+  return d.length === 10 && /^[789]/.test(d) ? "0" + d : d;
+};

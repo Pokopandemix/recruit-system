@@ -32,6 +32,7 @@ export default function HomePage() {
         `name_kanji.ilike.${term},name_kana.ilike.${term},phone.ilike.${term}`
       );
     }
+    query = query.eq("pass_first", true);
     if (stage !== "all") query = query.eq("stage", stage);
     if (onlyActive) query = query.eq("active", true);
 
@@ -59,7 +60,7 @@ export default function HomePage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold">応募者一覧</h1>
+        <h1 className="text-lg font-bold">採用管理（一次通過以降）</h1>
         <Link
           href="/applicants/new"
           className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white"
@@ -82,7 +83,7 @@ export default function HomePage() {
           className="flex-1 rounded-lg border px-2 py-2 text-sm"
         >
           <option value="all">全ステータス</option>
-          {STAGES.map((s) => (
+          {STAGES.slice(1).map((s) => (
             <option key={s} value={s}>
               {s}
             </option>
