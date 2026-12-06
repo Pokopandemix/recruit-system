@@ -12,7 +12,6 @@ import {
   applyStep,
   deriveStage,
   type Applicant,
-  type StatusHistory,
   type TextKey,
 } from "@/lib/supabase";
 import StatusBadge from "@/components/StatusBadge";
@@ -25,20 +24,10 @@ export default function ApplicantDetailPage() {
   const router = useRouter();
 
   const [a, setA] = useState<Applicant | null>(null);
-  const [history, setHistory] = useState<StatusHistory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-
-  async function loadHistory() {
-    const { data } = await supabase
-      .from("status_history")
-      .select("*")
-      .eq("applicant_id", id)
-      .order("changed_at", { ascending: false });
-    setHistory((data ?? []) as StatusHistory[]);
-  }
 
   useEffect(() => {
     (async () => {
@@ -46,7 +35,6 @@ export default function ApplicantDetailPage() {
       const { data, error } = await supabase.from("applicants").select("*").eq("id", id).single();
       if (error) setError(error.message);
       else setA(data as Applicant);
-      await loadHistory();
       setLoading(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +65,6 @@ export default function ApplicantDetailPage() {
       return;
     }
     flash(`${STEPS[index].label}を${checked ? "チェック" : "解除"}しました`);
-    loadHistory();
   }
 
   async function toggleActive(active: boolean) {
@@ -227,23 +214,6 @@ export default function ApplicantDetailPage() {
         </div>
         {a.sources && <p className="mt-3 text-xs text-gray-400">取込元: {a.sources}</p>}
       </details>
-
-      {/* 履歴 */}
-      <section className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-semibold text-gray-500">ステータス履歴</h2>
-        {history.length === 0 ? (
-          <p className="text-sm text-gray-500">履歴はありません。</p>
-        ) : (
-          <ol className="space-y-2">
-            {history.map((h) => (
-              <li key={h.id} className="flex items-center gap-3 text-sm">
-                <StatusBadge stage={h.stage} />
-                <span className="text-gray-500">{new Date(h.changed_at).toLocaleString("ja-JP")}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
 
       <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur">
         <button
