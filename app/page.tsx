@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
-import { supabase, STAGES, type Applicant } from "@/lib/supabase";
+import { supabase, STAGES, searchFilter, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
@@ -27,12 +27,8 @@ export default function HomePage() {
       .order("updated_at", { ascending: false })
       .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
-    if (q.trim()) {
-      const term = `%${q.trim()}%`;
-      query = query.or(
-        `name_kanji.ilike.${term},name_kana.ilike.${term},phone.ilike.${term}`
-      );
-    }
+    const f = searchFilter(q);
+    if (f) query = query.or(f);
     query = query.eq("pass_first", true);
     if (stage !== "all") query = query.eq("stage", stage);
     if (onlyActive) query = query.eq("active", true);

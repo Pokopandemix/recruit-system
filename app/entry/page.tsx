@@ -10,6 +10,7 @@ import {
   normName,
   normKana,
   normPhone,
+  searchFilter,
   type Applicant,
   type EntryData,
 } from "@/lib/supabase";
@@ -334,10 +335,8 @@ function RecentEntries() {
         .eq("pass_first", false)
         .order("created_at", { ascending: false })
         .limit(50);
-      if (q.trim()) {
-        const s = q.trim();
-        query = query.or(`name_kanji.ilike.*${s}*,name_kana.ilike.*${s}*,phone.ilike.*${s}*`);
-      }
+      const f = searchFilter(q);
+      if (f) query = query.or(f);
       const { data } = await query;
       setRows((data ?? []) as Applicant[]);
     }, 300);

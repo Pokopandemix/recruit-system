@@ -187,3 +187,22 @@ export const normPhone = (s?: string | null) => {
   const d = (s ?? "").replace(/\D/g, "");
   return d.length === 10 && /^[789]/.test(d) ? "0" + d : d;
 };
+
+// あいまい検索用の or 条件。スペースの有無・ひらがな/カタカナの違いを吸収する
+export function searchFilter(q: string): string | null {
+  const s = normName(q).replace(/[,()*%\\]/g, "");
+  if (!s) return null;
+  const fuzzy = (t: string) => `*${[...t].join("*")}*`;
+  const kata = normKana(s);
+  const hira = kata.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  const ors = [
+    `name_kanji.ilike.${fuzzy(s)}`,
+    `name_kana.ilike.${fuzzy(kata)}`,
+    `name_kana.ilike.${fuzzy(hira)}`,
+    `name_kanji.ilike.${fuzzy(kata)}`,
+    `name_kanji.ilike.${fuzzy(hira)}`,
+  ];
+  const digits = s.replace(/\D/g, "");
+  if (digits.length >= 3) ors.push(`phone.ilike.*${digits}*`);
+  return [...new Set(ors)].join(",");
+}
