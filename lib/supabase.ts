@@ -391,7 +391,7 @@ export async function autoDropStale(): Promise<number> {
 
 // 大阪＝紫、東京＝黄色の行背景
 export function areaRow(location?: string | null): string {
-  if (location === "大阪") return "bg-purple-50";
-  if (location === "東京") return "bg-yellow-50";
+  if (location === "大阪") return "bg-purple-100";
+  if (location === "東京") return "bg-yellow-100";
   return "bg-white";
 }
