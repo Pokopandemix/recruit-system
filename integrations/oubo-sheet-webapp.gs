@@ -190,7 +190,7 @@ function appAppend_(d) {
     const memo = [
       d.memo,
       d.days_per_week && "週" + String(d.days_per_week).replace(/^週/, ""),
-      d.job && "仕事:" + d.job,
+      d.job && "職歴:" + d.job,
       d.other_applications && "他社:" + d.other_applications,
       d.start_available && "開始:" + d.start_available,
       d.visit_at && "来社:" + d.visit_at,

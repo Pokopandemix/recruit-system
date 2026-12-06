@@ -3,10 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase, AREAS, BASIC_FIELDS, type TextKey } from "@/lib/supabase";
-
-const field =
-  "w-full rounded-lg border px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-gray-300";
+import { supabase, MAIN_FIELDS, OTHER_FIELDS, type TextKey } from "@/lib/supabase";
+import FieldList from "@/components/FieldList";
 
 export default function NewApplicantPage() {
   const router = useRouter();
@@ -42,7 +40,7 @@ export default function NewApplicantPage() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-3">
       <Link href="/" className="text-sm text-gray-500">
         ← 一覧へ戻る
       </Link>
@@ -50,45 +48,18 @@ export default function NewApplicantPage() {
 
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
-      <div className="grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 shadow-sm sm:grid-cols-2">
-        <label className="block">
-          <span className="text-xs text-gray-500">大阪 or 東京</span>
-          <select value={f.location ?? ""} onChange={(e) => upd("location", e.target.value)} className={field}>
-            <option value="">未選択</option>
-            {AREAS.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
-        {BASIC_FIELDS.map((x) => (
-          <label key={x.key} className="block">
-            <span className="text-xs text-gray-500">
-              {x.label}
-              {x.key === "name_kanji" && <span className="text-rose-500"> *</span>}
-            </span>
-            <input
-              type={x.type ?? "text"}
-              inputMode={x.type === "number" ? "numeric" : undefined}
-              value={f[x.key] ?? ""}
-              placeholder={x.placeholder}
-              onChange={(e) => upd(x.key, e.target.value)}
-              className={field}
-            />
-          </label>
-        ))}
-      </div>
-
-      <label className="block rounded-xl border bg-white p-4 shadow-sm">
-        <span className="text-xs text-gray-500">メモ</span>
-        <textarea value={f.memo ?? ""} onChange={(e) => upd("memo", e.target.value)} rows={4} className={field} />
-      </label>
+      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+        <FieldList fields={MAIN_FIELDS} get={(k) => f[k]} set={upd} />
+      </section>
+      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+        <h2 className="py-1 text-xs font-semibold text-gray-400">その他</h2>
+        <FieldList fields={OTHER_FIELDS} get={(k) => f[k]} set={upd} />
+      </section>
 
       <button
         type="submit"
         disabled={saving}
-        className="w-full rounded-lg bg-gray-900 px-5 py-3 text-base font-medium text-white disabled:opacity-50"
+        className="w-full rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
       >
         {saving ? "保存中..." : "追加する"}
       </button>

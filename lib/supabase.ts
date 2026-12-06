@@ -110,28 +110,7 @@ export type TextKey = {
   [K in keyof Applicant]: Applicant[K] extends string | null ? K : never;
 }[keyof Applicant];
 
-// 基本情報（入力順）
-export const BASIC_FIELDS: { key: TextKey; label: string; type?: string; placeholder?: string }[] = [
-  { key: "name_kanji", label: "名前（漢字）" },
-  { key: "name_kana", label: "名前（カタカナ）" },
-  { key: "age", label: "年齢", type: "number" },
-  { key: "phone", label: "電話番号", type: "tel" },
-  { key: "address", label: "住所" },
-  { key: "email", label: "メールアドレス", type: "email" },
-  { key: "source", label: "応募媒体" },
-  { key: "desired_job", label: "希望職種" },
-  { key: "days_per_week", label: "週の勤務日数", placeholder: "例: 週5" },
-  { key: "job", label: "お仕事" },
-  { key: "start_available", label: "スタート予定日", placeholder: "例: 1/5" },
-  { key: "second_interview_at", label: "二次面接日時", placeholder: "例: 12/3 14:00" },
-  { key: "apply_date", label: "応募日" },
-  { key: "residence", label: "住まい" },
-  { key: "other_applications", label: "他社応募" },
-  { key: "visit_at", label: "来社日時" },
-  { key: "impression", label: "感想" },
-];
-
-export const AREAS = ["大阪", "東京"];
+export const AREAS = ["大阪", "東京", "地方"];
 
 // 旧項目（折りたたみ表示）
 export const LEGACY_FIELDS: { key: TextKey; label: string }[] = [
@@ -158,25 +137,6 @@ export const LEGACY_FIELDS: { key: TextKey; label: string }[] = [
   { key: "resign", label: "退社" },
   { key: "apply_month", label: "月" },
   { key: "apply_id", label: "応募ID" },
-];
-
-// 応募管理（スクショ読み取り）の項目
-export const ENTRY_FIELDS: { key: TextKey; label: string; type?: string; multiline?: boolean }[] = [
-  { key: "name_kanji", label: "名前（漢字）" },
-  { key: "name_kana", label: "名前（カナ）" },
-  { key: "gender", label: "性別" },
-  { key: "age", label: "年齢", type: "number" },
-  { key: "phone", label: "電話番号", type: "tel" },
-  { key: "residence", label: "住まい" },
-  { key: "source", label: "応募媒体" },
-  { key: "desired_job", label: "希望職種" },
-  { key: "days_per_week", label: "週の勤務日数" },
-  { key: "job", label: "お仕事" },
-  { key: "other_applications", label: "他社応募" },
-  { key: "start_available", label: "スタート可能日" },
-  { key: "visit_at", label: "来社日時" },
-  { key: "impression", label: "感想", multiline: true },
-  { key: "memo", label: "メモ", multiline: true },
 ];
 
 export type EntryData = Partial<Record<TextKey, string>>;
@@ -222,4 +182,111 @@ export const END_TYPES = ["脱落", "不採用"] as const;
 export type EndType = (typeof END_TYPES)[number];
 export function endLabel(a: { end_type?: string | null }): EndType {
   return a.end_type === "不採用" ? "不採用" : "脱落";
+}
+
+// ===== 入力フォームの項目（1列表示・選択式） =====
+export const PREFS = "北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県,海外".split(",");
+export const SOURCES = ["Airwork", "エン転職", "type", "女の転職", "バイトル", "Indeed", "スポジョバ", "Wantedly", "タイミー", "doda", "HP", "インスタ", "学生交流会", "DOMO", "紹介", "その他"];
+export const JOBS = ["動画編集", "webデザイン", "SNSマーケター", "一般事務", "企画営業", "社長秘書", "コールセンター", "人材コーディネーター", "イベント", "動画クリエイター", "その他"];
+export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
+export const OTHER_APPS = ["なし", "あり", "不明"];
+export const GENDERS = ["男", "女"];
+
+export type FieldKind = "text" | "number" | "tel" | "email" | "select" | "date" | "datetime" | "textarea";
+export type FieldSpec = { key: TextKey; label: string; kind?: FieldKind; options?: readonly string[] };
+
+const F = {
+  location: { key: "location", label: "大阪or東京", kind: "select", options: AREAS },
+  name_kanji: { key: "name_kanji", label: "名前" },
+  name_kana: { key: "name_kana", label: "カナ" },
+  gender: { key: "gender", label: "性別", kind: "select", options: GENDERS },
+  age: { key: "age", label: "年齢", kind: "number" },
+  phone: { key: "phone", label: "電話番号", kind: "tel" },
+  residence: { key: "residence", label: "住まい", kind: "select", options: PREFS },
+  source: { key: "source", label: "応募媒体", kind: "select", options: SOURCES },
+  desired_job: { key: "desired_job", label: "希望職種", kind: "select", options: JOBS },
+  days_per_week: { key: "days_per_week", label: "週の勤務日数", kind: "select", options: DAYS },
+  job: { key: "job", label: "職歴" },
+  other_applications: { key: "other_applications", label: "他社応募", kind: "select", options: OTHER_APPS },
+  start_available: { key: "start_available", label: "スタート可能日", kind: "date" },
+  memo: { key: "memo", label: "メモ", kind: "textarea" },
+  visit_at: { key: "visit_at", label: "来社日時", kind: "datetime" },
+  second_interview_at: { key: "second_interview_at", label: "二次面接日時", kind: "datetime" },
+  impression: { key: "impression", label: "感想", kind: "textarea" },
+  apply_date: { key: "apply_date", label: "応募日", kind: "date" },
+  address: { key: "address", label: "住所" },
+  email: { key: "email", label: "メール", kind: "email" },
+} satisfies Record<string, FieldSpec>;
+
+// 詳細・新規：メイン項目
+export const MAIN_FIELDS: FieldSpec[] = [
+  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.residence, F.source, F.desired_job,
+  F.days_per_week, F.job, F.other_applications, F.start_available, F.memo,
+];
+// 詳細・新規：その他の項目
+export const OTHER_FIELDS: FieldSpec[] = [
+  F.second_interview_at, F.visit_at, F.impression, F.apply_date, F.address, F.email,
+];
+// 応募管理（スクショ読み取り）
+export const ENTRY_FIELDS: FieldSpec[] = [
+  F.location, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.residence, F.source,
+  F.desired_job, F.days_per_week, F.job, F.other_applications, F.start_available, F.visit_at, F.impression, F.memo,
+];
+
+// 表記ゆれを選択肢に寄せる（合わなければそのまま返す）
+export function fitOption(v: string | null | undefined, options: readonly string[]): string {
+  const raw = (v ?? "").trim();
+  if (!raw) return "";
+  const n = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+  const x = n(raw);
+  if (options === DAYS) {
+    const d = x.match(/\d/);
+    return d ? `週${d[0]}` : raw;
+  }
+  if (options === OTHER_APPS) {
+    if (/なし|無|ない|no/.test(x)) return "なし";
+    if (/あり|有|社|yes|\d/.test(x)) return "あり";
+  }
+  const base = (o: string) => n(o).replace(/[都府県]$/, "");
+  return (
+    options.find((o) => n(o) === x) ||
+    options.find((o) => x.startsWith(n(o)) || x.startsWith(base(o)) && base(o).length >= 2) ||
+    options.find((o) => n(o).length >= 2 && x.includes(n(o))) ||
+    raw
+  );
+}
+
+// 「12/7(月)」「12/7」⇔ 2026-12-07。年がなければ今日から近い年
+const WD = "日月火水木金土";
+function guessYear(m: number, d: number): number {
+  const now = new Date();
+  let y = now.getFullYear();
+  const t = new Date(y, m - 1, d).getTime() - now.getTime();
+  if (t > 1000 * 60 * 60 * 24 * 200) y -= 1;
+  else if (t < -1000 * 60 * 60 * 24 * 160) y += 1;
+  return y;
+}
+export function toIsoDate(v?: string | null): string {
+  const m = (v ?? "").normalize("NFKC").match(/(?:(\d{4})[\/\-年])?(\d{1,2})[\/\-月](\d{1,2})/);
+  if (!m) return "";
+  const mo = +m[2], d = +m[3];
+  const y = m[1] ? +m[1] : guessYear(mo, d);
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+export function fromIsoDate(iso: string, weekday = true): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  const w = WD[new Date(y, m - 1, d).getDay()];
+  return weekday ? `${m}/${d}(${w})` : `${m}/${d}`;
+}
+export function toIsoDateTime(v?: string | null): string {
+  const date = toIsoDate(v);
+  if (!date) return "";
+  const t = (v ?? "").normalize("NFKC").match(/(\d{1,2}):(\d{2})/);
+  return `${date}T${t ? t[1].padStart(2, "0") + ":" + t[2] : "10:00"}`;
+}
+export function fromIsoDateTime(iso: string): string {
+  if (!iso) return "";
+  const [date, time] = iso.split("T");
+  return `${fromIsoDate(date)} ${time ?? ""}`.trim();
 }

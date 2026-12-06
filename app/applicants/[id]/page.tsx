@@ -6,8 +6,8 @@ import Link from "next/link";
 import {
   supabase,
   STEPS,
-  AREAS,
-  BASIC_FIELDS,
+  MAIN_FIELDS,
+  OTHER_FIELDS,
   applyStep,
   dropoutIndex,
   dropoutPhase,
@@ -18,9 +18,7 @@ import {
   type TextKey,
 } from "@/lib/supabase";
 import StatusBadge from "@/components/StatusBadge";
-
-const field =
-  "w-full rounded-lg border px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-gray-300";
+import FieldList from "@/components/FieldList";
 
 export default function ApplicantDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -111,17 +109,16 @@ export default function ApplicantDetailPage() {
     );
 
   const drop = dropoutIndex(a);
-  const areaOptions = AREAS.includes(a.location ?? "") || !a.location ? AREAS : [...AREAS, a.location];
 
   return (
-    <div className="space-y-5 pb-4">
+    <div className="space-y-3 pb-2">
       <Link href="/" className="text-sm text-gray-500">
         ← 一覧へ戻る
       </Link>
 
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold">{a.name_kanji || "（無題）"}</h1>
+          <h1 className="truncate text-lg font-bold">{a.name_kanji || "（無題）"}</h1>
           {a.name_kana && <p className="text-xs text-gray-400">{a.name_kana}</p>}
         </div>
         <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} endType={endLabel(a)} />
@@ -130,7 +127,7 @@ export default function ApplicantDetailPage() {
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       {/* 進捗チェック */}
-      <section className={`rounded-xl border bg-white p-4 shadow-sm ${a.active ? "" : endLabel(a) === "不採用" ? "border-slate-300" : "border-rose-200"}`}>
+      <section className={`rounded-xl border bg-white p-3 shadow-sm ${a.active ? "" : endLabel(a) === "不採用" ? "border-slate-300" : "border-rose-200"}`}>
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-500">進捗</h2>
           {!a.active && (
@@ -143,8 +140,7 @@ export default function ApplicantDetailPage() {
             </span>
           )}
         </div>
-        <p className="mb-3 text-xs text-gray-400">タップで即保存。後ろを押すと手前も自動でチェック。外すのは1つずつ</p>
-        <ol className="space-y-1.5">
+        <ol className="space-y-1">
           {STEPS.map((s, i) => {
             const dropHere = !a.active && i === drop;
             const after = !a.active && i >= drop;
@@ -152,7 +148,7 @@ export default function ApplicantDetailPage() {
               <li key={s.key}>
                 {dropHere && <DropMarker type={endLabel(a)} phase={dropoutPhase(a)} />}
                 <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 ${
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm ${
                     a[s.key]
                       ? a.active
                         ? "border-green-300 bg-green-50"
@@ -164,7 +160,7 @@ export default function ApplicantDetailPage() {
                 >
                   <input
                     type="checkbox"
-                    className={`h-5 w-5 ${a.active ? "accent-green-600" : "accent-gray-500"}`}
+                    className={`h-4 w-4 ${a.active ? "accent-green-600" : "accent-gray-500"}`}
                     checked={a[s.key]}
                     onChange={(e) => toggleStep(i, e.target.checked)}
                   />
@@ -184,17 +180,17 @@ export default function ApplicantDetailPage() {
         </ol>
 
         {a.active ? (
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               onClick={() => setEnd("脱落")}
-              className="rounded-lg border border-rose-200 px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
+              className="rounded-lg border border-rose-200 px-2 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
             >
               ✕ 脱落（{dropoutPhase(a)}）
               <span className="block text-[11px] font-normal text-rose-400">本人都合・連絡途絶など</span>
             </button>
             <button
               onClick={() => setEnd("不採用")}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               ✕ 不採用（{dropoutPhase(a)}）
               <span className="block text-[11px] font-normal text-slate-400">会社判断</span>
@@ -202,7 +198,7 @@ export default function ApplicantDetailPage() {
           </div>
         ) : (
           <div
-            className={`mt-4 space-y-2 rounded-lg p-3 ${endLabel(a) === "不採用" ? "bg-slate-100" : "bg-rose-50"}`}
+            className={`mt-2 space-y-2 rounded-lg p-2.5 ${endLabel(a) === "不採用" ? "bg-slate-100" : "bg-rose-50"}`}
           >
             <input
               value={a.dropout_reason ?? ""}
@@ -223,41 +219,15 @@ export default function ApplicantDetailPage() {
       </section>
 
       {/* 基本情報 */}
-      <section className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-semibold text-gray-500">基本情報</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-xs text-gray-500">大阪 or 東京</span>
-            <select value={a.location ?? ""} onChange={(e) => setText("location", e.target.value)} className={field}>
-              <option value="">未選択</option>
-              {areaOptions.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          </label>
-          {BASIC_FIELDS.map((f) => (
-            <label key={f.key} className="block">
-              <span className="text-xs text-gray-500">{f.label}</span>
-              <input
-                type={f.type ?? "text"}
-                inputMode={f.type === "number" ? "numeric" : undefined}
-                value={(a[f.key] as string | null) ?? ""}
-                placeholder={f.placeholder}
-                onChange={(e) => setText(f.key, e.target.value)}
-                className={field}
-              />
-            </label>
-          ))}
-        </div>
-        <label className="mt-3 block">
-          <span className="text-xs text-gray-500">メモ</span>
-          <textarea value={a.memo ?? ""} onChange={(e) => setText("memo", e.target.value)} rows={5} className={field} />
-        </label>
+      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+        <FieldList fields={MAIN_FIELDS} get={(k) => a[k] as string | null} set={setText} />
+      </section>
+      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+        <h2 className="py-1 text-xs font-semibold text-gray-400">その他</h2>
+        <FieldList fields={OTHER_FIELDS} get={(k) => a[k] as string | null} set={setText} />
       </section>
 
-      <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-3 flex items-center gap-3 border-t bg-white/95 px-3 py-2 backdrop-blur">
         <button
           onClick={save}
           disabled={!dirty}
@@ -281,7 +251,7 @@ export default function ApplicantDetailPage() {
 function DropMarker({ type, phase }: { type: string; phase: string }) {
   const ng = type === "不採用";
   return (
-    <div className={`my-2 flex items-center gap-2 text-xs font-semibold ${ng ? "text-slate-600" : "text-rose-600"}`}>
+    <div className={`my-1 flex items-center gap-2 text-xs font-semibold ${ng ? "text-slate-600" : "text-rose-600"}`}>
       <span className={`h-px flex-1 ${ng ? "bg-slate-400" : "bg-rose-300"}`} />
       ✕ ここで{type}（{phase}）
       <span className={`h-px flex-1 ${ng ? "bg-slate-400" : "bg-rose-300"}`} />

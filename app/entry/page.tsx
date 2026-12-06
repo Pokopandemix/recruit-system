@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
+import FieldList from "@/components/FieldList";
 import {
   supabase,
-  AREAS,
   ENTRY_FIELDS,
+  fitOption,
   normName,
   normKana,
   normPhone,
@@ -15,9 +16,6 @@ import {
   type EntryData,
   endLabel,
 } from "@/lib/supabase";
-
-const field =
-  "w-full rounded-lg border px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-gray-300";
 
 type Hit = {
   where: "アプリ" | "応募管理スプシ";
@@ -115,7 +113,11 @@ export default function EntryPage() {
       if (!res.ok) throw new Error(j.error ?? "読み取り失敗");
       const d = j.data as Record<string, string>;
       const next: EntryData = { ...f };
-      for (const [k, v] of Object.entries(d)) if (v) (next as Record<string, string>)[k] = v;
+      for (const [k, v] of Object.entries(d)) {
+        if (!v) continue;
+        const spec = ENTRY_FIELDS.find((x) => x.key === k);
+        (next as Record<string, string>)[k] = spec?.options ? fitOption(v, spec.options) : v;
+      }
       if (!d.apply_date) next.apply_date = f.apply_date || today();
       setF(next);
       await check(next);
@@ -189,7 +191,7 @@ export default function EntryPage() {
   const dup = hits.length > 0;
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="space-y-3 pb-4">
       <h1 className="text-lg font-bold">応募管理</h1>
       <TimeTreeButton />
 
@@ -200,7 +202,7 @@ export default function EntryPage() {
       )}
 
       {/* スクショ読み取り */}
-      <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed bg-white p-6 text-center shadow-sm">
+      <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed bg-white p-4 text-center shadow-sm">
         <span className="text-base font-medium">{reading ? "読み取り中..." : "📷 応募のスクショをアップロード"}</span>
         <span className="text-xs text-gray-400">複数枚OK。読み取った内容は下で直せます</span>
         <input
@@ -217,38 +219,8 @@ export default function EntryPage() {
       </label>
 
       {/* 入力フォーム */}
-      <section className="rounded-xl border bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-xs text-gray-500">大阪 or 東京</span>
-            <select value={f.location ?? ""} onChange={(e) => upd("location", e.target.value)} className={field}>
-              <option value="">未選択</option>
-              {AREAS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs text-gray-500">応募日</span>
-            <input value={f.apply_date ?? ""} onChange={(e) => upd("apply_date", e.target.value)} className={field} />
-          </label>
-          {ENTRY_FIELDS.map((x) => (
-            <label key={x.key} className={`block ${x.multiline ? "sm:col-span-2" : ""}`}>
-              <span className="text-xs text-gray-500">{x.label}</span>
-              {x.multiline ? (
-                <textarea value={f[x.key] ?? ""} onChange={(e) => upd(x.key, e.target.value)} rows={3} className={field} />
-              ) : (
-                <input
-                  type={x.type ?? "text"}
-                  inputMode={x.type === "number" ? "numeric" : undefined}
-                  value={f[x.key] ?? ""}
-                  onChange={(e) => upd(x.key, e.target.value)}
-                  className={field}
-                />
-              )}
-            </label>
-          ))}
-        </div>
+      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+        <FieldList fields={ENTRY_FIELDS} get={(k) => f[k]} set={upd} />
       </section>
 
       {/* 重複チェック結果 */}
@@ -300,7 +272,7 @@ export default function EntryPage() {
         </section>
       )}
 
-      <div className="sticky bottom-0 -mx-4 flex gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-3 flex gap-3 border-t bg-white/95 px-3 py-2 backdrop-blur">
         <button
           onClick={() => check()}
           disabled={checking || reading}
@@ -347,7 +319,7 @@ function RecentEntries() {
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-semibold text-gray-500">応募者（一次通過前）</h2>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前・電話で検索" className={field} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前・電話で検索" className="w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300" />
       <ul className="divide-y rounded-xl border bg-white shadow-sm">
         {rows.map((a) => (
           <li key={a.id}>

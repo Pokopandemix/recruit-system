@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1, // 入力欄タップ時の自動ズームを防ぐ
 };
 
 export default function RootLayout({
@@ -21,8 +22,8 @@ export default function RootLayout({
     <html lang="ja">
       <body className="min-h-screen bg-gray-50 text-gray-900 antialiased">
         <header className="sticky top-0 z-10 border-b bg-white/90 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-            <span className="text-lg font-bold">Antrace</span>
+          <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2">
+            <span className="text-base font-bold">Antrace</span>
             <nav className="flex gap-1 text-sm">
               <Link href="/entry" className="rounded-lg px-3 py-1.5 hover:bg-gray-100">
                 応募管理
@@ -33,7 +34,7 @@ export default function RootLayout({
             </nav>
           </div>
         </header>
-        <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+        <main className="mx-auto max-w-3xl px-3 py-3">{children}</main>
       </body>
     </html>
   );
