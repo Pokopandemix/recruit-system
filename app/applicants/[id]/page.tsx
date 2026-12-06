@@ -8,7 +8,6 @@ import {
   STEPS,
   AREAS,
   BASIC_FIELDS,
-  LEGACY_FIELDS,
   applyStep,
   deriveStage,
   type Applicant,
@@ -194,26 +193,6 @@ export default function ApplicantDetailPage() {
           <textarea value={a.memo ?? ""} onChange={(e) => setText("memo", e.target.value)} rows={5} className={field} />
         </label>
       </section>
-
-      {/* 旧項目 */}
-      <details className="rounded-xl border bg-white p-4 shadow-sm">
-        <summary className="cursor-pointer text-sm font-semibold text-gray-500">
-          過去データ（スプシから取り込んだ旧項目）
-        </summary>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {LEGACY_FIELDS.map((f) => (
-            <label key={f.key} className="block">
-              <span className="text-xs text-gray-500">{f.label}</span>
-              <input
-                value={(a[f.key] as string | null) ?? ""}
-                onChange={(e) => setText(f.key, e.target.value)}
-                className={field}
-              />
-            </label>
-          ))}
-        </div>
-        {a.sources && <p className="mt-3 text-xs text-gray-400">取込元: {a.sources}</p>}
-      </details>
 
       <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur">
         <button
