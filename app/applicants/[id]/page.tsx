@@ -7,7 +7,12 @@ import {
   supabase,
   STEPS,
   MAIN_FIELDS,
+  H2_FIELDS,
+  H3_FIELDS,
   OTHER_FIELDS,
+  holdDays,
+  isHold,
+  needsCheck,
   applyStep,
   dropoutIndex,
   dropoutPhase,
@@ -68,16 +73,19 @@ export default function ApplicantDetailPage() {
     flash(`${STEPS[index].label}を${checked ? "チェック" : "解除"}しました`);
   }
 
-  async function setEnd(type: EndType | null) {
+  async function patchNow(patch: Partial<Applicant>, msg: string) {
     if (!a) return;
-    const patch = { active: type === null, end_type: type };
     setA({ ...a, ...patch });
     const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
     if (error) {
       setError(error.message);
       setA(a);
-    } else flash(type ? `${type}にしました` : "進行中に戻しました");
+    } else flash(msg);
   }
+  const setEnd = (type: EndType | null) =>
+    patchNow({ active: type === null, end_type: type, hold_since: null }, type ? `${type}にしました` : "進行中に戻しました");
+  const setHold = (on: boolean, msg?: string) =>
+    patchNow({ hold_since: on ? new Date().toISOString() : null }, msg ?? (on ? "保留にしました" : "保留を解除しました"));
 
   async function save() {
     if (!a) return;
@@ -121,10 +129,28 @@ export default function ApplicantDetailPage() {
           <h1 className="truncate text-lg font-bold">{a.name_kanji || "（無題）"}</h1>
           {a.name_kana && <p className="text-xs text-gray-400">{a.name_kana}</p>}
         </div>
-        <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} endType={endLabel(a)} />
+        <StatusBadge a={a} />
       </div>
 
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+
+      {/* 保留1ヶ月：要確認 */}
+      {needsCheck(a) && (
+        <div className="space-y-2 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm">
+          <p className="font-semibold text-rose-700">⚠ 保留から{holdDays(a)}日たっています。状況を更新してください</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setEnd("脱落")} className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-rose-600">
+              脱落にする
+            </button>
+            <button onClick={() => setEnd("不採用")} className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-slate-700">
+              不採用にする
+            </button>
+            <button onClick={() => setHold(true, "保留を延長しました")} className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-amber-700">
+              まだ保留（30日延長）
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 進捗チェック */}
       <section className={`rounded-xl border bg-white p-3 shadow-sm ${a.active ? "" : endLabel(a) === "不採用" ? "border-slate-300" : "border-rose-200"}`}>
@@ -137,6 +163,11 @@ export default function ApplicantDetailPage() {
               }`}
             >
               {endLabel(a)}：{dropoutPhase(a)}
+            </span>
+          )}
+          {isHold(a) && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+              保留中：{holdDays(a)}日目
             </span>
           )}
         </div>
@@ -180,21 +211,22 @@ export default function ApplicantDetailPage() {
         </ol>
 
         {a.active ? (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button
-              onClick={() => setEnd("脱落")}
-              className="rounded-lg border border-rose-200 px-2 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
-            >
-              ✕ 脱落（{dropoutPhase(a)}）
-              <span className="block text-[11px] font-normal text-rose-400">本人都合・連絡途絶など</span>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
+            <button onClick={() => setEnd("脱落")} className="rounded-lg border border-rose-200 px-3 py-1 text-rose-600 hover:bg-rose-50">
+              ✕ 脱落
             </button>
-            <button
-              onClick={() => setEnd("不採用")}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              ✕ 不採用（{dropoutPhase(a)}）
-              <span className="block text-[11px] font-normal text-slate-400">会社判断</span>
+            <button onClick={() => setEnd("不採用")} className="rounded-lg border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-50">
+              ✕ 不採用
             </button>
+            {isHold(a) ? (
+              <button onClick={() => setHold(false)} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-amber-700">
+                保留を解除
+              </button>
+            ) : (
+              <button onClick={() => setHold(true)} className="rounded-lg border border-amber-300 px-3 py-1 text-amber-700 hover:bg-amber-50">
+                ⏸ 保留
+              </button>
+            )}
           </div>
         ) : (
           <div
@@ -204,7 +236,7 @@ export default function ApplicantDetailPage() {
               value={a.dropout_reason ?? ""}
               onChange={(e) => setText("dropout_reason", e.target.value)}
               placeholder={`${endLabel(a)}理由（任意・下の保存で保存）`}
-              className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
+              className="w-full rounded-lg border bg-white px-3 py-1.5 text-sm"
             />
             <div className="flex items-center gap-4 text-sm">
               <button onClick={() => setEnd(endLabel(a) === "不採用" ? "脱落" : "不採用")} className="text-gray-600 underline">
@@ -218,14 +250,20 @@ export default function ApplicantDetailPage() {
         )}
       </section>
 
-      {/* 基本情報 */}
-      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
-        <FieldList fields={MAIN_FIELDS} get={(k) => a[k] as string | null} set={setText} />
-      </section>
-      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
-        <h2 className="py-1 text-xs font-semibold text-gray-400">その他</h2>
-        <FieldList fields={OTHER_FIELDS} get={(k) => a[k] as string | null} set={setText} />
-      </section>
+      {/* ヒアリング */}
+      {(
+        [
+          ["① 一次面談ヒアリング", MAIN_FIELDS],
+          ["② 二次面接ヒアリング", H2_FIELDS],
+          ["③ 合格連絡ヒアリング", H3_FIELDS],
+          ["その他", OTHER_FIELDS],
+        ] as const
+      ).map(([title, fields]) => (
+        <section key={title} className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+          <h2 className="py-1 text-sm font-semibold text-gray-600">{title}</h2>
+          <FieldList fields={fields} get={(k) => a[k] as string | null} set={setText} />
+        </section>
+      ))}
 
       <div className="sticky bottom-0 -mx-3 flex items-center gap-3 border-t bg-white/95 px-3 py-2 backdrop-blur">
         <button

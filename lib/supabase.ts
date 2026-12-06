@@ -94,6 +94,22 @@ export type Applicant = {
   active: boolean;
   dropout_reason: string | null;
   end_type: string | null;
+  hold_since: string | null; // 保留にした日時（null＝保留でない）
+  // ② 二次面接ヒアリング
+  h2_days: string | null;
+  h2_start: string | null;
+  h2_location: string | null;
+  h2_result: string | null;
+  h2_direct: string | null;
+  h2_parent: string | null;
+  h2_money: string | null;
+  h2_health: string | null;
+  h2_rent: string | null;
+  h2_note: string | null;
+  // ③ 合格連絡ヒアリング（オリテ日=orientation, 社長面談日=ceo_meeting）
+  start_date: string | null;
+  thanks: string | null;
+  pass_note: string | null;
   sources: string | null;
   created_at: string;
   updated_at: string;
@@ -197,6 +213,8 @@ const ALIASES: Record<string, string> = {
 export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
 export const OTHER_APPS = ["なし", "あり", "不明"];
 export const GENDERS = ["男", "女"];
+export const RESULTS = ["クローズ", "アンクロ", "保留", "辞退"];
+export const YESNO = ["あり", "なし"];
 
 export type FieldKind = "text" | "number" | "tel" | "email" | "select" | "date" | "datetime" | "textarea";
 export type FieldSpec = { key: TextKey; label: string; kind?: FieldKind; options?: readonly string[] };
@@ -218,25 +236,43 @@ const F = {
   memo: { key: "memo", label: "メモ", kind: "textarea" },
   visit_at: { key: "visit_at", label: "来社日時", kind: "datetime" },
   second_interview_at: { key: "second_interview_at", label: "二次面接日時", kind: "datetime" },
-  impression: { key: "impression", label: "感想", kind: "textarea" },
   apply_date: { key: "apply_date", label: "応募日", kind: "date" },
   address: { key: "address", label: "住所" },
   email: { key: "email", label: "メール", kind: "email" },
 } satisfies Record<string, FieldSpec>;
 
-// 詳細・新規：メイン項目
+// ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
   F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.residence, F.source, F.desired_job,
-  F.days_per_week, F.job, F.other_applications, F.start_available, F.memo,
+  F.days_per_week, F.job, F.other_applications, F.start_available, { ...F.memo, label: "その他" },
 ];
-// 詳細・新規：その他の項目
-export const OTHER_FIELDS: FieldSpec[] = [
-  F.second_interview_at, F.visit_at, F.impression, F.apply_date, F.address, F.email,
+// ② 二次面接ヒアリング
+export const H2_FIELDS: FieldSpec[] = [
+  { key: "h2_days", label: "勤務日数", kind: "select", options: DAYS },
+  { key: "h2_start", label: "希望スタート日", kind: "date" },
+  { key: "h2_location", label: "希望勤務地", kind: "select", options: AREAS },
+  { key: "h2_result", label: "結果", kind: "select", options: RESULTS },
+  { key: "h2_direct", label: "ダイレクト" },
+  { key: "h2_parent", label: "親反対", kind: "select", options: YESNO },
+  { key: "h2_money", label: "金ネガ" },
+  { key: "h2_health", label: "健康確認" },
+  { key: "h2_rent", label: "家賃補助", kind: "select", options: YESNO },
+  { key: "h2_note", label: "その他", kind: "textarea" },
 ];
+// ③ 合格連絡ヒアリング
+export const H3_FIELDS: FieldSpec[] = [
+  { key: "start_date", label: "スタート日", kind: "date" },
+  { key: "orientation", label: "オリテ日", kind: "date" },
+  { key: "ceo_meeting", label: "社長面談日", kind: "date" },
+  { key: "thanks", label: "感謝", kind: "select", options: YESNO },
+  { key: "pass_note", label: "その他", kind: "textarea" },
+];
+// その他の項目
+export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.visit_at, F.apply_date, F.address, F.email];
 // 応募管理（スクショ読み取り）
 export const ENTRY_FIELDS: FieldSpec[] = [
   F.location, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.residence, F.source,
-  F.desired_job, F.days_per_week, F.job, F.other_applications, F.start_available, F.visit_at, F.impression, F.memo,
+  F.desired_job, F.days_per_week, F.job, F.other_applications, F.start_available, F.visit_at, F.memo,
 ];
 
 // 表記ゆれを選択肢に寄せる（合わなければそのまま返す）
@@ -248,6 +284,10 @@ export function fitOption(v: string | null | undefined, options: readonly string
   if (options === DAYS) {
     const d = x.match(/\d/);
     return d ? `週${d[0]}` : raw;
+  }
+  if (options === YESNO) {
+    if (/なし|無|ない|特に|no|✕|×/.test(x)) return "なし";
+    if (/あり|有|ある|yes|〇|○/.test(x)) return "あり";
   }
   if (options === OTHER_APPS) {
     if (/なし|無|ない|no/.test(x)) return "なし";
@@ -297,4 +337,61 @@ export function fromIsoDateTime(iso: string): string {
   if (!iso) return "";
   const [date, time] = iso.split("T");
   return `${fromIsoDate(date)} ${time ?? ""}`.trim();
+}
+
+// ===== 保留 =====
+export const HOLD_DAYS = 30;
+export function holdDays(a: Pick<Applicant, "hold_since">): number {
+  if (!a.hold_since) return 0;
+  return Math.floor((Date.now() - new Date(a.hold_since).getTime()) / 86400000);
+}
+export const isHold = (a: Pick<Applicant, "hold_since" | "active">) => a.active && !!a.hold_since;
+export const needsCheck = (a: Pick<Applicant, "hold_since" | "active">) => isHold(a) && holdDays(a) >= HOLD_DAYS;
+
+// ===== 来社から1ヶ月止まっている人を自動で脱落に =====
+// 過去の日付として解釈（未来すぎるなら前年）
+export function pastDate(v?: string | null): Date | null {
+  const m = (v ?? "").normalize("NFKC").match(/(?:(\d{4})[\/\-年])?(?<!\d)(1[0-2]|0?[1-9])[\/月]([0-3]?\d)(?!\d)/);
+  if (!m) return null;
+  const now = new Date();
+  const y = m[1] ? +m[1] : now.getFullYear();
+  const d = new Date(y, +m[2] - 1, +m[3]);
+  if (isNaN(d.getTime()) || d.getMonth() !== +m[2] - 1) return null;
+  if (!m[1] && d.getTime() - now.getTime() > 60 * 86400000) d.setFullYear(y - 1);
+  return d;
+}
+export const AUTO_DROP_REASON = "来社から1ヶ月経過（自動）";
+export async function autoDropStale(): Promise<number> {
+  const { data, error } = await supabase
+    .from("applicants")
+    .select("id,visit_at,second_interview_at,dropout_reason")
+    .eq("active", true)
+    .eq("visited", true)
+    .eq("hired", false)
+    .is("hold_since", null)
+    .limit(5000);
+  if (error || !data) return 0;
+  const limit = Date.now() - 30 * 86400000;
+  const stale = data.filter((r) => {
+    const d = pastDate(r.visit_at) ?? pastDate(r.second_interview_at);
+    return d && d.getTime() < limit;
+  });
+  if (!stale.length) return 0;
+  const noReason = stale.filter((r) => !r.dropout_reason).map((r) => r.id);
+  const withReason = stale.filter((r) => r.dropout_reason).map((r) => r.id);
+  for (let i = 0; i < noReason.length; i += 200)
+    await supabase
+      .from("applicants")
+      .update({ active: false, end_type: "脱落", dropout_reason: AUTO_DROP_REASON })
+      .in("id", noReason.slice(i, i + 200));
+  for (let i = 0; i < withReason.length; i += 200)
+    await supabase.from("applicants").update({ active: false, end_type: "脱落" }).in("id", withReason.slice(i, i + 200));
+  return stale.length;
+}
+
+// 大阪＝紫、東京＝黄色の行背景
+export function areaRow(location?: string | null): string {
+  if (location === "大阪") return "bg-purple-50";
+  if (location === "東京") return "bg-yellow-50";
+  return "bg-white";
 }

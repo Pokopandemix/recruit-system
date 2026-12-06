@@ -32,10 +32,29 @@ const COLUMNS = [
   ["job", "職歴"],
   ["start_available", "スタート可能日"],
   ["second_interview_at", "二次面接日時"],
+  ["visit_at", "来社日時"],
+  // ② 二次面接ヒアリング
+  ["h2_days", "二次:勤務日数"],
+  ["h2_start", "二次:希望スタート日"],
+  ["h2_location", "二次:希望勤務地"],
+  ["h2_result", "二次:結果"],
+  ["h2_direct", "二次:ダイレクト"],
+  ["h2_parent", "二次:親反対"],
+  ["h2_money", "二次:金ネガ"],
+  ["h2_health", "二次:健康確認"],
+  ["h2_rent", "二次:家賃補助"],
+  ["h2_note", "二次:その他"],
+  // ③ 合格連絡ヒアリング
+  ["start_date", "スタート日"],
+  ["orientation", "オリテ日"],
+  ["ceo_meeting", "社長面談日"],
+  ["thanks", "感謝"],
+  ["pass_note", "合格連絡:その他"],
   ...STEPS,
   ["stage", "現在ステータス"],
   ["active", "脱落"],
   ["end_type", "不採用"],
+  ["hold_since", "保留"],
   ["dropout_reason", "脱落・不採用理由"],
   ["memo", "メモ"],
   ["updated_at", "更新日時"],
@@ -94,6 +113,7 @@ function syncFromApp() {
         const ng = r.end_type === "不採用";
         if (k === "active") return r.active === false && !ng ? dropoutPhase_(r) : "";
         if (k === "end_type") return r.active === false && ng ? dropoutPhase_(r) : "";
+        if (k === "hold_since") return r.active !== false && v ? dropoutPhase_(r) : ""; // 保留中なら「◯◯前」
         if (k === "updated_at") return v ? new Date(v) : "";
         return v == null ? "" : String(v);
       })

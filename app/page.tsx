@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
-import { supabase, STAGES, searchFilter, dropoutPhase, endLabel, type Applicant } from "@/lib/supabase";
+import { supabase, STAGES, searchFilter, autoDropStale, areaRow, HOLD_DAYS, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
@@ -16,7 +16,9 @@ export default function HomePage() {
 
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("all");
-  const [onlyActive, setOnlyActive] = useState(true);
+  const [state, setState] = useState("active"); // active / hold / check / ended / all
+  const [notice, setNotice] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
@@ -24,15 +26,21 @@ export default function HomePage() {
     let query = supabase
       .from("applicants")
       .select("*", { count: "exact" })
-      .order("updated_at", { ascending: false })
       .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
     const f = searchFilter(q);
     if (f) query = query.or(f);
     query = query.eq("pass_first", true);
     if (stage !== "all") query = query.eq("stage", stage);
-    if (onlyActive) query = query.eq("active", true);
+    const cutoff = new Date(Date.now() - HOLD_DAYS * 86400000).toISOString();
+    if (state === "active") query = query.eq("active", true);
+    if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
+    if (state === "check") query = query.eq("active", true).lt("hold_since", cutoff);
+    if (state === "ended") query = query.eq("active", false);
+    // 要確認（保留1ヶ月以上）を上に
+    if (state === "active" || state === "hold") query = query.order("hold_since", { ascending: true, nullsFirst: false });
 
+    query = query.order("updated_at", { ascending: false });
     const { data, error, count } = await query;
     if (error) setError(error.message);
     else {
@@ -41,7 +49,17 @@ export default function HomePage() {
       setError(null);
     }
     setLoading(false);
-  }, [q, stage, onlyActive, page]);
+  }, [q, stage, state, page, reloadKey]);
+
+  // 来社から1ヶ月止まっている人を自動で脱落に
+  useEffect(() => {
+    autoDropStale().then((n) => {
+      if (n > 0) {
+        setNotice(`来社から1ヶ月たった${n}人を自動で脱落にしました`);
+        setReloadKey((k) => k + 1);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     load();
@@ -50,23 +68,19 @@ export default function HomePage() {
   // フィルタ変更時はページを先頭へ
   useEffect(() => {
     setPage(0);
-  }, [q, stage, onlyActive]);
+  }, [q, stage, state]);
 
   const maxPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold">採用管理（一次通過以降）</h1>
-        <Link
-          href="/applicants/new"
-          className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white"
-        >
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-lg font-bold">採用管理</h1>
+        <TimeTreeButton onDone={() => setReloadKey((k) => k + 1)} />
+        <Link href="/applicants/new" className="rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white">
           ＋追加
         </Link>
       </div>
-
-      <TimeTreeButton />
 
       <input
         value={q}
@@ -88,15 +102,16 @@ export default function HomePage() {
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-1.5 whitespace-nowrap text-sm">
-          <input
-            type="checkbox"
-            checked={onlyActive}
-            onChange={(e) => setOnlyActive(e.target.checked)}
-          />
-          進行中のみ
-        </label>
+        <select value={state} onChange={(e) => setState(e.target.value)} className="flex-1 rounded-lg border px-2 py-2 text-sm">
+          <option value="active">進行中</option>
+          <option value="hold">保留中</option>
+          <option value="check">⚠ 要確認</option>
+          <option value="ended">脱落・不採用</option>
+          <option value="all">すべて</option>
+        </select>
       </div>
+
+      {notice && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{notice}</p>}
 
       <p className="text-xs text-gray-500">
         {loading ? "読み込み中..." : `${total.toLocaleString()} 件`}
@@ -111,7 +126,7 @@ export default function HomePage() {
           <li key={a.id}>
             <Link
               href={`/applicants/${a.id}`}
-              className="flex items-center justify-between rounded-xl border bg-white p-3 shadow-sm active:bg-gray-50"
+              className={`flex items-center justify-between rounded-xl border p-3 shadow-sm active:opacity-80 ${areaRow(a.location)}`}
             >
               <div className="min-w-0">
                 <p className="truncate font-medium">
@@ -123,13 +138,13 @@ export default function HomePage() {
                   ) : null}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-gray-500">
-                  {[a.location, a.source, a.job, a.second_interview_at && `二次:${a.second_interview_at}`]
+                  {[a.location, a.source, a.desired_job, a.second_interview_at && `二次:${a.second_interview_at}`]
                     .filter(Boolean)
                     .join(" ・ ")}
                 </p>
               </div>
               <div className="ml-2 flex flex-col items-end gap-1.5">
-                <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} endType={endLabel(a)} />
+                <StatusBadge a={a} />
                 <Progress a={a} />
               </div>
             </Link>

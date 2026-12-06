@@ -1,4 +1,13 @@
-import { STEPS, dropoutIndex, type Applicant, type StepKey } from "@/lib/supabase";
+import {
+  STEPS,
+  dropoutIndex,
+  dropoutPhase,
+  endLabel,
+  isHold,
+  needsCheck,
+  type Applicant,
+  type StepKey,
+} from "@/lib/supabase";
 
 const colors: Record<string, string> = {
   応募: "bg-gray-100 text-gray-700",
@@ -11,36 +20,22 @@ const colors: Record<string, string> = {
   スタート: "bg-green-100 text-green-700",
 };
 
-export default function StatusBadge({
-  stage,
-  active,
-  dropout,
-  endType = "脱落",
-}: {
-  stage: string;
-  active?: boolean;
-  dropout?: string;
-  endType?: string;
-}) {
-  if (active === false) {
+// 状態バッジ：脱落・不採用／要確認／保留／ステータス
+export default function StatusBadge({ a }: { a: Applicant }) {
+  const base = "inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium";
+  if (!a.active) {
+    const t = endLabel(a);
     return (
-      <span
-        className={`inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
-          endType === "不採用" ? "bg-slate-200 text-slate-700" : "bg-rose-100 text-rose-700"
-        }`}
-      >
-        {endType}
-        {dropout ? `・${dropout}` : ""}
+      <span className={`${base} ${t === "不採用" ? "bg-slate-200 text-slate-700" : "bg-rose-100 text-rose-700"}`}>
+        {t}・{dropoutPhase(a)}
       </span>
     );
   }
+  if (needsCheck(a)) return <span className={`${base} bg-rose-600 text-white`}>⚠ 要確認</span>;
   return (
-    <span
-      className={`inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        colors[stage] ?? "bg-gray-100 text-gray-700"
-      }`}
-    >
-      {stage}
+    <span className="flex shrink-0 gap-1">
+      {isHold(a) && <span className={`${base} bg-amber-100 text-amber-700`}>保留</span>}
+      <span className={`${base} ${colors[a.stage] ?? "bg-gray-100 text-gray-700"}`}>{a.stage}</span>
     </span>
   );
 }

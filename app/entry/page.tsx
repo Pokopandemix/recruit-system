@@ -15,6 +15,7 @@ import {
   type Applicant,
   type EntryData,
   endLabel,
+  areaRow,
 } from "@/lib/supabase";
 
 type Hit = {
@@ -28,16 +29,16 @@ type Hit = {
   reds?: string[];
 };
 
-// 画像を長辺1600pxのJPEGに縮小してbase64化（送信サイズ対策）
-async function toJpeg(file: File): Promise<{ media_type: "image/jpeg"; data: string }> {
+// 画像を長辺1568px（AI側の上限）のJPEGに縮小してbase64化（送信を軽く・速く）
+async function toJpeg(file: File): Promise<{ media_type: "image/jpeg"; data: string; url: string }> {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.round(bmp.width * scale);
   c.height = Math.round(bmp.height * scale);
   c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL("image/jpeg", 0.85);
-  return { media_type: "image/jpeg", data: url.split(",")[1] };
+  const url = c.toDataURL("image/jpeg", 0.8);
+  return { media_type: "image/jpeg", data: url.split(",")[1], url };
 }
 
 function today() {
@@ -83,44 +84,74 @@ async function findInApp(f: EntryData): Promise<Hit[]> {
     .filter((h) => h.matches.length);
 }
 
-export default function EntryPage() {
-  const [f, setF] = useState<EntryData>({ apply_date: today() });
-  const [reading, setReading] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [sheetErr, setSheetErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+type Card = {
+  key: number;
+  f: EntryData;
+  thumbs: string[];
+  checking?: boolean;
+  checked?: boolean;
+  hits: Hit[];
+  sheetErr?: string | null;
+  saving?: boolean;
+  done?: string; // 登録済みメッセージ
+  error?: string;
+};
 
-  function upd(k: keyof EntryData, v: string) {
-    setF((p) => ({ ...p, [k]: v }));
-    setChecked(false);
-  }
+let seq = 1;
+const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
+  key: seq++,
+  f: { apply_date: today(), ...f },
+  thumbs,
+  hits: [],
+});
+const isBlank = (c: Card) => !c.done && Object.entries(c.f).every(([k, v]) => k === "apply_date" || !v);
+
+export default function EntryPage() {
+  const [cards, setCards] = useState<Card[]>([newCard()]);
+  const [reading, setReading] = useState(false);
+  const [sec, setSec] = useState(0);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  const patch = (key: number, p: Partial<Card>) =>
+    setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...p } : c)));
+
+  useEffect(() => {
+    if (!reading) return;
+    setSec(0);
+    const t = setInterval(() => setSec((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [reading]);
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) return;
     setReading(true);
     setMsg(null);
+    const t0 = Date.now();
     try {
       const images = await Promise.all([...files].map(toJpeg));
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ images }),
+        body: JSON.stringify({ images: images.map(({ media_type, data }) => ({ media_type, data })) }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "読み取り失敗");
-      const d = j.data as Record<string, string>;
-      const next: EntryData = { ...f };
-      for (const [k, v] of Object.entries(d)) {
-        if (!v) continue;
-        const spec = ENTRY_FIELDS.find((x) => x.key === k);
-        (next as Record<string, string>)[k] = spec?.options ? fitOption(v, spec.options) : v;
-      }
-      if (!d.apply_date) next.apply_date = f.apply_date || today();
-      setF(next);
-      await check(next);
+      const people = j.people as (Record<string, string> & { images: number[] })[];
+      if (!people.length) throw new Error("人の情報が見つかりませんでした");
+      const added = people.map(({ images: idx, ...d }) => {
+        const f: EntryData = {};
+        for (const [k, v] of Object.entries(d)) {
+          if (!v) continue;
+          const spec = ENTRY_FIELDS.find((x) => x.key === k);
+          (f as Record<string, string>)[k] = spec?.options ? fitOption(v, spec.options) : v;
+        }
+        return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
+      });
+      setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);
+      setMsg({ ok: true, text: `${people.length}人分を読み取りました（${Math.round((Date.now() - t0) / 1000)}秒）` });
+      for (const c of added) check(c);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
@@ -128,36 +159,34 @@ export default function EntryPage() {
     }
   }
 
-  async function check(data = f) {
-    setChecking(true);
-    setSheetErr(null);
-    const app = await findInApp(data);
+  async function check(card: Card) {
+    patch(card.key, { checking: true, sheetErr: null });
+    const app = await findInApp(card.f);
     let sheet: Hit[] = [];
+    let sheetErr: string | null = null;
     try {
       const res = await fetch("/api/sheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "check", data }),
+        body: JSON.stringify({ action: "check", data: card.f }),
       });
       const j = await res.json();
-      if (j.error) setSheetErr(j.detail ? `${j.error} / ${j.detail}` : j.error);
+      if (j.error) sheetErr = j.detail ? `${j.error} / ${j.detail}` : j.error;
       else sheet = (j.hits ?? []).map((h: Hit) => ({ ...h, where: "応募管理スプシ" }));
     } catch {
-      setSheetErr("スプシに接続できませんでした");
+      sheetErr = "スプシに接続できませんでした";
     }
-    const all = [...sheet, ...app].sort((a, b) => b.matches.length - a.matches.length);
-    setHits(all);
-    setChecked(true);
-    setChecking(false);
+    const hits = [...sheet, ...app].sort((a, b) => b.matches.length - a.matches.length);
+    patch(card.key, { checking: false, checked: true, hits, sheetErr });
   }
 
-  async function register() {
+  async function register(card: Card) {
+    const f = card.f;
     if (!f.name_kanji?.trim()) {
-      setMsg({ ok: false, text: "名前は必須です" });
+      patch(card.key, { error: "名前は必須です" });
       return;
     }
-    setSaving(true);
-    setMsg(null);
+    patch(card.key, { saving: true, error: undefined });
     const payload = Object.fromEntries(
       Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : v?.trim() || null])
     );
@@ -165,8 +194,7 @@ export default function EntryPage() {
       .from("applicants")
       .insert({ ...payload, stage: "応募", active: true, sources: "応募管理アプリ" });
     if (error) {
-      setSaving(false);
-      setMsg({ ok: false, text: error.message });
+      patch(card.key, { saving: false, error: error.message });
       return;
     }
     let sheetNote = "";
@@ -181,59 +209,163 @@ export default function EntryPage() {
     } catch {
       sheetNote = "（スプシ追記失敗）";
     }
-    setSaving(false);
-    setMsg({ ok: true, text: `${f.name_kanji} を登録しました${sheetNote}` });
-    setF({ apply_date: today() });
-    setHits([]);
-    setChecked(false);
+    patch(card.key, { saving: false, done: `${f.name_kanji} を登録しました${sheetNote}` });
+    setReload((r) => r + 1);
   }
 
-  const dup = hits.length > 0;
+  // 重複なしの人をまとめて登録（スプシの行がずれないよう1人ずつ順番に）
+  async function registerAll() {
+    setBulk(true);
+    for (const c of cards.filter((c) => c.checked && !c.hits.length && !c.done)) await register(c);
+    setBulk(false);
+  }
+
+  // このカードを別のカードにまとめる（空いている項目だけ埋める）
+  function mergeInto(from: Card, toKey: number) {
+    setCards((cs) =>
+      cs
+        .filter((c) => c.key !== from.key)
+        .map((c) => {
+          if (c.key !== toKey) return c;
+          const f = { ...c.f };
+          for (const [k, v] of Object.entries(from.f))
+            if (v && !(f as Record<string, string>)[k]) (f as Record<string, string>)[k] = v;
+          return { ...c, f, thumbs: [...c.thumbs, ...from.thumbs], checked: false, hits: [] };
+        })
+    );
+  }
+
+  const ready = cards.filter((c) => c.checked && !c.hits.length && !c.done).length;
 
   return (
     <div className="space-y-3 pb-4">
-      <h1 className="text-lg font-bold">応募管理</h1>
-      <TimeTreeButton />
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-lg font-bold">応募管理</h1>
+        <TimeTreeButton />
+        <label
+          className={`cursor-pointer whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white ${
+            reading ? "opacity-50" : ""
+          }`}
+        >
+          {reading ? `読み取り中… ${sec}秒` : "📷 スクショ読み取り"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            disabled={reading}
+            onChange={(e) => {
+              onFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
+      <p className="text-xs text-gray-400">スクショは何枚・何人分でもまとめてOK。人ごとに分けて読み取ります</p>
 
       {msg && (
-        <p className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-green-50 text-green-700" : "bg-rose-50 text-rose-700"}`}>
+        <p className={`rounded-lg p-2 text-sm ${msg.ok ? "bg-green-50 text-green-700" : "bg-rose-50 text-rose-700"}`}>
           {msg.text}
         </p>
       )}
 
-      {/* スクショ読み取り */}
-      <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed bg-white p-4 text-center shadow-sm">
-        <span className="text-base font-medium">{reading ? "読み取り中..." : "📷 応募のスクショをアップロード"}</span>
-        <span className="text-xs text-gray-400">複数枚OK。読み取った内容は下で直せます</span>
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          disabled={reading}
-          onChange={(e) => {
-            onFiles(e.target.files);
-            e.target.value = "";
-          }}
+      {cards.map((c, i) => (
+        <EntryCard
+          key={c.key}
+          c={c}
+          no={i + 1}
+          others={cards.filter((o) => o.key !== c.key && !o.done).map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
+          onChange={(k, v) => patch(c.key, { f: { ...c.f, [k]: v }, checked: false })}
+          onCheck={() => check(c)}
+          onRegister={() => register(c)}
+          onMerge={(to) => mergeInto(c, to)}
+          onRemove={() => setCards((cs) => (cs.length > 1 ? cs.filter((o) => o.key !== c.key) : [newCard()]))}
         />
-      </label>
+      ))}
 
-      {/* 入力フォーム */}
-      <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
-        <FieldList fields={ENTRY_FIELDS} get={(k) => f[k]} set={upd} />
-      </section>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button onClick={() => setCards((cs) => [...cs, newCard()])} className="mr-auto text-sm text-gray-600 underline">
+          ＋手入力で追加
+        </button>
+        {ready > 1 && (
+          <button
+            onClick={registerAll}
+            disabled={bulk}
+            className="rounded-lg bg-gray-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {bulk ? "登録中..." : `重複なしの${ready}人をまとめて登録`}
+          </button>
+        )}
+      </div>
 
-      {/* 重複チェック結果 */}
-      {checked && (
-        <section
-          className={`rounded-xl border p-4 shadow-sm ${dup ? "border-amber-300 bg-amber-50" : "border-green-300 bg-green-50"}`}
-        >
+      <RecentEntries reload={reload} />
+    </div>
+  );
+}
+
+function EntryCard({
+  c,
+  no,
+  others,
+  onChange,
+  onCheck,
+  onRegister,
+  onMerge,
+  onRemove,
+}: {
+  c: Card;
+  no: number;
+  others: { key: number; label: string }[];
+  onChange: (k: keyof EntryData, v: string) => void;
+  onCheck: () => void;
+  onRegister: () => void;
+  onMerge: (to: number) => void;
+  onRemove: () => void;
+}) {
+  const dup = c.hits.length > 0;
+  if (c.done)
+    return <p className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm text-green-700">✓ {c.done}</p>;
+  return (
+    <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 py-1">
+        <span className="text-sm font-semibold text-gray-600">{no}人目</span>
+        {c.thumbs.map((t, i) => (
+          <a key={i} href={t} target="_blank" rel="noreferrer">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={t} alt="" className="h-8 w-12 rounded border object-cover" />
+          </a>
+        ))}
+        <span className="ml-auto flex items-center gap-2 text-xs">
+          {others.length > 0 && (
+            <select
+              value=""
+              onChange={(e) => e.target.value && onMerge(Number(e.target.value))}
+              className="rounded border px-1 py-0.5 text-gray-600"
+            >
+              <option value="">別の人とまとめる</option>
+              {others.map((o) => (
+                <option key={o.key} value={o.key}>
+                  → {o.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button onClick={onRemove} className="text-rose-600">
+            削除
+          </button>
+        </span>
+      </div>
+
+      <FieldList fields={ENTRY_FIELDS} get={(k) => c.f[k]} set={onChange} />
+
+      {c.checked && (
+        <div className={`mt-2 rounded-lg p-2 text-sm ${dup ? "bg-amber-50" : "bg-green-50"}`}>
           {dup ? (
             <>
-              <p className="mb-2 font-semibold text-amber-800">⚠ 似ている人がいます（{hits.length}件）</p>
-              <ul className="space-y-2">
-                {hits.map((h, i) => (
-                  <li key={i} className="rounded-lg bg-white p-3 text-sm">
+              <p className="mb-1 font-semibold text-amber-800">⚠ 似ている人がいます（{c.hits.length}件）</p>
+              <ul className="space-y-1.5">
+                {c.hits.map((h, i) => (
+                  <li key={i} className="rounded bg-white p-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded bg-gray-100 px-1.5 text-xs text-gray-600">
                         {h.where}
@@ -266,40 +398,40 @@ export default function EntryPage() {
               </ul>
             </>
           ) : (
-            <p className="font-semibold text-green-800">{sheetErr ? "✓ アプリ内は重複なし（スプシは未確認）" : "✓ 重複なし"}</p>
+            <p className="font-semibold text-green-800">{c.sheetErr ? "✓ アプリ内は重複なし（スプシは未確認）" : "✓ 重複なし"}</p>
           )}
-          {sheetErr && <p className="mt-2 text-xs text-rose-600">スプシ確認できず: {sheetErr}</p>}
-        </section>
+          {c.sheetErr && <p className="mt-1 text-xs text-rose-600">スプシ確認できず: {c.sheetErr}</p>}
+        </div>
       )}
+      {c.error && <p className="mt-2 text-sm text-rose-600">{c.error}</p>}
 
-      <div className="sticky bottom-0 -mx-3 flex gap-3 border-t bg-white/95 px-3 py-2 backdrop-blur">
+      <div className="mt-2 flex justify-end gap-2">
         <button
-          onClick={() => check()}
-          disabled={checking || reading}
-          className="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-40"
+          onClick={onCheck}
+          disabled={c.checking}
+          className="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-40"
         >
-          {checking ? "確認中..." : "重複チェック"}
+          {c.checking ? "確認中..." : "重複チェック"}
         </button>
         <button
-          onClick={register}
-          disabled={!checked || saving || checking}
-          className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-40 ${
+          onClick={onRegister}
+          disabled={!c.checked || c.saving || c.checking}
+          className={`rounded-lg px-5 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
             dup ? "bg-amber-600" : "bg-gray-900"
           }`}
         >
-          {saving ? "登録中..." : dup ? "別人なので登録" : "登録"}
+          {c.saving ? "登録中..." : dup ? "別人なので登録" : "登録"}
         </button>
       </div>
-
-      <RecentEntries />
-    </div>
+    </section>
   );
 }
 
 // 応募段階（一次通過前）の一覧
-function RecentEntries() {
+function RecentEntries({ reload }: { reload: number }) {
   const [rows, setRows] = useState<Applicant[]>([]);
   const [q, setQ] = useState("");
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     const t = setTimeout(async () => {
       let query = supabase
@@ -310,22 +442,29 @@ function RecentEntries() {
         .limit(50);
       const f = searchFilter(q);
       if (f) query = query.or(f);
-      const { data } = await query;
+      const { data, error } = await query;
+      setErr(error ? `読み込みエラー: ${error.message}` : null);
       setRows((data ?? []) as Applicant[]);
     }, 300);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, reload]);
 
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-semibold text-gray-500">応募者（一次通過前）</h2>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前・電話で検索" className="w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300" />
-      <ul className="divide-y rounded-xl border bg-white shadow-sm">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="名前・電話で検索"
+        className="w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
+      />
+      {err && <p className="rounded-lg bg-rose-50 p-2 text-sm text-rose-700">{err}</p>}
+      <ul className="divide-y overflow-hidden rounded-xl border bg-white shadow-sm">
         {rows.map((a) => (
-          <li key={a.id}>
-            <Link href={`/applicants/${a.id}`} className="flex items-center justify-between gap-2 px-4 py-3">
+          <li key={a.id} className={areaRow(a.location)}>
+            <Link href={`/applicants/${a.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
-                <p className="truncate font-medium">{a.name_kanji}</p>
+                <p className="truncate text-sm font-medium">{a.name_kanji}</p>
                 <p className="truncate text-xs text-gray-500">
                   {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" / ")}
                 </p>
@@ -334,6 +473,7 @@ function RecentEntries() {
             </Link>
           </li>
         ))}
+        {!err && rows.length === 0 && <li className="px-3 py-2 text-sm text-gray-400">該当なし</li>}
       </ul>
     </section>
   );

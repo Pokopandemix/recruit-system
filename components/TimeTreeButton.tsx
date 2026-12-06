@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { autoDropStale } from "@/lib/supabase";
 
 type Result = {
   error?: string;
@@ -8,9 +9,11 @@ type Result = {
   updated?: { name: string; notes: string }[];
   unmatched?: string[];
   ambiguous?: string[];
+  dropped?: number;
 };
 
-export default function TimeTreeButton() {
+// 小さいボタン。結果は下の行に全幅で出る（親は flex-wrap にする）
+export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState<Result | null>(null);
 
@@ -19,7 +22,10 @@ export default function TimeTreeButton() {
     setR(null);
     try {
       const res = await fetch("/api/timetree", { method: "POST" });
-      setR(await res.json());
+      const j: Result = await res.json();
+      if (!j.error) j.dropped = await autoDropStale();
+      setR(j);
+      onDone?.();
     } catch {
       setR({ error: "接続できませんでした" });
     }
@@ -27,22 +33,23 @@ export default function TimeTreeButton() {
   }
 
   return (
-    <div className="space-y-2">
+    <>
       <button
         onClick={run}
         disabled={busy}
-        className="w-full rounded-lg border bg-white px-4 py-2 text-sm font-medium shadow-sm disabled:opacity-50"
+        className="whitespace-nowrap rounded-lg border bg-white px-2.5 py-1 text-xs font-medium shadow-sm disabled:opacity-50"
       >
-        {busy ? "TimeTreeから取得中..." : "🗓 TimeTree情報更新"}
+        {busy ? "取得中..." : "🗓 TimeTree更新"}
       </button>
       {r && (
-        <div className="rounded-xl border bg-white p-3 text-sm shadow-sm">
+        <div className="order-last basis-full rounded-xl border bg-white p-3 text-sm shadow-sm">
           {r.error ? (
             <p className="text-rose-700">{r.error}</p>
           ) : (
             <>
               <p className="font-medium">
                 予定{r.total}件 → {r.updated?.length ?? 0}人を更新
+                {r.dropped ? ` ／ 来社から1ヶ月の${r.dropped}人を脱落に` : ""}
               </p>
               {!!r.updated?.length && (
                 <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
@@ -69,6 +76,6 @@ export default function TimeTreeButton() {
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

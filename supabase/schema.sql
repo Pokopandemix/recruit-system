@@ -65,6 +65,10 @@ create table if not exists applicants (
   active boolean not null default true, -- 進行中=true / 脱落=false
   dropout_reason text,
   end_type text, -- active=false のとき 脱落 / 不採用（空は脱落）
+  hold_since timestamptz, -- 保留にした日時
+  h2_days text, h2_start text, h2_location text, h2_result text, h2_direct text,
+  h2_parent text, h2_money text, h2_health text, h2_rent text, h2_note text, -- 二次面接ヒアリング
+  start_date text, thanks text, pass_note text, -- 合格連絡ヒアリング
   sources text,             -- 取込元
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
