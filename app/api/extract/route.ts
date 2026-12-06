@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   const client = new Anthropic();
   try {
     const res = await client.messages.parse({
-      model: "claude-opus-5-5",
+      model: "claude-haiku-5-5",
       max_tokens: 16000,
       output_config: { effort: "low", format: zodOutputFormat(Entry) },
       messages: [
