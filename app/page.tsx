@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import TimeTreeButton from "@/components/TimeTreeButton";
 import { supabase, STAGES, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
@@ -68,6 +69,8 @@ export default function HomePage() {
           ＋追加
         </Link>
       </div>
+
+      <TimeTreeButton />
 
       <input
         value={q}

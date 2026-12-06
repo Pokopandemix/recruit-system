@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import TimeTreeButton from "@/components/TimeTreeButton";
 import {
   supabase,
   AREAS,
@@ -188,6 +189,7 @@ export default function EntryPage() {
   return (
     <div className="space-y-5 pb-6">
       <h1 className="text-lg font-bold">応募管理</h1>
+      <TimeTreeButton />
 
       {msg && (
         <p className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-green-50 text-green-700" : "bg-rose-50 text-rose-700"}`}>
