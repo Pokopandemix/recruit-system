@@ -94,6 +94,9 @@ function syncFromApp() {
   const upd = COLUMNS.length; // 更新日時列は日時表示
   sh.getRange(2, upd, Math.max(values.length - 1, 1), 1).setNumberFormat("yyyy/MM/dd HH:mm");
   sh.getRange(1, 1, values.length, COLUMNS.length).setValues(values);
+  // 改行入りメモで行が伸びないよう、折り返さず高さを固定
+  sh.getRange(1, 1, values.length, COLUMNS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.setRowHeightsForced(1, values.length, 21);
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, COLUMNS.length).setFontWeight("bold");
 }
