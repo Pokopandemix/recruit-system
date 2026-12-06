@@ -9,12 +9,18 @@ export async function POST(req: Request) {
     return Response.json({ error: "GAS_URL / GAS_TOKEN が未設定です（Vercelの環境変数）" }, { status: 500 });
   }
   const body = await req.json();
-  const res = await fetch(url, {
+  // Apps Script は POST の結果を 302 で別URLに置くので、そこは GET で取りに行く
+  let res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ ...body, token }),
-    redirect: "follow",
+    redirect: "manual",
+    cache: "no-store",
   });
+  const loc = res.headers.get("location");
+  if (res.status >= 300 && res.status < 400 && loc) {
+    res = await fetch(loc, { method: "GET", cache: "no-store" });
+  }
   const text = await res.text();
   try {
     return Response.json(JSON.parse(text));
