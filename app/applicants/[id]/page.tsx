@@ -138,7 +138,7 @@ export default function ApplicantDetailPage() {
       {/* 進捗チェック */}
       <section className="rounded-xl border bg-white p-4 shadow-sm">
         <h2 className="mb-1 text-sm font-semibold text-gray-500">進捗</h2>
-        <p className="mb-3 text-xs text-gray-400">タップで即保存。後ろを押すと手前も自動でチェックされます</p>
+        <p className="mb-3 text-xs text-gray-400">タップで即保存。後ろを押すと手前も自動でチェック。外すのは1つずつ</p>
         <ol className="space-y-1.5">
           {STEPS.map((s, i) => (
             <li key={s.key}>

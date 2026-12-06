@@ -27,12 +27,12 @@ export function deriveStage(a: Pick<Applicant, StepKey>): string {
   return stage;
 }
 
-// i 番目をチェック→手前も全部チェック / 外す→後ろも全部外す
+// i 番目をチェック→手前も全部チェック / 外す→その1つだけ外す
 export function applyStep<T extends Pick<Applicant, StepKey>>(a: T, index: number, checked: boolean): T {
   const next = { ...a };
   STEPS.forEach((s, i) => {
     if (checked && i <= index) next[s.key] = true;
-    if (!checked && i >= index) next[s.key] = false;
+    if (!checked && i === index) next[s.key] = false;
   });
   return next;
 }
