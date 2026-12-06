@@ -47,6 +47,7 @@ export type Applicant = {
   address: string | null;
   email: string | null;
   source: string | null;
+  desired_job: string | null;
   job: string | null;
   location: string | null;
   staff: string | null;
@@ -113,6 +114,7 @@ export const BASIC_FIELDS: { key: TextKey; label: string; type?: string; placeho
   { key: "address", label: "住所" },
   { key: "email", label: "メールアドレス", type: "email" },
   { key: "source", label: "応募媒体" },
+  { key: "desired_job", label: "希望職種" },
   { key: "days_per_week", label: "週の勤務日数", placeholder: "例: 週5" },
   { key: "job", label: "お仕事" },
   { key: "start_available", label: "スタート予定日", placeholder: "例: 1/5" },

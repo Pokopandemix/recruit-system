@@ -27,6 +27,7 @@ const COLUMNS = [
   ["address", "住所"],
   ["email", "メールアドレス"],
   ["source", "応募媒体"],
+  ["desired_job", "希望職種"],
   ["days_per_week", "週の勤務日数"],
   ["job", "お仕事"],
   ["start_available", "スタート予定日"],
