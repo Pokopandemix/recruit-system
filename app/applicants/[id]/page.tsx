@@ -9,6 +9,8 @@ import {
   AREAS,
   BASIC_FIELDS,
   applyStep,
+  dropoutIndex,
+  dropoutPhase,
   deriveStage,
   type Applicant,
   type TextKey,
@@ -103,6 +105,7 @@ export default function ApplicantDetailPage() {
       </div>
     );
 
+  const drop = dropoutIndex(a);
   const areaOptions = AREAS.includes(a.location ?? "") || !a.location ? AREAS : [...AREAS, a.location];
 
   return (
@@ -116,47 +119,81 @@ export default function ApplicantDetailPage() {
           <h1 className="truncate text-xl font-bold">{a.name_kanji || "（無題）"}</h1>
           {a.name_kana && <p className="text-xs text-gray-400">{a.name_kana}</p>}
         </div>
-        <StatusBadge stage={a.stage} active={a.active} />
+        <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} />
       </div>
 
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       {/* 進捗チェック */}
-      <section className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-1 text-sm font-semibold text-gray-500">進捗</h2>
+      <section className={`rounded-xl border bg-white p-4 shadow-sm ${a.active ? "" : "border-rose-200"}`}>
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-gray-500">進捗</h2>
+          {!a.active && (
+            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              脱落：{dropoutPhase(a)}
+            </span>
+          )}
+        </div>
         <p className="mb-3 text-xs text-gray-400">タップで即保存。後ろを押すと手前も自動でチェック。外すのは1つずつ</p>
         <ol className="space-y-1.5">
-          {STEPS.map((s, i) => (
-            <li key={s.key}>
-              <label
-                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 ${
-                  a[s.key] ? "border-green-300 bg-green-50" : "bg-white"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 accent-green-600"
-                  checked={a[s.key]}
-                  onChange={(e) => toggleStep(i, e.target.checked)}
-                />
-                <span className="w-5 text-xs text-gray-400">{i + 1}</span>
-                <span className={`font-medium ${a[s.key] ? "text-green-800" : "text-gray-700"}`}>{s.label}</span>
-              </label>
-            </li>
-          ))}
+          {STEPS.map((s, i) => {
+            const dropHere = !a.active && i === drop;
+            const after = !a.active && i >= drop;
+            return (
+              <li key={s.key}>
+                {dropHere && <DropMarker phase={dropoutPhase(a)} />}
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 ${
+                    a[s.key]
+                      ? a.active
+                        ? "border-green-300 bg-green-50"
+                        : "border-gray-200 bg-gray-50"
+                      : after
+                        ? "border-dashed bg-white opacity-50"
+                        : "bg-white"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className={`h-5 w-5 ${a.active ? "accent-green-600" : "accent-gray-500"}`}
+                    checked={a[s.key]}
+                    onChange={(e) => toggleStep(i, e.target.checked)}
+                  />
+                  <span className="w-5 text-xs text-gray-400">{i + 1}</span>
+                  <span
+                    className={`font-medium ${
+                      a[s.key] ? (a.active ? "text-green-800" : "text-gray-600") : "text-gray-700"
+                    }`}
+                  >
+                    {s.label}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+          {!a.active && drop >= STEPS.length && <DropMarker phase={dropoutPhase(a)} />}
         </ol>
-        <div className="mt-3 flex items-center gap-3 border-t pt-3">
-          <label className="flex items-center gap-2 whitespace-nowrap text-sm">
-            <input type="checkbox" checked={!a.active} onChange={(e) => toggleActive(!e.target.checked)} />
-            脱落
-          </label>
-          <input
-            value={a.dropout_reason ?? ""}
-            onChange={(e) => setText("dropout_reason", e.target.value)}
-            placeholder="脱落理由（任意）"
-            className="flex-1 rounded-lg border px-3 py-1.5 text-sm"
-          />
-        </div>
+
+        {a.active ? (
+          <button
+            onClick={() => toggleActive(false)}
+            className="mt-4 w-full rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
+          >
+            ✕ 脱落にする（{dropoutPhase(a)}）
+          </button>
+        ) : (
+          <div className="mt-4 space-y-2 rounded-lg bg-rose-50 p-3">
+            <input
+              value={a.dropout_reason ?? ""}
+              onChange={(e) => setText("dropout_reason", e.target.value)}
+              placeholder="脱落理由（任意・下の保存で保存）"
+              className="w-full rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm"
+            />
+            <button onClick={() => toggleActive(true)} className="text-sm font-medium text-gray-600 underline">
+              進行中に戻す
+            </button>
+          </div>
+        )}
       </section>
 
       {/* 基本情報 */}
@@ -211,6 +248,16 @@ export default function ApplicantDetailPage() {
           削除
         </button>
       </div>
+    </div>
+  );
+}
+
+function DropMarker({ phase }: { phase: string }) {
+  return (
+    <div className="my-2 flex items-center gap-2 text-xs font-semibold text-rose-600">
+      <span className="h-px flex-1 bg-rose-300" />
+      ✕ ここで脱落（{phase}）
+      <span className="h-px flex-1 bg-rose-300" />
     </div>
   );
 }

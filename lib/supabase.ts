@@ -206,3 +206,13 @@ export function searchFilter(q: string): string | null {
   if (digits.length >= 3) ors.push(`phone.ilike.*${digits}*`);
   return [...new Set(ors)].join(",");
 }
+
+// 脱落したフェーズ：最初の未チェックの段階「◯◯前」。全部チェック済みなら「スタート後」
+export function dropoutIndex(a: Pick<Applicant, StepKey>): number {
+  const i = STEPS.findIndex((s) => !a[s.key]);
+  return i === -1 ? STEPS.length : i;
+}
+export function dropoutPhase(a: Pick<Applicant, StepKey>): string {
+  const i = dropoutIndex(a);
+  return i >= STEPS.length ? `${STEPS[STEPS.length - 1].label}後` : `${STEPS[i].label}前`;
+}

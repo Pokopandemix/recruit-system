@@ -1,4 +1,4 @@
-import { STEPS, type Applicant, type StepKey } from "@/lib/supabase";
+import { STEPS, dropoutIndex, type Applicant, type StepKey } from "@/lib/supabase";
 
 const colors: Record<string, string> = {
   応募: "bg-gray-100 text-gray-700",
@@ -14,36 +14,41 @@ const colors: Record<string, string> = {
 export default function StatusBadge({
   stage,
   active,
+  dropout,
 }: {
   stage: string;
   active?: boolean;
+  dropout?: string;
 }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1">
-      <span
-        className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
-          colors[stage] ?? "bg-gray-100 text-gray-700"
-        }`}
-      >
-        {stage}
+  if (active === false) {
+    return (
+      <span className="inline-block shrink-0 whitespace-nowrap rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+        脱落{dropout ? `・${dropout}` : ""}
       </span>
-      {active === false && (
-        <span className="inline-block whitespace-nowrap rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
-          脱落
-        </span>
-      )}
+    );
+  }
+  return (
+    <span
+      className={`inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
+        colors[stage] ?? "bg-gray-100 text-gray-700"
+      }`}
+    >
+      {stage}
     </span>
   );
 }
 
-// 7段階の進み具合を小さなバーで表示
-export function Progress({ a }: { a: Pick<Applicant, StepKey> }) {
+// 7段階の進み具合を小さなバーで表示。脱落した段階は赤
+export function Progress({ a }: { a: Pick<Applicant, StepKey | "active"> }) {
+  const drop = a.active ? -1 : dropoutIndex(a);
   return (
     <span className="flex gap-0.5" aria-hidden>
-      {STEPS.map((s) => (
+      {STEPS.map((s, i) => (
         <span
           key={s.key}
-          className={`h-1.5 w-3 rounded-full ${a[s.key] ? "bg-green-500" : "bg-gray-200"}`}
+          className={`h-1.5 w-3 rounded-full ${
+            a[s.key] ? (a.active ? "bg-green-500" : "bg-gray-400") : i === drop ? "bg-rose-500" : "bg-gray-200"
+          }`}
         />
       ))}
     </span>

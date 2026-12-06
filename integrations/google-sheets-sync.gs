@@ -34,12 +34,18 @@ const COLUMNS = [
   ["second_interview_at", "二次面接日時"],
   ...STEPS,
   ["stage", "現在ステータス"],
-  ["active", "進行中"],
+  ["active", "脱落"],
   ["dropout_reason", "脱落理由"],
   ["memo", "メモ"],
   ["updated_at", "更新日時"],
 ];
 const STEP_KEYS = STEPS.map((s) => s[0]);
+
+// 最初の未チェックの段階「◯◯前」。全部チェック済みなら「スタート後」
+function dropoutPhase_(r) {
+  const i = STEPS.findIndex(([k]) => !r[k]);
+  return i === -1 ? STEPS[STEPS.length - 1][1] + "後" : STEPS[i][1] + "前";
+}
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu("採用アプリ").addItem("今すぐ同期", "syncFromApp").addToUi();
@@ -83,7 +89,7 @@ function syncFromApp() {
       COLUMNS.map(([k]) => {
         const v = r[k];
         if (STEP_KEYS.includes(k)) return v ? "✓" : "";
-        if (k === "active") return v ? "進行中" : "脱落";
+        if (k === "active") return v === false ? dropoutPhase_(r) : ""; // 例: 来社前
         if (k === "updated_at") return v ? new Date(v) : "";
         return v == null ? "" : String(v);
       })
