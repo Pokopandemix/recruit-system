@@ -5,26 +5,37 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export const supabase = createClient(url, anonKey);
 
-// 採用フローの段階（順番）
-export const STAGES = [
-  "応募",
-  "架電中",
-  "一次面談調整",
-  "一次面談確定",
-  "面接設置",
-  "面接実施",
-  "OB面接",
-  "クロ面",
-  "合格",
-  "オリテ",
-  "入社前研修",
-  "リーダー紹介",
-  "社長面談",
-  "スタート",
-  "退社",
+// 進捗チェック（進んだ順）
+export const STEPS = [
+  { key: "pass_first", label: "一次通過" },
+  { key: "visited", label: "来社" },
+  { key: "hired", label: "採用" },
+  { key: "pass_notified", label: "合格連絡" },
+  { key: "orientation_done", label: "オリテ" },
+  { key: "ceo_done", label: "社長面談" },
+  { key: "started", label: "スタート" },
 ] as const;
 
-export type Stage = (typeof STAGES)[number];
+export type StepKey = (typeof STEPS)[number]["key"];
+
+// ステータス＝一番先まで進んだチェック（未チェックなら「応募」）
+export const STAGES = ["応募", ...STEPS.map((s) => s.label)] as const;
+
+export function deriveStage(a: Pick<Applicant, StepKey>): string {
+  let stage = "応募";
+  for (const s of STEPS) if (a[s.key]) stage = s.label;
+  return stage;
+}
+
+// i 番目をチェック→手前も全部チェック / 外す→後ろも全部外す
+export function applyStep<T extends Pick<Applicant, StepKey>>(a: T, index: number, checked: boolean): T {
+  const next = { ...a };
+  STEPS.forEach((s, i) => {
+    if (checked && i <= index) next[s.key] = true;
+    if (!checked && i >= index) next[s.key] = false;
+  });
+  return next;
+}
 
 export type Applicant = {
   id: string;
@@ -33,10 +44,25 @@ export type Applicant = {
   gender: string | null;
   age: string | null;
   phone: string | null;
+  address: string | null;
+  email: string | null;
   source: string | null;
   job: string | null;
   location: string | null;
   staff: string | null;
+  days_per_week: string | null;
+  start_available: string | null;
+  second_interview_at: string | null;
+  memo: string | null;
+  // 進捗
+  pass_first: boolean;
+  visited: boolean;
+  hired: boolean;
+  pass_notified: boolean;
+  orientation_done: boolean;
+  ceo_done: boolean;
+  started: boolean;
+  // 旧項目（スプシから取り込んだもの）
   st_raw: string | null;
   phone_date: string | null;
   setup_date: string | null;
@@ -51,16 +77,14 @@ export type Applicant = {
   pretraining: string | null;
   leader_intro: string | null;
   ceo_meeting: string | null;
-  start_available: string | null;
   start: string | null;
   residence: string | null;
-  days_per_week: string | null;
   assignment: string | null;
   location_pref: string | null;
   resign: string | null;
-  memo: string | null;
   apply_month: string | null;
   apply_id: string | null;
+  // メタ
   stage: string;
   active: boolean;
   dropout_reason: string | null;
@@ -76,36 +100,50 @@ export type StatusHistory = {
   changed_at: string;
 };
 
-// 編集フォームで使う項目のラベル
-export const FIELD_LABELS: { key: keyof Applicant; label: string; group: string }[] = [
-  { key: "name_kanji", label: "氏名（漢字）", group: "基本" },
-  { key: "name_kana", label: "氏名（カナ）", group: "基本" },
-  { key: "gender", label: "性別", group: "基本" },
-  { key: "age", label: "年齢", group: "基本" },
-  { key: "phone", label: "電話番号", group: "基本" },
-  { key: "source", label: "媒体", group: "基本" },
-  { key: "job", label: "業種/職", group: "基本" },
-  { key: "location", label: "エリア", group: "基本" },
-  { key: "staff", label: "担当者", group: "基本" },
-  { key: "st_raw", label: "架電ST", group: "応募・架電" },
-  { key: "phone_date", label: "電話日", group: "応募・架電" },
-  { key: "setup_date", label: "設置日", group: "応募・架電" },
-  { key: "interview_done", label: "実施/未実施", group: "面接" },
-  { key: "meet_type", label: "対面/zoom", group: "面接" },
-  { key: "ob_person", label: "OB者", group: "面接" },
-  { key: "ob_result", label: "OB結果", group: "面接" },
-  { key: "close_person", label: "クロ面者", group: "面接" },
-  { key: "close_result", label: "クロ面結果", group: "面接" },
-  { key: "pass_contact", label: "合格連絡", group: "面接" },
-  { key: "orientation", label: "オリテ", group: "合格後" },
-  { key: "pretraining", label: "入社前研修", group: "合格後" },
-  { key: "leader_intro", label: "リーダー紹介", group: "合格後" },
-  { key: "ceo_meeting", label: "社長面談", group: "合格後" },
-  { key: "start_available", label: "開始可能日", group: "合格後" },
-  { key: "start", label: "スタート", group: "合格後" },
-  { key: "residence", label: "住まい", group: "合格後" },
-  { key: "days_per_week", label: "週勤務日数", group: "合格後" },
-  { key: "assignment", label: "配属先", group: "合格後" },
-  { key: "location_pref", label: "勤務地希望", group: "合格後" },
-  { key: "resign", label: "退社", group: "合格後" },
+export type TextKey = {
+  [K in keyof Applicant]: Applicant[K] extends string | null ? K : never;
+}[keyof Applicant];
+
+// 基本情報（入力順）
+export const BASIC_FIELDS: { key: TextKey; label: string; type?: string; placeholder?: string }[] = [
+  { key: "name_kanji", label: "名前（漢字）" },
+  { key: "name_kana", label: "名前（カタカナ）" },
+  { key: "age", label: "年齢", type: "number" },
+  { key: "phone", label: "電話番号", type: "tel" },
+  { key: "address", label: "住所" },
+  { key: "email", label: "メールアドレス", type: "email" },
+  { key: "source", label: "応募媒体" },
+  { key: "days_per_week", label: "週の勤務日数", placeholder: "例: 週5" },
+  { key: "job", label: "お仕事" },
+  { key: "start_available", label: "スタート予定日", placeholder: "例: 1/5" },
+  { key: "second_interview_at", label: "二次面接日時", placeholder: "例: 12/3 14:00" },
+];
+
+export const AREAS = ["大阪", "東京"];
+
+// 旧項目（折りたたみ表示）
+export const LEGACY_FIELDS: { key: TextKey; label: string }[] = [
+  { key: "staff", label: "担当者" },
+  { key: "gender", label: "性別" },
+  { key: "st_raw", label: "架電ST" },
+  { key: "phone_date", label: "電話日" },
+  { key: "setup_date", label: "設置日" },
+  { key: "interview_done", label: "実施/未実施" },
+  { key: "meet_type", label: "対面/zoom" },
+  { key: "ob_person", label: "OB者" },
+  { key: "ob_result", label: "OB結果" },
+  { key: "close_person", label: "クロ面者" },
+  { key: "close_result", label: "クロ面結果" },
+  { key: "pass_contact", label: "合格連絡" },
+  { key: "orientation", label: "オリテ日" },
+  { key: "pretraining", label: "入社前研修" },
+  { key: "leader_intro", label: "リーダー紹介" },
+  { key: "ceo_meeting", label: "社長面談日" },
+  { key: "start", label: "スタート欄" },
+  { key: "residence", label: "住まい" },
+  { key: "assignment", label: "配属先" },
+  { key: "location_pref", label: "勤務地希望" },
+  { key: "resign", label: "退社" },
+  { key: "apply_month", label: "月" },
+  { key: "apply_id", label: "応募ID" },
 ];

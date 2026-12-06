@@ -33,6 +33,14 @@ npm run dev
 ```
 http://localhost:3000 を開く。
 
+## スプレッドシート連携
+アプリの内容を任意のスプレッドシートの「アプリ連携」タブへ5分ごとに書き出します（他タブは触りません）。
+1. スプレッドシート →「拡張機能」→「Apps Script」
+2. `integrations/google-sheets-sync.gs` の中身を貼り付けて保存
+3. 関数 `setup` を選んで実行 → 権限を許可
+
+既存DBの更新: `supabase/migrations/002_checklist.sql` を SQL Editor で実行。
+
 ## デプロイ（任意）
 Vercel にインポートし、同じ 2 つの環境変数を設定すれば公開できます。
 

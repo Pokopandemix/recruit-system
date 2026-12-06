@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { supabase, STAGES, type Applicant } from "@/lib/supabase";
-import StatusBadge from "@/components/StatusBadge";
+import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
 
@@ -123,12 +123,15 @@ export default function HomePage() {
                   ) : null}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-gray-500">
-                  {[a.source, a.location, a.staff && `担当:${a.staff}`, a.setup_date && `設置:${a.setup_date}`]
+                  {[a.location, a.source, a.job, a.second_interview_at && `二次:${a.second_interview_at}`]
                     .filter(Boolean)
                     .join(" ・ ")}
                 </p>
               </div>
-              <StatusBadge stage={a.stage} active={a.active} />
+              <div className="ml-2 flex flex-col items-end gap-1.5">
+                <StatusBadge stage={a.stage} active={a.active} />
+                <Progress a={a} />
+              </div>
             </Link>
           </li>
         ))}

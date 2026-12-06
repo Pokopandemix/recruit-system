@@ -42,6 +42,17 @@ create table if not exists applicants (
   location_pref text,       -- 勤務地希望
   resign text,              -- 退社
   memo text,                -- 内容/メモ
+  address text,             -- 住所
+  email text,               -- メールアドレス
+  second_interview_at text, -- 二次面接日時
+  -- 進捗チェック（進んだ順）
+  pass_first boolean not null default false,       -- 一次通過
+  visited boolean not null default false,          -- 来社
+  hired boolean not null default false,            -- 採用
+  pass_notified boolean not null default false,    -- 合格連絡
+  orientation_done boolean not null default false, -- オリテ
+  ceo_done boolean not null default false,         -- 社長面談
+  started boolean not null default false,          -- スタート
   -- メタ
   apply_month text,
   apply_id text,
