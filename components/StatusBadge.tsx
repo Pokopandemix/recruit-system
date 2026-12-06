@@ -15,15 +15,22 @@ export default function StatusBadge({
   stage,
   active,
   dropout,
+  endType = "脱落",
 }: {
   stage: string;
   active?: boolean;
   dropout?: string;
+  endType?: string;
 }) {
   if (active === false) {
     return (
-      <span className="inline-block shrink-0 whitespace-nowrap rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700">
-        脱落{dropout ? `・${dropout}` : ""}
+      <span
+        className={`inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
+          endType === "不採用" ? "bg-slate-200 text-slate-700" : "bg-rose-100 text-rose-700"
+        }`}
+      >
+        {endType}
+        {dropout ? `・${dropout}` : ""}
       </span>
     );
   }
@@ -39,7 +46,7 @@ export default function StatusBadge({
 }
 
 // 7段階の進み具合を小さなバーで表示。脱落した段階は赤
-export function Progress({ a }: { a: Pick<Applicant, StepKey | "active"> }) {
+export function Progress({ a }: { a: Pick<Applicant, StepKey | "active"> & { end_type?: string | null } }) {
   const drop = a.active ? -1 : dropoutIndex(a);
   return (
     <span className="flex gap-0.5" aria-hidden>
@@ -47,7 +54,7 @@ export function Progress({ a }: { a: Pick<Applicant, StepKey | "active"> }) {
         <span
           key={s.key}
           className={`h-1.5 w-3 rounded-full ${
-            a[s.key] ? (a.active ? "bg-green-500" : "bg-gray-400") : i === drop ? "bg-rose-500" : "bg-gray-200"
+            a[s.key] ? (a.active ? "bg-green-500" : "bg-gray-400") : i === drop ? (a.end_type === "不採用" ? "bg-slate-500" : "bg-rose-500") : "bg-gray-200"
           }`}
         />
       ))}

@@ -64,6 +64,7 @@ create table if not exists applicants (
   stage text not null default '応募',   -- 現在の段階
   active boolean not null default true, -- 進行中=true / 脱落=false
   dropout_reason text,
+  end_type text, -- active=false のとき 脱落 / 不採用（空は脱落）
   sources text,             -- 取込元
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

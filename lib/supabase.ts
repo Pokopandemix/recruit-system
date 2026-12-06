@@ -93,6 +93,7 @@ export type Applicant = {
   stage: string;
   active: boolean;
   dropout_reason: string | null;
+  end_type: string | null;
   sources: string | null;
   created_at: string;
   updated_at: string;
@@ -215,4 +216,10 @@ export function dropoutIndex(a: Pick<Applicant, StepKey>): number {
 export function dropoutPhase(a: Pick<Applicant, StepKey>): string {
   const i = dropoutIndex(a);
   return i >= STEPS.length ? `${STEPS[STEPS.length - 1].label}後` : `${STEPS[i].label}前`;
+}
+
+export const END_TYPES = ["脱落", "不採用"] as const;
+export type EndType = (typeof END_TYPES)[number];
+export function endLabel(a: { end_type?: string | null }): EndType {
+  return a.end_type === "不採用" ? "不採用" : "脱落";
 }

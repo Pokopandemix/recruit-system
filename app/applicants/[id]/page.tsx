@@ -11,6 +11,8 @@ import {
   applyStep,
   dropoutIndex,
   dropoutPhase,
+  endLabel,
+  type EndType,
   deriveStage,
   type Applicant,
   type TextKey,
@@ -68,12 +70,15 @@ export default function ApplicantDetailPage() {
     flash(`${STEPS[index].label}を${checked ? "チェック" : "解除"}しました`);
   }
 
-  async function toggleActive(active: boolean) {
+  async function setEnd(type: EndType | null) {
     if (!a) return;
-    setA({ ...a, active });
-    const { error } = await supabase.from("applicants").update({ active }).eq("id", a.id);
-    if (error) setError(error.message);
-    else flash(active ? "進行中に戻しました" : "脱落にしました");
+    const patch = { active: type === null, end_type: type };
+    setA({ ...a, ...patch });
+    const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
+    if (error) {
+      setError(error.message);
+      setA(a);
+    } else flash(type ? `${type}にしました` : "進行中に戻しました");
   }
 
   async function save() {
@@ -119,18 +124,22 @@ export default function ApplicantDetailPage() {
           <h1 className="truncate text-xl font-bold">{a.name_kanji || "（無題）"}</h1>
           {a.name_kana && <p className="text-xs text-gray-400">{a.name_kana}</p>}
         </div>
-        <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} />
+        <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} endType={endLabel(a)} />
       </div>
 
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       {/* 進捗チェック */}
-      <section className={`rounded-xl border bg-white p-4 shadow-sm ${a.active ? "" : "border-rose-200"}`}>
+      <section className={`rounded-xl border bg-white p-4 shadow-sm ${a.active ? "" : endLabel(a) === "不採用" ? "border-slate-300" : "border-rose-200"}`}>
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-500">進捗</h2>
           {!a.active && (
-            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-              脱落：{dropoutPhase(a)}
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                endLabel(a) === "不採用" ? "bg-slate-200 text-slate-700" : "bg-rose-100 text-rose-700"
+              }`}
+            >
+              {endLabel(a)}：{dropoutPhase(a)}
             </span>
           )}
         </div>
@@ -141,7 +150,7 @@ export default function ApplicantDetailPage() {
             const after = !a.active && i >= drop;
             return (
               <li key={s.key}>
-                {dropHere && <DropMarker phase={dropoutPhase(a)} />}
+                {dropHere && <DropMarker type={endLabel(a)} phase={dropoutPhase(a)} />}
                 <label
                   className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 ${
                     a[s.key]
@@ -171,27 +180,44 @@ export default function ApplicantDetailPage() {
               </li>
             );
           })}
-          {!a.active && drop >= STEPS.length && <DropMarker phase={dropoutPhase(a)} />}
+          {!a.active && drop >= STEPS.length && <DropMarker type={endLabel(a)} phase={dropoutPhase(a)} />}
         </ol>
 
         {a.active ? (
-          <button
-            onClick={() => toggleActive(false)}
-            className="mt-4 w-full rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
-          >
-            ✕ 脱落にする（{dropoutPhase(a)}）
-          </button>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              onClick={() => setEnd("脱落")}
+              className="rounded-lg border border-rose-200 px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50"
+            >
+              ✕ 脱落（{dropoutPhase(a)}）
+              <span className="block text-[11px] font-normal text-rose-400">本人都合・連絡途絶など</span>
+            </button>
+            <button
+              onClick={() => setEnd("不採用")}
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              ✕ 不採用（{dropoutPhase(a)}）
+              <span className="block text-[11px] font-normal text-slate-400">会社判断</span>
+            </button>
+          </div>
         ) : (
-          <div className="mt-4 space-y-2 rounded-lg bg-rose-50 p-3">
+          <div
+            className={`mt-4 space-y-2 rounded-lg p-3 ${endLabel(a) === "不採用" ? "bg-slate-100" : "bg-rose-50"}`}
+          >
             <input
               value={a.dropout_reason ?? ""}
               onChange={(e) => setText("dropout_reason", e.target.value)}
-              placeholder="脱落理由（任意・下の保存で保存）"
-              className="w-full rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm"
+              placeholder={`${endLabel(a)}理由（任意・下の保存で保存）`}
+              className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
             />
-            <button onClick={() => toggleActive(true)} className="text-sm font-medium text-gray-600 underline">
-              進行中に戻す
-            </button>
+            <div className="flex items-center gap-4 text-sm">
+              <button onClick={() => setEnd(endLabel(a) === "不採用" ? "脱落" : "不採用")} className="text-gray-600 underline">
+                {endLabel(a) === "不採用" ? "脱落" : "不採用"}に変更
+              </button>
+              <button onClick={() => setEnd(null)} className="font-medium text-gray-600 underline">
+                進行中に戻す
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -252,12 +278,13 @@ export default function ApplicantDetailPage() {
   );
 }
 
-function DropMarker({ phase }: { phase: string }) {
+function DropMarker({ type, phase }: { type: string; phase: string }) {
+  const ng = type === "不採用";
   return (
-    <div className="my-2 flex items-center gap-2 text-xs font-semibold text-rose-600">
-      <span className="h-px flex-1 bg-rose-300" />
-      ✕ ここで脱落（{phase}）
-      <span className="h-px flex-1 bg-rose-300" />
+    <div className={`my-2 flex items-center gap-2 text-xs font-semibold ${ng ? "text-slate-600" : "text-rose-600"}`}>
+      <span className={`h-px flex-1 ${ng ? "bg-slate-400" : "bg-rose-300"}`} />
+      ✕ ここで{type}（{phase}）
+      <span className={`h-px flex-1 ${ng ? "bg-slate-400" : "bg-rose-300"}`} />
     </div>
   );
 }

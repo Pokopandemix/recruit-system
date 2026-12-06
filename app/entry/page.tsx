@@ -13,6 +13,7 @@ import {
   searchFilter,
   type Applicant,
   type EntryData,
+  endLabel,
 } from "@/lib/supabase";
 
 const field =
@@ -61,7 +62,7 @@ async function findInApp(f: EntryData): Promise<Hit[]> {
   if (!ors.length) return [];
   const { data } = await supabase
     .from("applicants")
-    .select("id,name_kanji,name_kana,phone,age,residence,stage,active,source,apply_date")
+    .select("id,name_kanji,name_kana,phone,age,residence,stage,active,end_type,source,apply_date")
     .or(ors.join(","))
     .limit(30);
   return ((data ?? []) as Applicant[])
@@ -77,7 +78,7 @@ async function findInApp(f: EntryData): Promise<Hit[]> {
         id: a.id,
         name: a.name_kanji,
         phone: a.phone ?? "",
-        info: [a.stage, a.active ? "" : "脱落", a.source].filter(Boolean).join(" / "),
+        info: [a.stage, a.active ? "" : endLabel(a), a.source].filter(Boolean).join(" / "),
         matches: m,
       };
     })
@@ -331,7 +332,7 @@ function RecentEntries() {
     const t = setTimeout(async () => {
       let query = supabase
         .from("applicants")
-        .select("id,name_kanji,phone,source,desired_job,apply_date,location,active,stage")
+        .select("id,name_kanji,phone,source,desired_job,apply_date,location,active,stage,end_type")
         .eq("pass_first", false)
         .order("created_at", { ascending: false })
         .limit(50);
@@ -357,7 +358,7 @@ function RecentEntries() {
                   {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" / ")}
                 </p>
               </div>
-              {!a.active && <span className="text-xs text-rose-600">脱落</span>}
+              {!a.active && <span className="text-xs text-rose-600">{endLabel(a)}</span>}
             </Link>
           </li>
         ))}

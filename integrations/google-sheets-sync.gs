@@ -35,7 +35,8 @@ const COLUMNS = [
   ...STEPS,
   ["stage", "現在ステータス"],
   ["active", "脱落"],
-  ["dropout_reason", "脱落理由"],
+  ["end_type", "不採用"],
+  ["dropout_reason", "脱落・不採用理由"],
   ["memo", "メモ"],
   ["updated_at", "更新日時"],
 ];
@@ -89,7 +90,10 @@ function syncFromApp() {
       COLUMNS.map(([k]) => {
         const v = r[k];
         if (STEP_KEYS.includes(k)) return v ? "✓" : "";
-        if (k === "active") return v === false ? dropoutPhase_(r) : ""; // 例: 来社前
+        // 脱落／不採用の列に「◯◯前」を入れる（end_type が空なら脱落扱い）
+        const ng = r.end_type === "不採用";
+        if (k === "active") return r.active === false && !ng ? dropoutPhase_(r) : "";
+        if (k === "end_type") return r.active === false && ng ? dropoutPhase_(r) : "";
         if (k === "updated_at") return v ? new Date(v) : "";
         return v == null ? "" : String(v);
       })

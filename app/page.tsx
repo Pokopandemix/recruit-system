@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
-import { supabase, STAGES, searchFilter, dropoutPhase, type Applicant } from "@/lib/supabase";
+import { supabase, STAGES, searchFilter, dropoutPhase, endLabel, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
@@ -129,7 +129,7 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="ml-2 flex flex-col items-end gap-1.5">
-                <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} />
+                <StatusBadge stage={a.stage} active={a.active} dropout={dropoutPhase(a)} endType={endLabel(a)} />
                 <Progress a={a} />
               </div>
             </Link>
