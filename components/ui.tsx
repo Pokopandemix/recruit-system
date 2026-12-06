@@ -29,12 +29,32 @@ export const Icon = {
 // ===== 下に浮かぶタブバー =====
 export function TabBar() {
   const path = usePathname();
+  // 下へスクロール中は隠して内容にかぶらないように。上へ戻すか一番下まで来たら出す
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+      if (atBottom || y < 40) setHidden(false);
+      else if (y > last + 6) setHidden(true);
+      else if (y < last - 6) setHidden(false);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => setHidden(false), [path]);
   const tabs = [
     { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
     { href: "/", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") },
   ];
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <nav
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-all duration-500 ease-spring ${
+        hidden ? "translate-y-[140%] opacity-0" : ""
+      }`}
+    >
       <div className="glass pointer-events-auto flex gap-1 rounded-full p-1">
         {tabs.map((t) => (
           <Link
