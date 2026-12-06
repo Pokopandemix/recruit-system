@@ -8,9 +8,12 @@ export async function POST(req: Request) {
   if (!url || !token) {
     return Response.json({ error: "GAS_URL / GAS_TOKEN が未設定です（Vercelの環境変数）" }, { status: 500 });
   }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url.trim())) {
+    return Response.json({ error: "GAS_URL の形が正しくありません（…/exec で終わるURLを入れてください）" }, { status: 500 });
+  }
   const body = await req.json();
   // Apps Script は POST の結果を 302 で別URLに置くので、そこは GET で取りに行く
-  let res = await fetch(url, {
+  let res = await fetch(url.trim(), {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ ...body, token }),
