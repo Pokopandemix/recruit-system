@@ -136,7 +136,7 @@ export default function EntryPage() {
         body: JSON.stringify({ action: "check", data }),
       });
       const j = await res.json();
-      if (j.error) setSheetErr(j.error);
+      if (j.error) setSheetErr(j.detail ? `${j.error} / ${j.detail}` : j.error);
       else sheet = (j.hits ?? []).map((h: Hit) => ({ ...h, where: "応募管理スプシ" }));
     } catch {
       setSheetErr("スプシに接続できませんでした");

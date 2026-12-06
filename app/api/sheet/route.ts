@@ -19,6 +19,13 @@ export async function POST(req: Request) {
   try {
     return Response.json(JSON.parse(text));
   } catch {
-    return Response.json({ error: "スプシ連携の応答が不正です" }, { status: 502 });
+    let hint = "";
+    if (/accounts\.google|ServiceLogin|signin/i.test(text)) hint = "：ウェブアプリのアクセスが「全員」になっていません";
+    else if (/doPost|関数が見つかりません|Script function not found/i.test(text)) hint = "：doPost が見つかりません（最新のコードでデプロイし直してください）";
+    else if (res.status === 404) hint = "：GAS_URL が間違っています";
+    return Response.json(
+      { error: `スプシ連携の応答が不正です (${res.status})${hint}`, detail: text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) },
+      { status: 502 }
+    );
   }
 }
