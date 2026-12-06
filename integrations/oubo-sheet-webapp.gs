@@ -1,20 +1,46 @@
 /**
- * 応募管理スプシ用：アプリからの「重複チェック」「追記」を受け付ける
- * このスプレッドシート（応募管理）の Apps Script に貼り付けて使う
+ * 【アプリ連携】応募管理スプシ用：アプリからの「重複チェック」「追記」を受け付ける
+ * 既存のコードとぶつからないよう、名前はすべて APP_ / app で始めています。
+ * 新しいファイル（＋ → スクリプト）に貼り付けて使ってください。
  *
- * 1. 関数「setup」を実行 → 表示されたトークンを控える
+ * 1. 関数「appSetup」を実行 → 表示されたトークンを控える
  * 2. デプロイ → 新しいデプロイ → 種類「ウェブアプリ」
  *    実行ユーザー: 自分 / アクセスできるユーザー: 全員 → デプロイ → URLを控える
  */
-const TAB = "Antrace";
-// 列番号（A=1）
-const C = { date: 1, source: 2, job: 3, name: 4, kana: 5, gender: 6, age: 7, phone: 8, staff: 10, st: 11, area: 12, residence: 13, memo: 14 };
-const LABEL = { 1: "応募日", 2: "媒体", 3: "職", 4: "氏名", 5: "シメイ", 6: "性別", 7: "年", 8: "電話", 10: "担当", 11: "ST", 12: "面接", 13: "住まい", 14: "メモ" };
-const WIDTH = 14; // A〜N
+const APP_TAB = "Antrace";
+const APP_WIDTH = 14; // 読み取る列数（A〜N）
 
-function setup() {
+// 1行目の見出しから列を探す（見つからなければ既定の列）
+function appCols_(sh) {
+  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0].map((h) => String(h).trim());
+  const find = (names, def) => {
+    for (const n of names) {
+      const i = head.findIndex((h) => h === n || h.indexOf(n) === 0);
+      if (i >= 0) return i + 1;
+    }
+    return def;
+  };
+  const c = {
+    source: find(["媒体"], 2),
+    job: find(["職"], 3),
+    name: find(["氏名"], 4),
+    kana: find(["シメイ", "ふりがな", "ひらがな"], 5),
+    gender: find(["性別"], 6),
+    age: find(["年"], 7),
+    phone: find(["電話番号", "電話"], 8),
+    staff: find(["最終担当", "担当"], 10),
+    st: find(["ST"], 11),
+    area: find(["面接"], 12),
+    residence: find(["住まい"], 13),
+    memo: find(["メモ"], 14),
+  };
+  c.date = c.source > 1 ? c.source - 1 : 1;
+  return c;
+}
+
+function appSetup() {
   const token = Utilities.getUuid();
-  PropertiesService.getScriptProperties().setProperty("TOKEN", token);
+  PropertiesService.getScriptProperties().setProperty("APP_TOKEN", token);
   SpreadsheetApp.getUi().alert("トークン（VercelのGAS_TOKENに入れる）:\n\n" + token);
 }
 
@@ -23,64 +49,75 @@ function doPost(e) {
   try {
     body = JSON.parse(e.postData.contents);
   } catch (err) {
-    return out_({ error: "bad request" });
+    return appOut_({ error: "bad request" });
   }
-  const token = PropertiesService.getScriptProperties().getProperty("TOKEN");
-  if (!token || body.token !== token) return out_({ error: "unauthorized" });
+  const token = PropertiesService.getScriptProperties().getProperty("APP_TOKEN");
+  if (!token || body.token !== token) return appOut_({ error: "unauthorized" });
   try {
-    if (body.action === "check") return out_(check_(body.data || {}));
-    if (body.action === "append") return out_(append_(body.data || {}));
-    return out_({ error: "unknown action" });
+    if (body.action === "check") return appOut_(appCheck_(body.data || {}));
+    if (body.action === "append") return appOut_(appAppend_(body.data || {}));
+    return appOut_({ error: "unknown action" });
   } catch (err) {
-    return out_({ error: String(err) });
+    return appOut_({ error: String(err) });
   }
 }
 
-function out_(o) {
+function appOut_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
-const nName_ = (s) => String(s || "").replace(/[\s　]/g, "");
-const nKana_ = (s) => nName_(s).replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
-function nPhone_(s) {
+function appName_(s) {
+  return String(s || "").replace(/[\s　]/g, "");
+}
+function appKata_(s) {
+  return appName_(s).replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+}
+function appHira_(s) {
+  return String(s || "").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+function appPhone_(s) {
   const d = String(s || "").replace(/\D/g, "");
   return d.length === 10 && /^[789]/.test(d) ? "0" + d : d;
 }
-function isRed_(hex) {
+function appIsRed_(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || "");
   if (!m) return false;
   const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
   return r >= 170 && g < 110 && b < 110;
 }
 
-function check_(d) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(TAB);
+function appCheck_(d) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+  const C = appCols_(sh);
+  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
   const n = sh.getLastRow() - 1;
   if (n < 1) return { hits: [] };
-  const range = sh.getRange(2, 1, n, WIDTH);
+  const range = sh.getRange(2, 1, n, APP_WIDTH);
   const vals = range.getDisplayValues();
   const colors = range.getFontColors();
 
-  const name = nName_(d.name_kanji), kana = nKana_(d.name_kana), phone = nPhone_(d.phone);
-  const age = String(d.age || ""), res = nName_(d.residence);
+  const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
+  const age = String(d.age || ""), res = appName_(d.residence);
   const hits = [];
   vals.forEach((r, i) => {
     const m = [];
-    if (phone && nPhone_(r[C.phone - 1]) === phone) m.push("電話");
-    if (name && nName_(r[C.name - 1]) === name) m.push("名前");
-    if (kana && nKana_(r[C.kana - 1]) === kana) m.push("カナ");
+    if (phone && appPhone_(r[C.phone - 1]) === phone) m.push("電話");
+    if (name && appName_(r[C.name - 1]) === name) m.push("名前");
+    if (kana && appKata_(r[C.kana - 1]) === kana) m.push("カナ");
     if (!m.length) return;
     if (age && String(r[C.age - 1]) === age) m.push("年齢");
-    if (res && r[C.residence - 1] && nName_(r[C.residence - 1]) === res) m.push("住まい");
+    if (res && r[C.residence - 1] && appName_(r[C.residence - 1]) === res) m.push("住まい");
     const reds = [];
     colors[i].forEach((c, j) => {
-      if (isRed_(c) && r[j] !== "" && LABEL[j + 1]) reds.push(LABEL[j + 1]);
+      if (appIsRed_(c) && r[j] !== "") reds.push(head[j] || "列" + (j + 1));
     });
     hits.push({
       row: i + 2,
       name: r[C.name - 1],
       phone: r[C.phone - 1],
-      info: [r[C.date - 1], r[C.source - 1], r[C.job - 1], r[C.st - 1], r[C.staff - 1], r[C.memo - 1]].filter(String).join(" / "),
+      info: [r[C.date - 1], r[C.source - 1], r[C.job - 1], r[C.st - 1], r[C.staff - 1], r[C.memo - 1]]
+        .filter(String)
+        .join(" / "),
       matches: m,
       reds: reds,
     });
@@ -89,22 +126,21 @@ function check_(d) {
   return { hits: hits.slice(0, 20) };
 }
 
-function append_(d) {
+function appAppend_(d) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sh = SpreadsheetApp.getActive().getSheetByName(TAB);
+    const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+    const C = appCols_(sh);
     // 最後の「応募日が入っている行」の次に書く（下のメモ欄は動かさない）
-    const colA = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues();
+    const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getDisplayValues();
     let last = 1;
-    colA.forEach((r, i) => {
+    colDate.forEach((r, i) => {
       if (/^\d{1,2}\/\d{1,2}/.test(r[0])) last = i + 1;
     });
-    let row = last + 1;
-    const nextVals = sh.getRange(row, 1, 1, WIDTH).getDisplayValues()[0];
-    if (nextVals.some((v) => v !== "")) {
-      sh.insertRowAfter(last);
-    }
+    const row = last + 1;
+    const nextVals = sh.getRange(row, 1, 1, APP_WIDTH).getDisplayValues()[0];
+    if (nextVals.some((v) => v !== "")) sh.insertRowAfter(last);
 
     const memo = [
       d.memo,
@@ -114,23 +150,28 @@ function append_(d) {
       d.start_available && "開始:" + d.start_available,
       d.visit_at && "来社:" + d.visit_at,
       d.impression && "感想:" + d.impression,
-    ].filter(Boolean).join(" / ");
+    ]
+      .filter(Boolean)
+      .join(" / ");
 
-    const v = new Array(WIDTH).fill("");
-    v[C.date - 1] = d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "M/d");
-    v[C.source - 1] = d.source || "";
-    v[C.job - 1] = d.desired_job || "";
-    v[C.name - 1] = d.name_kanji || "";
-    v[C.kana - 1] = d.name_kana || "";
-    v[C.gender - 1] = d.gender || "";
-    v[C.age - 1] = d.age || "";
-    v[C.phone - 1] = d.phone || "";
-    v[C.area - 1] = d.location || "";
-    v[C.residence - 1] = d.residence || "";
-    v[C.memo - 1] = memo;
+    const v = sh.getRange(row, 1, 1, APP_WIDTH).getValues()[0].map(() => "");
+    const set = (col, val) => {
+      if (col >= 1 && col <= APP_WIDTH) v[col - 1] = val || "";
+    };
+    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "M/d"));
+    set(C.source, d.source);
+    set(C.job, d.desired_job);
+    set(C.name, d.name_kanji);
+    set(C.kana, appHira_(appName_(d.name_kana))); // シメイはひらがな・スペースなし
+    set(C.gender, d.gender);
+    set(C.age, d.age);
+    set(C.phone, d.phone);
+    set(C.area, d.location);
+    set(C.residence, d.residence);
+    set(C.memo, memo);
 
     sh.getRange(row, C.phone).setNumberFormat("@"); // 先頭の0を消さない
-    sh.getRange(row, 1, 1, WIDTH).setValues([v]);
+    sh.getRange(row, 1, 1, APP_WIDTH).setValues([v]);
 
     // 右側の重複チェック列（Z〜AE）の数式を上の行からコピー
     const f = sh.getRange(last, 26, 1, 6).getFormulasR1C1()[0];
