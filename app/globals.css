@@ -2,6 +2,194 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ===== Apple風カラー（ライト） ===== */
+:root {
+  --bg: 242 242 247;
+  --surface: 255 255 255;
+  --label: 0 0 0;
+  --label2: 108 108 112;
+  --label3: 174 174 178;
+  --sep: 60 60 67;
+  --fill: 118 118 128;
+  --accent: 0 122 255;
+  --red: 255 59 48;
+  --green: 52 199 89;
+  --orange: 255 149 0;
+  --purple: 175 82 222;
+  --yellow: 255 204 0;
+  --glass-border: 255 255 255;
+  --glass-alpha: 0.62;
+  color-scheme: light;
+}
+/* ===== ダーク ===== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: 0 0 0;
+    --surface: 28 28 30;
+    --label: 255 255 255;
+    --label2: 152 152 159;
+    --label3: 99 99 102;
+    --sep: 84 84 88;
+    --fill: 118 118 128;
+    --accent: 10 132 255;
+    --red: 255 69 58;
+    --green: 48 209 88;
+    --orange: 255 159 10;
+    --purple: 191 90 242;
+    --yellow: 255 214 10;
+    --glass-border: 255 255 255;
+    --glass-alpha: 0.55;
+    color-scheme: dark;
+  }
+}
+
 html {
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", system-ui, sans-serif;
+  background-color: rgb(var(--bg));
+  color: rgb(var(--label));
+  letter-spacing: -0.01em;
+}
+/* 背景にうっすら色の光（ガラスの透け感を出す） */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40rem 30rem at 10% -10%, rgb(var(--accent) / 0.10), transparent 60%),
+    radial-gradient(35rem 30rem at 110% 20%, rgb(var(--purple) / 0.08), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 120%, rgb(var(--yellow) / 0.07), transparent 60%);
+}
+
+@layer components {
+  /* すりガラス（Liquid Glass 風） */
+  .glass {
+    background: rgb(var(--surface) / var(--glass-alpha));
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 0.5px solid rgb(var(--glass-border) / 0.45);
+    box-shadow:
+      0 8px 30px rgb(0 0 0 / 0.08),
+      0 1px 2px rgb(0 0 0 / 0.04),
+      inset 0 1px 0 rgb(255 255 255 / 0.55);
+  }
+  @media (prefers-color-scheme: dark) {
+    .glass {
+      border-color: rgb(255 255 255 / 0.12);
+      box-shadow:
+        0 8px 30px rgb(0 0 0 / 0.5),
+        inset 0 1px 0 rgb(255 255 255 / 0.08);
+    }
+  }
+  /* カード（グループ化リスト） */
+  .card {
+    @apply overflow-hidden rounded-2.5xl bg-surface;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  }
+  /* 行の区切り線（左を空けたiOS風） */
+  .row {
+    @apply relative;
+  }
+  .row + .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 1rem;
+    right: 0;
+    height: 0.5px;
+    background: rgb(var(--sep) / 0.29);
+  }
+  /* 押したときに少し縮む */
+  .press {
+    @apply transition-transform duration-200 ease-spring active:scale-[0.97];
+  }
+  .btn {
+    @apply press inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-4 py-1.5 text-[15px] font-semibold disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white;
+  }
+  .btn-glass {
+    @apply btn glass text-accent;
+  }
+  .btn-tinted {
+    @apply btn bg-accent/15 text-accent;
+  }
+  .field {
+    @apply w-full rounded-xl bg-fill/[0.12] px-3 py-2 text-[15px] outline-none placeholder:text-label3 focus:bg-fill/[0.18];
+  }
+  .section-title {
+    @apply px-4 pb-1.5 text-[13px] font-medium uppercase text-label2;
+  }
+}
+
+/* ふわっと出る */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-fade-up {
+  animation: fade-up 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.animate-sheet-up {
+  animation: sheet-up 0.4s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.25s ease both;
+}
+
+/* 動きを減らす設定・透明度を下げる設定に従う */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: rgb(var(--surface));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* セレクトの矢印をiOS風に */
+select.ios-select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 8px 13px;
+  padding-right: 1.5rem;
 }

@@ -9,10 +9,11 @@ import {
   type TextKey,
 } from "@/lib/supabase";
 
+// 値の入力欄（iOSの設定画面のように右寄せ・枠なし）
 const input =
-  "min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-sm focus:border-gray-400 focus:outline-none";
+  "min-w-0 flex-1 bg-transparent py-2.5 text-right text-[15px] text-label outline-none placeholder:text-label3 focus:text-accent";
 
-// 「ラベル：入力」を1列で詰めて並べる
+// 「ラベル　値」の行をグループ化リストで並べる
 export default function FieldList({
   fields,
   get,
@@ -25,16 +26,29 @@ export default function FieldList({
   required?: TextKey[];
 }) {
   return (
-    <div className="divide-y divide-gray-100">
-      {fields.map((f) => (
-        <label key={f.key} className="flex items-start gap-2 py-1">
-          <span className="w-[5.5rem] shrink-0 pt-1.5 text-xs text-gray-500">
-            {f.label}
-            {required.includes(f.key) && <span className="text-rose-500">*</span>}
-          </span>
-          <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} />
-        </label>
-      ))}
+    <div className="card">
+      {fields.map((f) =>
+        f.kind === "textarea" ? (
+          <label key={f.key} className="row block px-4 py-2.5">
+            <span className="text-[15px]">{f.label}</span>
+            <textarea
+              value={get(f.key) ?? ""}
+              onChange={(e) => set(f.key, e.target.value)}
+              rows={3}
+              placeholder="入力"
+              className="mt-1 w-full resize-y bg-transparent text-[15px] text-label outline-none placeholder:text-label3"
+            />
+          </label>
+        ) : (
+          <label key={f.key} className="row flex items-center gap-3 pl-4 pr-3">
+            <span className="shrink-0 text-[15px]">
+              {f.label}
+              {required.includes(f.key) && <span className="text-ios-red">*</span>}
+            </span>
+            <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} />
+          </label>
+        )
+      )}
     </div>
   );
 }
@@ -45,11 +59,15 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
       const opts = f.options ?? [];
       const extra = v && !opts.includes(v); // 選択肢にない古い値も消さずに表示
       return (
-        <select value={v} onChange={(e) => on(e.target.value)} className={`${input} ${v ? "" : "text-gray-400"}`}>
+        <select
+          value={v}
+          onChange={(e) => on(e.target.value)}
+          className={`ios-select ${input} [text-align-last:right] ${v ? (extra ? "text-ios-orange" : "text-label2") : "text-label3"}`}
+        >
           <option value="">未選択</option>
           {extra && <option value={v}>{v}（要修正）</option>}
           {opts.map((o) => (
-            <option key={o} value={o} className="text-gray-900">
+            <option key={o} value={o}>
               {o}
             </option>
           ))}
@@ -61,34 +79,31 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
       const dt = f.kind === "datetime";
       const iso = dt ? toIsoDateTime(v) : toIsoDate(v);
       return (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex gap-1">
+        <span className="flex min-w-0 flex-1 flex-col items-end py-1">
+          <span className="flex items-center gap-1.5">
             <input
               type={dt ? "datetime-local" : "date"}
               value={iso}
-              onChange={(e) =>
-                on(dt ? fromIsoDateTime(e.target.value) : fromIsoDate(e.target.value, f.key !== "apply_date"))
-              }
-              className={input}
+              onChange={(e) => on(dt ? fromIsoDateTime(e.target.value) : fromIsoDate(e.target.value, f.key !== "apply_date"))}
+              className={`rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
             />
             {v && (
-              <button type="button" onClick={() => on("")} className="px-1 text-xs text-gray-400">
+              <button type="button" onClick={() => on("")} className="text-label3" aria-label="クリア">
                 ✕
               </button>
             )}
           </span>
-          {v && !iso && <span className="text-[11px] text-amber-600">元の値: {v}（日付で入れ直してください）</span>}
+          {v && !iso && <span className="text-[11px] text-ios-orange">元の値: {v}</span>}
         </span>
       );
     }
-    case "textarea":
-      return <textarea value={v} onChange={(e) => on(e.target.value)} rows={3} className={input} />;
     default:
       return (
         <input
           type={f.kind ?? "text"}
           inputMode={f.kind === "number" ? "numeric" : f.kind === "tel" ? "tel" : undefined}
           value={v}
+          placeholder="未入力"
           onChange={(e) => on(e.target.value)}
           className={input}
         />

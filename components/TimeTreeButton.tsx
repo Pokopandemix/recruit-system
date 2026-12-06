@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { autoDropStale } from "@/lib/supabase";
+import { Icon } from "@/components/ui";
 
 type Result = {
   error?: string;
@@ -12,7 +13,7 @@ type Result = {
   dropped?: number;
 };
 
-// 小さいボタン。結果は下の行に全幅で出る（親は flex-wrap にする）
+// 小さいボタン。結果は下からせり上がるシートで表示
 export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState<Result | null>(null);
@@ -37,14 +38,17 @@ export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
       <button
         onClick={run}
         disabled={busy}
-        className="whitespace-nowrap rounded-lg border bg-white px-2.5 py-1 text-xs font-medium shadow-sm disabled:opacity-50"
+        className="btn-glass px-3 py-1 text-[13px]"
       >
-        {busy ? "取得中..." : "🗓 TimeTree更新"}
+        {Icon.calendar()}
+        {busy ? "取得中…" : "TimeTree"}
       </button>
       {r && (
-        <div className="order-last basis-full rounded-xl border bg-white p-3 text-sm shadow-sm">
+        <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <button aria-label="閉じる" onClick={() => setR(null)} className="animate-fade-in absolute inset-0 bg-black/30" />
+          <div className="glass animate-sheet-up relative max-h-[70vh] w-full max-w-md overflow-y-auto rounded-2.5xl p-4 text-[14px]">
           {r.error ? (
-            <p className="text-rose-700">{r.error}</p>
+            <p className="text-ios-red">{r.error}</p>
           ) : (
             <>
               <p className="font-medium">
@@ -52,7 +56,7 @@ export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
                 {r.dropped ? ` ／ 来社から1ヶ月の${r.dropped}人を脱落に` : ""}
               </p>
               {!!r.updated?.length && (
-                <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
+                <ul className="mt-1 space-y-0.5 text-xs text-label2">
                   {r.updated.map((u, i) => (
                     <li key={i}>
                       {u.name}：{u.notes}
@@ -61,19 +65,23 @@ export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
                 </ul>
               )}
               {!!r.ambiguous?.length && (
-                <details className="mt-2 text-xs text-amber-700">
+                <details className="mt-2 text-xs text-ios-orange">
                   <summary>同名がいて反映しなかった予定（{r.ambiguous.length}）</summary>
                   <ul className="mt-1">{r.ambiguous.map((t, i) => <li key={i}>{t}</li>)}</ul>
                 </details>
               )}
               {!!r.unmatched?.length && (
-                <details className="mt-2 text-xs text-gray-500">
+                <details className="mt-2 text-xs text-label2">
                   <summary>該当者が見つからない予定（{r.unmatched.length}）</summary>
                   <ul className="mt-1">{r.unmatched.map((t, i) => <li key={i}>{t}</li>)}</ul>
                 </details>
               )}
             </>
           )}
+            <button onClick={() => setR(null)} className="btn-tinted mt-3 w-full">
+              閉じる
+            </button>
+          </div>
         </div>
       )}
     </>

@@ -389,9 +389,14 @@ export async function autoDropStale(): Promise<number> {
   return stale.length;
 }
 
-// 大阪＝紫、東京＝黄色の行背景
+// 大阪＝紫、東京＝黄色（行の背景とドット）
 export function areaRow(location?: string | null): string {
-  if (location === "大阪") return "bg-purple-100";
-  if (location === "東京") return "bg-yellow-100";
-  return "bg-white";
+  if (location === "大阪") return "bg-ios-purple/[0.13] dark:bg-ios-purple/[0.16]";
+  if (location === "東京") return "bg-ios-yellow/[0.2] dark:bg-ios-yellow/[0.09]";
+  return "";
+}
+export function areaDot(location?: string | null): string {
+  if (location === "大阪") return "bg-ios-purple";
+  if (location === "東京") return "bg-ios-yellow";
+  return "bg-label3/50";
 }

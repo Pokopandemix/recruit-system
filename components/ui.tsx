@@ -1,0 +1,156 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+// ===== アイコン（SF Symbols 風の線画） =====
+const I = ({ d, className = "h-5 w-5" }: { d: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+    <path d={d} />
+  </svg>
+);
+export const Icon = {
+  chevron: (c?: string) => <I d="M9 5l7 7-7 7" className={c ?? "h-4 w-4"} />,
+  back: (c?: string) => <I d="M15 5l-7 7 7 7" className={c} />,
+  search: (c?: string) => <I d="M11 18a7 7 0 100-14 7 7 0 000 14zm9 3l-4.3-4.3" className={c ?? "h-4 w-4"} />,
+  camera: (c?: string) => <I d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z" className={c ?? "h-4 w-4"} />,
+  calendar: (c?: string) => <I d="M4 6h16v14H4zM4 10h16M8 3v4m8-4v4" className={c ?? "h-4 w-4"} />,
+  plus: (c?: string) => <I d="M12 5v14M5 12h14" className={c ?? "h-4 w-4"} />,
+  tray: (c?: string) => <I d="M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5" className={c} />,
+  people: (c?: string) => <I d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7.5M22 21c0-3-1.5-5-4-5.7" className={c} />,
+  check: (c?: string) => <I d="M5 12l5 5 9-10" className={c} />,
+  xmark: (c?: string) => <I d="M6 6l12 12M18 6L6 18" className={c} />,
+  pause: (c?: string) => <I d="M9 5v14M15 5v14" className={c} />,
+  warn: (c?: string) => <I d="M12 4l9 16H3zM12 10v4m0 3v.01" className={c} />,
+  trash: (c?: string) => <I d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" className={c} />,
+};
+
+// ===== 下に浮かぶタブバー =====
+export function TabBar() {
+  const path = usePathname();
+  const tabs = [
+    { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
+    { href: "/", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") },
+  ];
+  return (
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="glass pointer-events-auto flex gap-1 rounded-full p-1">
+        {tabs.map((t) => (
+          <Link
+            key={t.href}
+            href={t.href}
+            className={`press flex min-w-[6.5rem] flex-col items-center rounded-full px-5 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
+              t.on ? "bg-fill/[0.16] text-accent" : "text-label2"
+            }`}
+          >
+            {t.icon("h-[22px] w-[22px]")}
+            {t.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+// ===== 大きいタイトル（スクロールで上のガラスバーに縮む） =====
+export function PageHeader({ title, back, right }: { title: string; back?: { href: string; label: string }; right?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setSmall(!e.isIntersecting), { rootMargin: "-8px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <>
+      <div
+        className={`glass fixed inset-x-0 top-0 z-20 flex h-12 items-center justify-center rounded-none border-x-0 border-t-0 px-4 pt-[env(safe-area-inset-top)] transition-opacity duration-300 ${
+          small ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <span className="truncate text-[17px] font-semibold">{title}</span>
+      </div>
+      <div className="flex min-h-9 items-center gap-2 pt-[env(safe-area-inset-top)]">
+        {back && (
+          <Link href={back.href} className="press -ml-1 flex items-center text-[17px] text-accent">
+            {Icon.back("h-6 w-6")}
+            {back.label}
+          </Link>
+        )}
+        <div className="ml-auto flex items-center gap-2">{right}</div>
+      </div>
+      <h1 ref={ref} className="truncate pb-1 text-[32px] font-bold leading-tight tracking-tight">
+        {title}
+      </h1>
+    </>
+  );
+}
+
+// ===== 上に出る小さい通知 =====
+export function useToast() {
+  const [msg, setMsg] = useState<{ text: string; key: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const show = (text: string) => {
+    clearTimeout(timer.current);
+    setMsg({ text, key: Date.now() });
+    timer.current = setTimeout(() => setMsg(null), 1600);
+  };
+  const node = msg ? (
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+      <div key={msg.key} className="glass animate-fade-up rounded-full px-4 py-2 text-[14px] font-medium">
+        {msg.text}
+      </div>
+    </div>
+  ) : null;
+  return { show, node };
+}
+
+// ===== 下からせり上がる選択シート =====
+export type SheetAction = { label: string; onClick: () => void; tone?: "red" | "orange" | "default" };
+export function Sheet({ open, title, actions, onClose }: { open: boolean; title?: string; actions: SheetAction[]; onClose: () => void }) {
+  if (!open) return null;
+  const tone = { red: "text-ios-red", orange: "text-ios-orange", default: "text-accent" };
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <button aria-label="閉じる" onClick={onClose} className="animate-fade-in absolute inset-0 bg-black/30" />
+      <div className="animate-sheet-up relative w-full max-w-md space-y-2">
+        <div className="glass overflow-hidden rounded-2.5xl">
+          {title && <p className="px-4 py-3 text-center text-[13px] text-label2">{title}</p>}
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              onClick={() => {
+                a.onClick();
+                onClose();
+              }}
+              className={`row block w-full py-3.5 text-[17px] active:bg-fill/[0.12] ${tone[a.tone ?? "default"]}`}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <button onClick={onClose} className="glass press w-full rounded-2.5xl py-3.5 text-[17px] font-semibold text-accent">
+          キャンセル
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ===== 折りたたみセクション（なめらかに開閉） =====
+export function Collapsible({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <section>
+      <button onClick={onToggle} className="flex w-full items-center justify-between px-4 pb-1.5 text-left">
+        <span className="text-[13px] font-medium uppercase text-label2">{title}</span>
+        <span className={`text-label3 transition-transform duration-300 ease-spring ${open ? "rotate-90" : ""}`}>{Icon.chevron()}</span>
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-300 ease-spring ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="overflow-hidden">{children}</div>
+      </div>
+    </section>
+  );
+}

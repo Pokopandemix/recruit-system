@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import FieldList from "@/components/FieldList";
+import { Icon, PageHeader } from "@/components/ui";
 import {
   supabase,
   ENTRY_FIELDS,
@@ -16,6 +17,7 @@ import {
   type EntryData,
   endLabel,
   areaRow,
+  areaDot,
 } from "@/lib/supabase";
 
 type Hit = {
@@ -238,33 +240,44 @@ export default function EntryPage() {
   const ready = cards.filter((c) => c.checked && !c.hits.length && !c.done).length;
 
   return (
-    <div className="space-y-3 pb-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-lg font-bold">応募管理</h1>
-        <TimeTreeButton />
-        <label
-          className={`cursor-pointer whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white ${
-            reading ? "opacity-50" : ""
+    <div className="space-y-5">
+      <PageHeader
+        title="応募管理"
+        right={
+          <>
+            <TimeTreeButton onDone={() => setReload((r) => r + 1)} />
+            <label className={`btn-primary cursor-pointer px-3 py-1 text-[13px] ${reading ? "opacity-60" : ""}`}>
+              {Icon.camera()}
+              {reading ? `読み取り中 ${sec}秒` : "読み取り"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                disabled={reading}
+                onChange={(e) => {
+                  onFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </>
+        }
+      />
+      <p className="-mt-3 px-1 text-[13px] text-label2">スクショは何枚・何人分でもまとめてOK。人ごとに分けて読み取ります</p>
+
+      {reading && (
+        <div className="card animate-fade-up flex items-center gap-3 p-4 text-[15px] text-label2">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+          AIが読み取り中… {sec}秒
+        </div>
+      )}
+      {msg && (
+        <p
+          className={`animate-fade-up rounded-2xl px-4 py-2.5 text-[14px] ${
+            msg.ok ? "bg-ios-green/10 text-green-700 dark:text-green-300" : "bg-ios-red/10 text-ios-red"
           }`}
         >
-          {reading ? `読み取り中… ${sec}秒` : "📷 スクショ読み取り"}
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            disabled={reading}
-            onChange={(e) => {
-              onFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      </div>
-      <p className="text-xs text-gray-400">スクショは何枚・何人分でもまとめてOK。人ごとに分けて読み取ります</p>
-
-      {msg && (
-        <p className={`rounded-lg p-2 text-sm ${msg.ok ? "bg-green-50 text-green-700" : "bg-rose-50 text-rose-700"}`}>
           {msg.text}
         </p>
       )}
@@ -274,7 +287,9 @@ export default function EntryPage() {
           key={c.key}
           c={c}
           no={i + 1}
-          others={cards.filter((o) => o.key !== c.key && !o.done).map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
+          others={cards
+            .filter((o) => o.key !== c.key && !o.done)
+            .map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
           onChange={(k, v) => patch(c.key, { f: { ...c.f, [k]: v }, checked: false })}
           onCheck={() => check(c)}
           onRegister={() => register(c)}
@@ -284,16 +299,12 @@ export default function EntryPage() {
       ))}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button onClick={() => setCards((cs) => [...cs, newCard()])} className="mr-auto text-sm text-gray-600 underline">
-          ＋手入力で追加
+        <button onClick={() => setCards((cs) => [...cs, newCard()])} className="press mr-auto flex items-center gap-1 text-[15px] text-accent">
+          {Icon.plus()}手入力で追加
         </button>
         {ready > 1 && (
-          <button
-            onClick={registerAll}
-            disabled={bulk}
-            className="rounded-lg bg-gray-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {bulk ? "登録中..." : `重複なしの${ready}人をまとめて登録`}
+          <button onClick={registerAll} disabled={bulk} className="btn-primary">
+            {bulk ? "登録中…" : `重複なしの${ready}人をまとめて登録`}
           </button>
         )}
       </div>
@@ -324,23 +335,28 @@ function EntryCard({
 }) {
   const dup = c.hits.length > 0;
   if (c.done)
-    return <p className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm text-green-700">✓ {c.done}</p>;
+    return (
+      <p className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
+        {Icon.check("h-5 w-5")}
+        {c.done}
+      </p>
+    );
   return (
-    <section className="rounded-xl border bg-white px-3 py-2 shadow-sm">
-      <div className="flex flex-wrap items-center gap-2 py-1">
-        <span className="text-sm font-semibold text-gray-600">{no}人目</span>
+    <section className="animate-fade-up space-y-2">
+      <div className="flex flex-wrap items-center gap-2 px-4">
+        <span className="text-[13px] font-medium uppercase text-label2">{no}人目</span>
         {c.thumbs.map((t, i) => (
-          <a key={i} href={t} target="_blank" rel="noreferrer">
+          <a key={i} href={t} target="_blank" rel="noreferrer" className="press">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={t} alt="" className="h-8 w-12 rounded border object-cover" />
+            <img src={t} alt="" className="h-7 w-10 rounded-md object-cover ring-1 ring-sep/20" />
           </a>
         ))}
-        <span className="ml-auto flex items-center gap-2 text-xs">
+        <span className="ml-auto flex items-center gap-3 text-[13px]">
           {others.length > 0 && (
             <select
               value=""
               onChange={(e) => e.target.value && onMerge(Number(e.target.value))}
-              className="rounded border px-1 py-0.5 text-gray-600"
+              className="ios-select bg-transparent text-accent outline-none"
             >
               <option value="">別の人とまとめる</option>
               {others.map((o) => (
@@ -350,7 +366,7 @@ function EntryCard({
               ))}
             </select>
           )}
-          <button onClick={onRemove} className="text-rose-600">
+          <button onClick={onRemove} className="text-ios-red">
             削除
           </button>
         </span>
@@ -359,68 +375,67 @@ function EntryCard({
       <FieldList fields={ENTRY_FIELDS} get={(k) => c.f[k]} set={onChange} />
 
       {c.checked && (
-        <div className={`mt-2 rounded-lg p-2 text-sm ${dup ? "bg-amber-50" : "bg-green-50"}`}>
+        <div className={`animate-fade-up rounded-2xl p-3 text-[14px] ${dup ? "bg-ios-orange/10" : "bg-ios-green/10"}`}>
           {dup ? (
             <>
-              <p className="mb-1 font-semibold text-amber-800">⚠ 似ている人がいます（{c.hits.length}件）</p>
-              <ul className="space-y-1.5">
+              <p className="mb-2 flex items-center gap-1.5 font-semibold text-ios-orange">
+                {Icon.warn("h-4 w-4")}似ている人がいます（{c.hits.length}件）
+              </p>
+              <ul className="card">
                 {c.hits.map((h, i) => (
-                  <li key={i} className="rounded bg-white p-2">
+                  <li key={i} className="row px-3 py-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-gray-100 px-1.5 text-xs text-gray-600">
+                      <span className="rounded-md bg-fill/[0.12] px-1.5 text-[11px] text-label2">
                         {h.where}
                         {h.row ? ` ${h.row}行目` : ""}
                       </span>
                       {h.id ? (
-                        <Link href={`/applicants/${h.id}`} className="font-medium underline">
+                        <Link href={`/applicants/${h.id}`} className="font-medium text-accent">
                           {h.name}
                         </Link>
                       ) : (
                         <span className="font-medium">{h.name}</span>
                       )}
-                      <span className="text-gray-500">{h.phone}</span>
+                      <span className="text-label2">{h.phone}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {h.matches.map((m) => (
-                        <span key={m} className="rounded-full bg-amber-100 px-2 text-xs text-amber-800">
+                        <span key={m} className="rounded-full bg-ios-orange/15 px-2 text-[11px] font-medium text-ios-orange">
                           {m}一致
                         </span>
                       ))}
                       {h.reds?.length ? (
-                        <span className="rounded-full bg-rose-100 px-2 text-xs font-medium text-rose-700">
+                        <span className="rounded-full bg-ios-red/15 px-2 text-[11px] font-medium text-ios-red">
                           赤字: {h.reds.join("・")}
                         </span>
                       ) : null}
                     </div>
-                    {h.info && <p className="mt-1 text-xs text-gray-500">{h.info}</p>}
+                    {h.info && <p className="mt-1 text-[12px] text-label2">{h.info}</p>}
                   </li>
                 ))}
               </ul>
             </>
           ) : (
-            <p className="font-semibold text-green-800">{c.sheetErr ? "✓ アプリ内は重複なし（スプシは未確認）" : "✓ 重複なし"}</p>
+            <p className="flex items-center gap-1.5 font-semibold text-green-700 dark:text-green-300">
+              {Icon.check("h-4 w-4")}
+              {c.sheetErr ? "アプリ内は重複なし（スプシは未確認）" : "重複なし"}
+            </p>
           )}
-          {c.sheetErr && <p className="mt-1 text-xs text-rose-600">スプシ確認できず: {c.sheetErr}</p>}
+          {c.sheetErr && <p className="mt-1 text-[12px] text-ios-red">スプシ確認できず: {c.sheetErr}</p>}
         </div>
       )}
-      {c.error && <p className="mt-2 text-sm text-rose-600">{c.error}</p>}
+      {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 
-      <div className="mt-2 flex justify-end gap-2">
-        <button
-          onClick={onCheck}
-          disabled={c.checking}
-          className="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-40"
-        >
-          {c.checking ? "確認中..." : "重複チェック"}
+      <div className="flex justify-end gap-2">
+        <button onClick={onCheck} disabled={c.checking} className="btn-tinted">
+          {c.checking ? "確認中…" : "重複チェック"}
         </button>
         <button
           onClick={onRegister}
           disabled={!c.checked || c.saving || c.checking}
-          className={`rounded-lg px-5 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
-            dup ? "bg-amber-600" : "bg-gray-900"
-          }`}
+          className={`btn px-6 text-white ${dup ? "bg-ios-orange" : "bg-accent"}`}
         >
-          {c.saving ? "登録中..." : dup ? "別人なので登録" : "登録"}
+          {c.saving ? "登録中…" : dup ? "別人なので登録" : "登録"}
         </button>
       </div>
     </section>
@@ -450,31 +465,38 @@ function RecentEntries({ reload }: { reload: number }) {
   }, [q, reload]);
 
   return (
-    <section className="space-y-2">
-      <h2 className="text-sm font-semibold text-gray-500">応募者（一次通過前）</h2>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="名前・電話で検索"
-        className="w-full rounded-lg border px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
-      />
-      {err && <p className="rounded-lg bg-rose-50 p-2 text-sm text-rose-700">{err}</p>}
-      <ul className="divide-y overflow-hidden rounded-xl border bg-white shadow-sm">
-        {rows.map((a) => (
-          <li key={a.id} className={areaRow(a.location)}>
-            <Link href={`/applicants/${a.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{a.name_kanji}</p>
-                <p className="truncate text-xs text-gray-500">
-                  {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" / ")}
-                </p>
-              </div>
-              {!a.active && <span className="text-xs text-rose-600">{endLabel(a)}</span>}
-            </Link>
-          </li>
-        ))}
-        {!err && rows.length === 0 && <li className="px-3 py-2 text-sm text-gray-400">該当なし</li>}
-      </ul>
+    <section className="space-y-2 pt-2">
+      <h2 className="section-title">応募者（一次通過前）</h2>
+      <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
+        {Icon.search()}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="名前・電話で検索"
+          className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label2"
+        />
+      </label>
+      {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
+      {rows.length > 0 && (
+        <ul className="card">
+          {rows.map((a) => (
+            <li key={a.id} className={`row ${areaRow(a.location)}`}>
+              <Link href={`/applicants/${a.id}`} className="flex items-center gap-3 py-2.5 pl-4 pr-3 active:bg-fill/[0.12]">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[16px] font-medium">{a.name_kanji}</p>
+                  <p className="truncate text-[13px] text-label2">
+                    {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}
+                <span className="text-label3">{Icon.chevron()}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!err && rows.length === 0 && <p className="py-6 text-center text-[15px] text-label3">該当なし</p>}
     </section>
   );
 }
