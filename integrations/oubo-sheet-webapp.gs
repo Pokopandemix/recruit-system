@@ -86,6 +86,16 @@ function appIsRed_(hex) {
   return r >= 170 && g < 110 && b < 110;
 }
 
+// 入力規則の選択肢を取り出す（リスト or 範囲）。選択肢型でなければ null
+function appOptions_(rule) {
+  const t = rule.getCriteriaType();
+  const vals = rule.getCriteriaValues();
+  if (t === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) return vals[0].map(String);
+  if (t === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE)
+    return vals[0].getDisplayValues().map((r) => r[0]).filter(String);
+  return null;
+}
+
 function appCheck_(d) {
   const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
   const C = appCols_(sh);
@@ -132,6 +142,7 @@ function appAppend_(d) {
   try {
     const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
     const C = appCols_(sh);
+    const LABELS_ = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
     // 最後の「応募日が入っている行」の次に書く（下のメモ欄は動かさない）
     const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getDisplayValues();
     let last = 1;
@@ -142,6 +153,40 @@ function appAppend_(d) {
     const nextVals = sh.getRange(row, 1, 1, APP_WIDTH).getDisplayValues()[0];
     if (nextVals.some((v) => v !== "")) sh.insertRowAfter(last);
 
+    const extra = [];
+    const v = new Array(APP_WIDTH).fill("");
+    const set = (col, val) => {
+      if (col >= 1 && col <= APP_WIDTH) v[col - 1] = val == null ? "" : String(val);
+    };
+    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "M/d"));
+    set(C.source, d.source);
+    set(C.job, d.desired_job);
+    set(C.name, d.name_kanji);
+    set(C.kana, appKata_(d.name_kana)); // カタカナ・スペースなし
+    set(C.gender, /女/.test(d.gender || "") ? "女" : /男/.test(d.gender || "") ? "男" : d.gender);
+    set(C.age, d.age);
+    set(C.phone, d.phone);
+    set(C.area, d.location);
+    set(C.residence, d.residence);
+
+    // プルダウン（入力規則）のある列は、選択肢に合う値に寄せる。合わなければ空にしてメモへ
+    const rules = sh.getRange(row, 1, 1, APP_WIDTH).getDataValidations()[0];
+    rules.forEach((rule, j) => {
+      if (!rule || !v[j]) return;
+      const opts = appOptions_(rule);
+      if (!opts) return;
+      const val = v[j];
+      const hit =
+        opts.find((o) => o === val) ||
+        opts.find((o) => o && val.indexOf(o) >= 0) ||
+        opts.find((o) => o && o.indexOf(val) >= 0);
+      if (hit) v[j] = hit;
+      else {
+        extra.push((LABELS_[j] || "列" + (j + 1)) + ":" + val);
+        v[j] = "";
+      }
+    });
+
     const memo = [
       d.memo,
       d.days_per_week && "週" + String(d.days_per_week).replace(/^週/, ""),
@@ -151,23 +196,9 @@ function appAppend_(d) {
       d.visit_at && "来社:" + d.visit_at,
       d.impression && "感想:" + d.impression,
     ]
+      .concat(extra)
       .filter(Boolean)
       .join(" / ");
-
-    const v = sh.getRange(row, 1, 1, APP_WIDTH).getValues()[0].map(() => "");
-    const set = (col, val) => {
-      if (col >= 1 && col <= APP_WIDTH) v[col - 1] = val || "";
-    };
-    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "M/d"));
-    set(C.source, d.source);
-    set(C.job, d.desired_job);
-    set(C.name, d.name_kanji);
-    set(C.kana, appHira_(appName_(d.name_kana))); // シメイはひらがな・スペースなし
-    set(C.gender, d.gender);
-    set(C.age, d.age);
-    set(C.phone, d.phone);
-    set(C.area, d.location);
-    set(C.residence, d.residence);
     set(C.memo, memo);
 
     sh.getRange(row, C.phone).setNumberFormat("@"); // 先頭の0を消さない
