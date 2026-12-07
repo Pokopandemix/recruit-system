@@ -45,7 +45,8 @@ export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return Response.json({ error: "ANTHROPIC_API_KEY が未設定です（Vercelの環境変数）" }, { status: 500 });
   }
-  const { images } = (await req.json()) as { images: Img[] };
+  const { images, hint } = (await req.json()) as { images: Img[]; hint?: string };
+  const note = String(hint ?? "").trim().slice(0, 300);
   if (!images?.length) return Response.json({ error: "画像がありません" }, { status: 400 });
 
   const client = new Anthropic();
@@ -71,7 +72,8 @@ export async function POST(req: Request) {
                 "求人への応募画面（または一次面談メモ）のスクリーンショットです。写っている求職者ごとに情報を読み取ってください。" +
                 "1人の情報が複数の画像に分かれていることがあります（名前が写っていない続きの画像もある）。名前・電話・カナ・年齢・画面のつながりから同じ人と判断できるものは1人にまとめてください。" +
                 "1枚に複数人が写っている場合は人ごとに分けてください。画像の順番はばらばらです。" +
-                "画像に書かれていない項目は推測せず空文字にしてください。",
+                "画像に書かれていない項目は推測せず空文字にしてください。" +
+                (note ? `\n\n採用担当者からの指示（画像より優先して全員に当てはめる）：${note}` : ""),
             },
           ],
         },

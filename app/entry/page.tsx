@@ -144,6 +144,7 @@ export default function EntryPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [bulk, setBulk] = useState(false);
   const [reload, setReload] = useState(0);
+  const [hint, setHint] = useState(""); // 読み取りへのひとこと指示（例：全部スポジョバ）
 
   const patch = (key: number, p: Partial<Card>) =>
     setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...p } : c)));
@@ -165,7 +166,7 @@ export default function EntryPage() {
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ images: images.map(({ media_type, data }) => ({ media_type, data })) }),
+        body: JSON.stringify({ images: images.map(({ media_type, data }) => ({ media_type, data })), hint }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "読み取り失敗");
@@ -306,6 +307,21 @@ export default function EntryPage() {
           </>
         }
       />
+
+      <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
+        {Icon.camera()}
+        <input
+          value={hint}
+          onChange={(e) => setHint(e.target.value)}
+          placeholder="読み取りへの指示（例：全部スポジョバ）"
+          className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label3"
+        />
+        {hint && (
+          <button onClick={() => setHint("")} className="text-label3" aria-label="クリア">
+            ✕
+          </button>
+        )}
+      </label>
 
       {reading && (
         <div className="card animate-fade-up flex items-center gap-3 p-4 text-[15px] text-label2">
