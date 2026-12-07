@@ -55,7 +55,8 @@ export function smsLink(phone: string | null | undefined, body: string): string 
 
 // TimeTree：タイトルと予定メモ
 export function ttTitle(p: P, fire = false): string {
-  const kana = (p.name_kana ?? "").replace(/\s+/g, "");
+  // 必ずカタカナ（ひらがなは変換）
+  const kana = (p.name_kana ?? "").replace(/[\s　]+/g, "").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
   return `${fire ? "🔥" : ""}${company(p)}　${kana || displayName(p)}　(${p.age ?? ""})`;
 }
 // 週5以上なら🔥
