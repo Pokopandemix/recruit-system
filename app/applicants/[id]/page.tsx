@@ -327,6 +327,12 @@ export default function ApplicantDetailPage() {
               状態を変更
             </button>
           </div>
+          {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
+          {a.pass_first && toIsoDateTime(a.second_interview_at) && !(a.tt_second ?? "").split("|")[0] && (
+            <button onClick={() => void syncTT(a)} className="btn-tinted mt-2 w-full py-2 text-[14px]">
+              二次面接をTimeTreeに入れる
+            </button>
+          )}
           {!a.active && (
             <input
               value={a.dropout_reason ?? ""}
