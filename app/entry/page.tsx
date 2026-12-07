@@ -5,9 +5,13 @@ import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import FieldList from "@/components/FieldList";
 import { Icon, PageHeader } from "@/components/ui";
+import SmsButton from "@/components/SmsSheet";
+import { slotStart, ttNote, ttTitle } from "@/lib/messages";
 import {
   supabase,
   ENTRY_FIELDS,
+  COMPANIES,
+  ENTRY_AREAS,
   fitOption,
   normName,
   normKana,
@@ -102,11 +106,11 @@ type Card = {
 let seq = 1;
 const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
   key: seq++,
-  f: { apply_date: today(), ...f },
+  f: { apply_date: today(), company: "Antrace", ...f },
   thumbs,
   hits: [],
 });
-const isBlank = (c: Card) => !c.done && Object.entries(c.f).every(([k, v]) => k === "apply_date" || !v);
+const isBlank = (c: Card) => !c.done && Object.entries(c.f).every(([k, v]) => k === "apply_date" || k === "company" || !v);
 
 export default function EntryPage() {
   const [cards, setCards] = useState<Card[]>([newCard()]);
@@ -149,6 +153,8 @@ export default function EntryPage() {
           const spec = ENTRY_FIELDS.find((x) => x.key === k);
           (f as Record<string, string>)[k] = spec?.options ? fitOption(v, spec.options) : v;
         }
+        if (f.location && !ENTRY_AREAS.includes(f.location)) delete f.location; // 大阪・東京以外は空に
+        f.company = fitOption(f.company, COMPANIES) || "Antrace";
         return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
       });
       setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);
@@ -182,10 +188,10 @@ export default function EntryPage() {
     patch(card.key, { checking: false, checked: true, hits, sheetErr });
   }
 
-  async function register(card: Card) {
+  async function register(card: Card, slot = 0) {
     const f = card.f;
-    if (!f.name_kanji?.trim()) {
-      patch(card.key, { error: "名前は必須です" });
+    if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
+      patch(card.key, { error: "名前（漢字かカナ）は必須です" });
       return;
     }
     patch(card.key, { saving: true, error: undefined });
@@ -211,14 +217,29 @@ export default function EntryPage() {
     } catch {
       sheetNote = "（スプシ追記失敗）";
     }
-    patch(card.key, { saving: false, done: `${f.name_kanji} を登録しました${sheetNote}` });
+    // TimeTreeに予定（10分単位で切り上げ・まとめて登録なら10分ずつずらす）
+    let ttNoteMsg = "";
+    try {
+      const res = await fetch("/api/timetree/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ title: ttTitle(f), note: ttNote(f), start: slotStart(slot), minutes: 10 }] }),
+      });
+      const j = await res.json();
+      const r = j.results?.[0];
+      ttNoteMsg = j.error ? `（TimeTree失敗: ${j.error}）` : r?.ok ? "・TimeTreeに登録" : `（${r?.error ?? "TimeTree失敗"}）`;
+    } catch {
+      ttNoteMsg = "（TimeTree失敗）";
+    }
+    patch(card.key, { saving: false, done: `${f.name_kanji || f.name_kana} を登録しました${sheetNote}${ttNoteMsg}` });
     setReload((r) => r + 1);
   }
 
   // 重複なしの人をまとめて登録（スプシの行がずれないよう1人ずつ順番に）
   async function registerAll() {
     setBulk(true);
-    for (const c of cards.filter((c) => c.checked && !c.hits.length && !c.done)) await register(c);
+    let i = 0;
+    for (const c of cards.filter((c) => c.checked && !c.hits.length && !c.done)) await register(c, i++);
     setBulk(false);
   }
 
@@ -336,15 +357,40 @@ function EntryCard({
   const dup = c.hits.length > 0;
   if (c.done)
     return (
-      <p className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
-        {Icon.check("h-5 w-5")}
-        {c.done}
-      </p>
+      <div className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
+        {Icon.check("h-5 w-5 shrink-0")}
+        <span className="flex-1">{c.done}</span>
+        <SmsButton p={c.f} />
+      </div>
     );
   return (
     <section className="animate-fade-up space-y-2">
       <div className="flex flex-wrap items-center gap-2 px-4">
         <span className="text-[13px] font-medium uppercase text-label2">{no}人目</span>
+        <span className="flex gap-1 rounded-full bg-fill/[0.12] p-0.5">
+          {[...new Set([...COMPANIES, c.f.company || "Antrace"])].map((co) => (
+            <button
+              key={co}
+              type="button"
+              onClick={() => onChange("company", co)}
+              className={`press rounded-full px-2.5 py-0.5 text-[12px] font-semibold transition-all duration-300 ${
+                (c.f.company || "Antrace") === co ? "bg-surface text-label shadow-sm" : "text-label2"
+              }`}
+            >
+              {co}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              const v = prompt("会社名を入力");
+              if (v?.trim()) onChange("company", v.trim());
+            }}
+            className="press rounded-full px-2 py-0.5 text-[12px] text-label2"
+          >
+            ＋
+          </button>
+        </span>
         {c.thumbs.map((t, i) => (
           <a key={i} href={t} target="_blank" rel="noreferrer" className="press">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -451,7 +497,7 @@ function RecentEntries({ reload }: { reload: number }) {
     const t = setTimeout(async () => {
       let query = supabase
         .from("applicants")
-        .select("id,name_kanji,phone,source,desired_job,apply_date,location,active,stage,end_type")
+        .select("*")
         .eq("pass_first", false)
         .order("created_at", { ascending: false })
         .limit(50);
@@ -484,12 +530,13 @@ function RecentEntries({ reload }: { reload: number }) {
               <Link href={`/applicants/${a.id}`} className="flex items-center gap-3 py-2.5 pl-4 pr-3 active:bg-fill/[0.12]">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[16px] font-medium">{a.name_kanji}</p>
+                  <p className="truncate text-[16px] font-medium">{a.name_kanji || a.name_kana}</p>
                   <p className="truncate text-[13px] text-label2">
                     {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}
+                <SmsButton p={a as never} />
                 <span className="text-label3">{Icon.chevron()}</span>
               </Link>
             </li>

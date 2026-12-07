@@ -24,6 +24,7 @@ import {
 } from "@/lib/supabase";
 import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
+import SmsButton from "@/components/SmsSheet";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
@@ -155,7 +156,12 @@ export default function ApplicantDetailPage() {
     <div className="space-y-6">
       {toast.node}
       <div>
-        <PageHeader title={a.name_kanji || "（無題）"} back={{ href: "/", label: "採用管理" }} right={<StatusBadge a={a} />} />
+        <PageHeader title={a.name_kanji || "（無題）"} back={{ href: "/", label: "採用管理" }} right={
+            <>
+              <StatusBadge a={a} />
+              <SmsButton p={a as never} />
+            </>
+          } />
         <p className="flex items-center gap-1.5 text-[15px] text-label2">
           <span className={`h-2 w-2 rounded-full ${areaDot(a.location)}`} />
           {[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}

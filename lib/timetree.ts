@@ -59,3 +59,75 @@ export async function ttEvents(session: string, calendarId: string): Promise<TTE
   }
   return out;
 }
+
+// ===== 予定の作成 =====
+async function send(path: string, session: string, method: string, body: unknown) {
+  return fetch(`${BASE}${path}`, {
+    method,
+    headers: { ...HEADERS, Cookie: `_session_id=${session}` },
+    body: JSON.stringify(body),
+  });
+}
+
+// グレーのラベルを探す（色の彩度が低いもの）
+function isGray(color: unknown): boolean {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color ?? ""));
+  if (!m) return false;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  return max - min < 30 && max > 60 && max < 235;
+}
+type Label = { id: number | string; name?: string; color?: string };
+export async function ttGrayLabel(session: string, calendarId: string): Promise<Label | null> {
+  let labels: Label[] = [];
+  try {
+    const j = await get("/calendars?since=0", session);
+    const cal = (j.calendars ?? []).find((c: { id: unknown }) => String(c.id) === calendarId);
+    labels = cal?.labels ?? [];
+  } catch {}
+  if (!labels.length) {
+    try {
+      const j = await get(`/calendar/${calendarId}/labels`, session);
+      labels = j.labels ?? j ?? [];
+    } catch {}
+  }
+  return labels.find((l) => isGray(l.color)) ?? labels.find((l) => /グレー|gray|grey/i.test(l.name ?? "")) ?? null;
+}
+
+export type NewEvent = { title: string; note: string; start: number; minutes: number };
+
+// 既存の予定の形をお手本にして作る（必要な項目を合わせるため）
+export async function ttCreateEvents(session: string, calendarId: string, items: NewEvent[]) {
+  const [label, events] = await Promise.all([ttGrayLabel(session, calendarId), ttEvents(session, calendarId)]);
+  const sample = (events.filter((e) => !e.all_day).slice(-1)[0] ?? {}) as Record<string, unknown>;
+  const results: { title: string; ok: boolean; error?: string }[] = [];
+  for (const it of items) {
+    const ev = {
+      uuid: crypto.randomUUID().replace(/-/g, ""),
+      calendar_id: Number(calendarId),
+      category: sample.category ?? 1,
+      attendees: sample.attendees ?? [],
+      title: it.title,
+      note: it.note,
+      location: "",
+      url: "",
+      all_day: false,
+      start_at: it.start,
+      start_timezone: "Asia/Tokyo",
+      end_at: it.start + it.minutes * 60000,
+      end_timezone: "Asia/Tokyo",
+      label_id: label?.id ?? sample.label_id ?? 1,
+      alerts: [],
+      recurrences: [],
+      file_uuids: [],
+    };
+    let res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
+    if (!res.ok && res.status !== 401) res = await send(`/calendar/${calendarId}/events`, session, "POST", ev);
+    if (res.ok) results.push({ title: it.title, ok: true });
+    else {
+      const t = (await res.text().catch(() => "")).slice(0, 200);
+      results.push({ title: it.title, ok: false, error: `TimeTree登録失敗 (${res.status}) ${t}` });
+    }
+  }
+  return { label: label ? `${label.name ?? ""}${label.color ?? ""}` : null, results };
+}

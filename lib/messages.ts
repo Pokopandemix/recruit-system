@@ -1,0 +1,84 @@
+// SMS文面とTimeTreeの予定メモ
+import { pastDate, toIsoDateTime, type EntryData } from "@/lib/supabase";
+
+type P = EntryData & { pass_first?: boolean };
+
+const SENDER = "黒岩";
+const VENUE: Record<string, string> = {
+  東京: "東京都豊島区南池袋1丁目16-15ダイヤゲート池袋 1階エントランス",
+  大阪: "大阪府大阪市北区梅田1丁目13-1 大阪梅田ツインタワーズ・サウス 12Fエントランス",
+};
+const WD = "日月火水木金土";
+
+export const displayName = (p: P) => (p.name_kanji?.trim() || p.name_kana?.trim() || "").replace(/\s+/g, " ");
+const company = (p: P) => p.company?.trim() || "Antrace";
+
+// 「11/14(土) 18:00」→「11/14（土）18:00〜」
+function interviewText(v?: string | null): string {
+  const iso = toIsoDateTime(v);
+  if (!iso || !pastDate(v)) return "〇/〇（〇）〇:〇〇〜";
+  const [date, time] = iso.split("T");
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":");
+  return `${m}/${d}（${WD[new Date(y, m - 1, d).getDay()]}）${Number(hh)}:${mm}〜`;
+}
+
+export function smsText(p: P): string {
+  const name = displayName(p) || "〇〇";
+  if (!p.pass_first) {
+    return `${name}様
+初めまして。株式会社${company(p)}の採用担当、${SENDER}です。
+この度は、${p.source || "〇〇"}に掲載中の「${p.job_title || p.desired_job || "〇〇"}」の求人にご応募いただき、ありがとうございます。
+
+本日中に、5〜10分ほどお電話でお話しできればと思います。ご都合の悪い時間帯がございましたら、このSMSにご返信ください。
+よろしくお願いいたします。`;
+  }
+  return `${name}様
+
+株式会社${company(p)} 採用担当の${SENDER}です。先ほどは一次面談のご対応ありがとうございました。
+
+【最終面接】${interviewText(p.second_interview_at || p.visit_at)}
+【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
+私服可、持ち物不要です。当日の朝、担当スタッフから確認のSMSをお送りします。
+
+無断欠席・無断遅刻の場合は、弊社グループ各社での採用を見送ります。欠席・遅刻の際は、必ず事前にご連絡ください。
+
+何卒宜しくお願い致します。`;
+}
+
+// iPhone は sms:番号&body= 、Android は sms:番号?body=
+export function smsLink(phone: string | null | undefined, body: string): string {
+  const ios = typeof navigator !== "undefined" && /iPhone|iPad|Mac/.test(navigator.userAgent);
+  const num = (phone ?? "").replace(/[^\d+]/g, "");
+  return `sms:${num}${ios ? "&" : "?"}body=${encodeURIComponent(body)}`;
+}
+
+// TimeTree：タイトルと予定メモ
+export function ttTitle(p: P): string {
+  const kana = (p.name_kana ?? "").replace(/\s+/g, "");
+  return `${company(p)}　${kana || displayName(p)}　(${p.age ?? ""})`;
+}
+export function ttNote(p: P): string {
+  const src = [p.source, p.job_title || p.desired_job].filter(Boolean).join(" ");
+  return [
+    `大阪or東京：${p.location === "大阪" || p.location === "東京" ? p.location : ""}`,
+    `名前：${/[一-鿿]/.test(p.name_kanji ?? "") ? p.name_kanji : ""}`,
+    `年齢：${p.age ?? ""}`,
+    `電話番号：${p.phone ?? ""}`,
+    `メールアドレス：${p.email ?? ""}`,
+    `住所：${p.address || p.residence || ""}`,
+    `応募媒体：${src}`,
+    `週の勤務日数：`,
+    `職歴：${p.job ?? ""}`,
+    `現在：${p.current_status ?? ""}`,
+    `他社応募：`,
+    `スタート可能日：`,
+    `メモ：`,
+  ].join("\n");
+}
+
+// 登録時刻を10分単位で切り上げ（まとめて登録なら10分ずつずらす）
+export function slotStart(offset = 0, now = new Date()): number {
+  const step = 10 * 60000;
+  return Math.ceil(now.getTime() / step) * step + offset * step;
+}

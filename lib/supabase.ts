@@ -110,6 +110,10 @@ export type Applicant = {
   start_date: string | null;
   thanks: string | null;
   pass_note: string | null;
+  // 応募管理
+  company: string | null; // 応募先の会社名（Antrace / universe など）
+  job_title: string | null; // 求人に書かれている職種名（SMS用）
+  current_status: string | null; // 現在（営業事務・無職・大学3年など）
   sources: string | null;
   created_at: string;
   updated_at: string;
@@ -213,6 +217,8 @@ const ALIASES: Record<string, string> = {
 export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
 export const OTHER_APPS = ["なし", "あり", "不明"];
 export const GENDERS = ["男", "女"];
+export const COMPANIES = ["Antrace", "universe"];
+export const ENTRY_AREAS = ["大阪", "東京"];
 export const RESULTS = ["クローズ", "アンクロ", "保留", "辞退"];
 export const YESNO = ["あり", "なし"];
 
@@ -239,6 +245,8 @@ const F = {
   apply_date: { key: "apply_date", label: "応募日", kind: "date" },
   address: { key: "address", label: "住所" },
   email: { key: "email", label: "メール", kind: "email" },
+  job_title: { key: "job_title", label: "求人の職種名" },
+  current_status: { key: "current_status", label: "現在" },
 } satisfies Record<string, FieldSpec>;
 
 // ① 一次面談ヒアリング（詳細・新規）
@@ -271,8 +279,9 @@ export const H3_FIELDS: FieldSpec[] = [
 export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.visit_at, F.apply_date, F.address, F.email];
 // 応募管理（スクショ読み取り）
 export const ENTRY_FIELDS: FieldSpec[] = [
-  F.location, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.residence, F.source,
-  F.desired_job, F.days_per_week, F.job, F.other_applications, F.start_available, F.visit_at, F.memo,
+  { ...F.location, options: ENTRY_AREAS }, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone,
+  { ...F.email, label: "メールアドレス" }, F.address, F.residence, F.source, F.desired_job, F.job_title,
+  F.days_per_week, F.job, F.current_status, F.other_applications, F.start_available, F.memo,
 ];
 
 // 表記ゆれを選択肢に寄せる（合わなければそのまま返す）

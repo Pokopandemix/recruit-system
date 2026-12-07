@@ -69,6 +69,7 @@ create table if not exists applicants (
   h2_days text, h2_start text, h2_location text, h2_result text, h2_direct text,
   h2_parent text, h2_money text, h2_health text, h2_rent text, h2_note text, -- 二次面接ヒアリング
   start_date text, thanks text, pass_note text, -- 合格連絡ヒアリング
+  company text, job_title text, current_status text, -- 応募管理（会社名・求人の職種名・現在）
   sources text,             -- 取込元
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
