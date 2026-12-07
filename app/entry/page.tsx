@@ -550,6 +550,10 @@ function RecentEntries({ reload }: { reload: number }) {
         .from("applicants")
         .select("*")
         .eq("pass_first", false)
+        // 脱落・不採用と、応募日がない人は出さない（採用管理には残る）
+        .eq("active", true)
+        .not("apply_date", "is", null)
+        .neq("apply_date", "")
         .order("created_at", { ascending: false })
         .limit(50);
       const f = searchFilter(q);
