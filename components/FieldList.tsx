@@ -40,7 +40,7 @@ export default function FieldList({
             />
           </label>
         ) : (
-          <label key={f.key} className="row flex items-center gap-3 pl-4 pr-3">
+          <label key={f.key} className="row flex min-h-[44px] items-center gap-3 pl-4 pr-3">
             <span className="shrink-0 text-[15px]">
               {f.label}
               {required.includes(f.key) && <span className="text-ios-red">*</span>}
@@ -85,7 +85,7 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
               type={dt ? "datetime-local" : "date"}
               value={iso}
               onChange={(e) => on(dt ? fromIsoDateTime(e.target.value) : fromIsoDate(e.target.value, f.key !== "apply_date"))}
-              className={`min-w-0 max-w-[190px] appearance-none rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
+              className={`${dt ? "min-w-[10.5rem]" : "min-w-[7.5rem]"} min-h-[32px] max-w-[200px] rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
             />
             {v && (
               <button type="button" onClick={() => on("")} className="text-label3" aria-label="クリア">
