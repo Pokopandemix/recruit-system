@@ -94,9 +94,11 @@ async function ttUserId(session: string): Promise<string | number | null> {
   }
 }
 
+// 色は "#RRGGBB" か 整数（例 16629805）で来る
+const hex = (c: unknown) => (typeof c === "number" ? c.toString(16).padStart(6, "0") : String(c ?? ""));
 // グレーのラベルを探す（色の彩度が低いもの）
 function isGray(color: unknown): boolean {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color ?? ""));
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex(color));
   if (!m) return false;
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
@@ -104,7 +106,7 @@ function isGray(color: unknown): boolean {
 }
 // 色相で紫・黄色のラベルを探す
 function hue(color: unknown): { h: number; sat: number } | null {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color ?? ""));
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex(color));
   if (!m) return null;
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
@@ -115,6 +117,10 @@ function hue(color: unknown): { h: number; sat: number } | null {
 }
 export type TTColor = "gray" | "purple" | "yellow";
 function pickLabel(labels: Label[], color: TTColor, gray: Label | null): Label | null {
+  // 名前優先：二次面接は「大阪面接」「東京面接」、登録時は「一次面談」
+  const named = { gray: /一次面談/, purple: /大阪面接/, yellow: /東京面接/ }[color];
+  const byName = labels.find((l) => named.test(l.name ?? ""));
+  if (byName) return byName;
   if (color === "gray") return gray;
   const [lo, hi, word] = color === "purple" ? [255, 310, /紫|パープル|purple|violet/i] : [40, 65, /黄|イエロー|yellow/i];
   return (
