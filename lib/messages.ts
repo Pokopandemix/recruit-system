@@ -54,11 +54,14 @@ export function smsLink(phone: string | null | undefined, body: string): string 
 }
 
 // TimeTree：タイトルと予定メモ
-export function ttTitle(p: P): string {
+export function ttTitle(p: P, fire = false): string {
   const kana = (p.name_kana ?? "").replace(/\s+/g, "");
-  return `${company(p)}　${kana || displayName(p)}　(${p.age ?? ""})`;
+  return `${fire ? "🔥" : ""}${company(p)}　${kana || displayName(p)}　(${p.age ?? ""})`;
 }
-export function ttNote(p: P): string {
+// 週5以上なら🔥
+export const isFire = (p: P) => Number((p.days_per_week ?? "").normalize("NFKC").match(/\d/)?.[0] ?? 0) >= 5;
+// full=true は一次ヒアリング後（週の勤務日数・他社応募・スタート可能日・メモも入れる）
+export function ttNote(p: P, full = false): string {
   const src = [p.source, p.job_title || p.desired_job].filter(Boolean).join(" ");
   return [
     `大阪or東京：${p.location === "大阪" || p.location === "東京" ? p.location : ""}`,
@@ -68,12 +71,12 @@ export function ttNote(p: P): string {
     `メールアドレス：${p.email ?? ""}`,
     `住所：${p.address || p.residence || ""}`,
     `応募媒体：${src}`,
-    `週の勤務日数：`,
+    `週の勤務日数：${full ? p.days_per_week ?? "" : ""}`,
     `職歴：${p.job ?? ""}`,
     `現在：${p.current_status ?? ""}`,
-    `他社応募：`,
-    `スタート可能日：`,
-    `メモ：`,
+    `他社応募：${full ? p.other_applications ?? "" : ""}`,
+    `スタート可能日：${full ? p.start_available ?? "" : ""}`,
+    `メモ：${full ? p.memo ?? "" : ""}`,
   ].join("\n");
 }
 

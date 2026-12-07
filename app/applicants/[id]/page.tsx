@@ -20,6 +20,7 @@ import {
   areaDot,
   getField,
   fieldPatch,
+  toIsoDateTime,
   type EndType,
   type Applicant,
   type TextKey,
@@ -27,6 +28,7 @@ import {
 import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
+import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
@@ -84,7 +86,65 @@ export default function ApplicantDetailPage() {
     };
   }, [flush]);
 
+  // 一次通過＋二次面接日時が決まったらTimeTreeに登録（大阪=紫・東京=黄色・2時間）
+  // 日時が変わったら入れ直し、通過を外したら削除。操作したときだけ動く
+  const ttDirty = useRef(false);
+  const ttBusy = useRef(false);
+  const syncTT = useCallback(
+    async (x: Applicant) => {
+      if (ttBusy.current) return;
+      const iso = toIsoDateTime(x.second_interview_at);
+      const want = x.pass_first && iso ? x.second_interview_at ?? "" : "";
+      const [uuid, at] = (x.tt_second ?? "").split("|");
+      if (!want && !uuid) return;
+      if (uuid && at === want) return;
+      ttBusy.current = true;
+      try {
+        const items = want
+          ? [
+              {
+                title: ttTitle(x as never, isFire(x as never)),
+                note: ttNote(x as never, true),
+                start: new Date(`${iso}:00+09:00`).getTime(),
+                minutes: 120,
+                color: x.location === "東京" ? "yellow" : "purple",
+              },
+            ]
+          : [];
+        const r = await fetch("/api/timetree/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items, remove: uuid ? [uuid] : [] }),
+        });
+        const j = await r.json().catch(() => ({}));
+        const res = j.results?.[0];
+        if (!r.ok || (want && !res?.ok)) {
+          toast.show(`TimeTree：${j.error ?? res?.error ?? "登録に失敗しました"}`);
+          return;
+        }
+        const val = want ? `${res.uuid}|${want}` : null;
+        const { error } = await supabase.from("applicants").update({ tt_second: val }).eq("id", x.id);
+        if (error) setError(`TimeTreeの登録記録を保存できません：${error.message}`);
+        setA((p) => (p ? { ...p, tt_second: val } : p));
+        toast.show(want ? "TimeTreeに二次面接を登録しました" : "TimeTreeの二次面接を削除しました");
+      } finally {
+        ttBusy.current = false;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  useEffect(() => {
+    if (!a || !ttDirty.current) return;
+    const t = setTimeout(() => {
+      ttDirty.current = false;
+      void syncTT(a);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [a, syncTT]);
+
   function setText(key: TextKey, value: string) {
+    if (key === "second_interview_at") ttDirty.current = true;
     const fp = fieldPatch(key, value) as Partial<Applicant>;
     setA((p) => (p ? { ...p, ...fp } : p));
     pending.current = { ...pending.current, ...fp };
@@ -110,6 +170,7 @@ export default function ApplicantDetailPage() {
     const patch: Partial<Applicant> = { stage: deriveStage(next) };
     STEPS.forEach((s) => (patch[s.key] = next[s.key]));
     if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
+    if (STEPS[index].key === "pass_first" || patch.pass_first !== a.pass_first) ttDirty.current = true;
     patchNow(patch, `${STEPS[index].label}を${checked ? "チェック" : "解除"}`);
   }
 

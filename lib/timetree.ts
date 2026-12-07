@@ -77,6 +77,30 @@ function isGray(color: unknown): boolean {
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   return max - min < 30 && max > 60 && max < 235;
 }
+// 色相で紫・黄色のラベルを探す
+function hue(color: unknown): { h: number; sat: number } | null {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color ?? ""));
+  if (!m) return null;
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return { h: 0, sat: 0 };
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return { h, sat: d / max };
+}
+export type TTColor = "gray" | "purple" | "yellow";
+function pickLabel(labels: Label[], color: TTColor, gray: Label | null): Label | null {
+  if (color === "gray") return gray;
+  const [lo, hi, word] = color === "purple" ? [255, 310, /紫|パープル|purple|violet/i] : [40, 65, /黄|イエロー|yellow/i];
+  return (
+    labels.find((l) => {
+      const c = hue(l.color);
+      return c && c.sat > 0.2 && c.h >= lo && c.h <= hi;
+    }) ??
+    labels.find((l) => word.test(l.name ?? "")) ??
+    null
+  );
+}
 type Label = { id: number | string; name?: string; color?: string };
 // 配列・{labels:[...]}・{id: {...}} のどの形でも配列にする
 function toLabels(x: unknown): Label[] {
@@ -107,7 +131,15 @@ function toArrCal(x: unknown): { id: unknown; labels?: unknown }[] {
   return Array.isArray(x) ? x : x && typeof x === "object" ? (Object.values(x) as { id: unknown }[]) : [];
 }
 
-export type NewEvent = { title: string; note: string; start: number; minutes: number };
+export type NewEvent = { title: string; note: string; start: number; minutes: number; color?: TTColor; uuid?: string };
+
+export async function ttDeleteEvent(session: string, calendarId: string, uuid: string) {
+  const res = await fetch(`${BASE}/calendar/${calendarId}/event/${uuid}`, {
+    method: "DELETE",
+    headers: { ...HEADERS, Cookie: `_session_id=${session}` },
+  });
+  return res.ok || res.status === 404;
+}
 
 // 既存の予定の形をお手本にして作る（必要な項目を合わせるため）
 export async function ttCreateEvents(session: string, calendarId: string, items: NewEvent[]) {
@@ -116,10 +148,12 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
     ttEvents(session, calendarId).catch(() => [] as TTEvent[]),
   ]);
   const sample = (events.filter((e) => !e.all_day).slice(-1)[0] ?? {}) as Record<string, unknown>;
-  const results: { title: string; ok: boolean; error?: string }[] = [];
+  const results: { title: string; ok: boolean; uuid?: string; error?: string }[] = [];
   for (const it of items) {
+    const lb = pickLabel(all, it.color ?? "gray", label);
+    const uuid = it.uuid || crypto.randomUUID().replace(/-/g, "");
     const ev = {
-      uuid: crypto.randomUUID().replace(/-/g, ""),
+      uuid,
       calendar_id: Number(calendarId),
       category: sample.category ?? 1,
       attendees: sample.attendees ?? [],
@@ -132,14 +166,18 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
       start_timezone: "Asia/Tokyo",
       end_at: it.start + it.minutes * 60000,
       end_timezone: "Asia/Tokyo",
-      label_id: label?.id ?? sample.label_id ?? 1,
+      label_id: lb?.id ?? sample.label_id ?? 1,
       alerts: [],
       recurrences: [],
       file_uuids: [],
     };
     let res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
     if (!res.ok && res.status !== 401) res = await send(`/calendar/${calendarId}/events`, session, "POST", ev);
-    if (res.ok) results.push({ title: it.title, ok: true });
+    if (res.ok) {
+      // 返ってきたIDがあればそれを使う（削除用）
+      const j = await res.json().catch(() => ({}));
+      results.push({ title: it.title, ok: true, uuid: String(j?.event?.uuid ?? j?.uuid ?? uuid) });
+    }
     else {
       const t = (await res.text().catch(() => "")).slice(0, 200);
       results.push({ title: it.title, ok: false, error: `TimeTree登録失敗 (${res.status}) ${t}` });

@@ -95,6 +95,7 @@ export type Applicant = {
   dropout_reason: string | null;
   end_type: string | null;
   hold_since: string | null; // 保留にした日時（null＝保留でない）
+  tt_second: string | null; // TimeTreeに登録した二次面接「uuid|日時」
   // ② 二次面接ヒアリング
   h2_days: string | null;
   h2_start: string | null;
