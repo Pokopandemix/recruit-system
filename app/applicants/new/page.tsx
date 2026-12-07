@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, MAIN_FIELDS, OTHER_FIELDS, type TextKey } from "@/lib/supabase";
+import { supabase, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, type TextKey } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
 import { PageHeader } from "@/components/ui";
 
@@ -13,7 +13,7 @@ export default function NewApplicantPage() {
   const [f, setF] = useState<Partial<Record<TextKey, string>>>({ location: "" });
 
   function upd(k: TextKey, v: string) {
-    setF((p) => ({ ...p, [k]: v }));
+    setF((p) => ({ ...p, ...fieldPatch(k, v) }) as typeof p);
   }
 
   async function submit(e: React.FormEvent) {

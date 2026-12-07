@@ -75,6 +75,9 @@ function SmsSheet({ p, onClose }: { p: P; onClose: () => void }) {
             メッセージを開く
           </a>
         </div>
+        {/〇/.test(text) && (
+          <p className="text-center text-[12px] text-ios-orange">「〇」の部分が空です（応募媒体・職種・日時など）。文面を直すか、項目を入力してください</p>
+        )}
         {!p.phone && <p className="text-center text-[12px] text-ios-orange">電話番号が未入力です</p>}
       </div>
     </div>

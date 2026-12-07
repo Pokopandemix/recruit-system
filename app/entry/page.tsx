@@ -10,6 +10,10 @@ import { slotStart, ttNote, ttTitle } from "@/lib/messages";
 import {
   supabase,
   ENTRY_FIELDS,
+  JOBS,
+  fieldPatch,
+  getField,
+  type TextKey,
   COMPANIES,
   ENTRY_AREAS,
   fitOption,
@@ -176,6 +180,7 @@ export default function EntryPage() {
         }
         if (f.location && !ENTRY_AREAS.includes(f.location)) delete f.location; // 大阪・東京以外は空に
         f.company = fitOption(f.company, COMPANIES) || "Antrace";
+        if (f.job_title) f.desired_job = fitOption(f.job_title, JOBS); // スプシ用の短い表記
         return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
       });
       setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);
@@ -324,7 +329,7 @@ export default function EntryPage() {
           others={cards
             .filter((o) => o.key !== c.key && !o.done)
             .map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
-          onChange={(k, v) => patch(c.key, { f: { ...c.f, [k]: v }, checked: false })}
+          onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false })}
           onCheck={() => check(c)}
           onRegister={() => register(c)}
           onMerge={(to) => mergeInto(c, to)}
@@ -446,7 +451,7 @@ function EntryCard({
         </span>
       </div>
 
-      <FieldList fields={ENTRY_FIELDS} get={(k) => c.f[k]} set={onChange} />
+      <FieldList fields={ENTRY_FIELDS} get={(k) => getField(c.f, k)} set={onChange} required={["name_kanji", "source"]} />
 
       {c.checked && (
         <div className={`animate-fade-up rounded-2xl p-3 text-[14px] ${dup ? "bg-ios-orange/10" : "bg-ios-green/10"}`}>

@@ -208,7 +208,7 @@ export function endLabel(a: { end_type?: string | null }): EndType {
 export const PREFS = "北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県,海外".split(",");
 // 応募管理スプシ（Antrace）のプルダウンと同じ表記
 export const SOURCES = ["バイトル", "エン転職", "Indeed", "type", "スポジョバ", "紹介", "doda", "HP", "Form", "Wantedly", "インスタ", "マッハ", "女の転職", "学生交流会", "Airワーク"];
-export const JOBS = ["動画クリエイター", "動画", "SNS", "人材", "WEB", "イベント", "コルセン", "事務", "起業", "不明", "ライバー", "秘書", "企画営業", "スポーツ"];
+export const JOBS = ["動画", "SNS", "人材", "WEB", "イベント", "コルセン", "事務", "起業", "不明", "ライバー", "秘書", "企画営業", "スポーツ"];
 // 長い表記・旧表記 → プルダウンの表記
 const ALIASES: Record<string, string> = {
   airwork: "Airワーク", エアワーク: "Airワーク", wantedlly: "Wantedly",
@@ -245,13 +245,13 @@ const F = {
   apply_date: { key: "apply_date", label: "応募日", kind: "date" },
   address: { key: "address", label: "住所" },
   email: { key: "email", label: "メール", kind: "email" },
-  job_title: { key: "job_title", label: "求人の職種名" },
+  job_title: { key: "job_title", label: "応募職種" },
   current_status: { key: "current_status", label: "現在" },
 } satisfies Record<string, FieldSpec>;
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
-  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.residence, F.source, F.desired_job,
+  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.residence, F.source, F.job_title,
   F.days_per_week, F.job, F.other_applications, F.start_available, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング
@@ -280,7 +280,7 @@ export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.visit_at, F.a
 // 応募管理（スクショ読み取り）
 export const ENTRY_FIELDS: FieldSpec[] = [
   { ...F.location, options: ENTRY_AREAS }, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone,
-  { ...F.email, label: "メールアドレス" }, F.address, F.residence, F.source, F.desired_job, F.job_title,
+  { ...F.email, label: "メールアドレス" }, F.address, F.residence, F.source, F.job_title,
   F.days_per_week, F.job, F.current_status, F.other_applications, F.start_available, F.memo,
 ];
 
@@ -408,4 +408,15 @@ export function areaDot(location?: string | null): string {
   if (location === "大阪") return "bg-ios-purple";
   if (location === "東京") return "bg-ios-yellow";
   return "bg-label3/50";
+}
+
+// 応募職種は1つにまとめる：画面では求人の職種名（job_title）を見せ、
+// スプシ・一覧用の短い表記（desired_job：動画・SNSなど）は自動で作る
+export function getField(o: Partial<Record<string, unknown>>, k: TextKey): string | null {
+  const v = k === "job_title" ? (o.job_title ?? o.desired_job) : o[k];
+  return (v as string | null | undefined) ?? null;
+}
+export function fieldPatch(k: TextKey, v: string): Partial<Record<TextKey, string | null>> {
+  if (k === "job_title") return { job_title: v, desired_job: fitOption(v, JOBS) || null };
+  return { [k]: v };
 }

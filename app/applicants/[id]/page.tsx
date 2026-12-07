@@ -18,6 +18,8 @@ import {
   endLabel,
   deriveStage,
   areaDot,
+  getField,
+  fieldPatch,
   type EndType,
   type Applicant,
   type TextKey,
@@ -83,8 +85,9 @@ export default function ApplicantDetailPage() {
   }, [flush]);
 
   function setText(key: TextKey, value: string) {
-    setA((p) => (p ? { ...p, [key]: value } : p));
-    pending.current = { ...pending.current, [key]: value };
+    const fp = fieldPatch(key, value) as Partial<Applicant>;
+    setA((p) => (p ? { ...p, ...fp } : p));
+    pending.current = { ...pending.current, ...fp };
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 800);
   }
@@ -266,7 +269,7 @@ export default function ApplicantDetailPage() {
       {/* ヒアリング */}
       {sections.map(([title, fields], i) => (
         <Collapsible key={title} title={title} open={!!open[i]} onToggle={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}>
-          <FieldList fields={fields} get={(k) => a[k] as string | null} set={setText} />
+          <FieldList fields={fields} get={(k) => getField(a, k)} set={setText} />
         </Collapsible>
       ))}
 
