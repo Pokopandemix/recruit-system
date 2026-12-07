@@ -1,7 +1,7 @@
 import { ttLogin, ttCalendarId, ttCreateEvents, ttDeleteEvent, type NewEvent } from "@/lib/timetree";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // 応募者をTimeTreeに予定として登録（既定はグレー・10分。二次面接は色・時間指定）
 const COLORS = ["gray", "purple", "yellow"] as const;

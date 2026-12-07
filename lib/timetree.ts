@@ -204,20 +204,13 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
       attachment: { virtual_user_attendees: [] },
       file_uuids: [],
     };
-    // 断られたら形を変えて試す
-    const { url: _u, location_lat: _a, location_lon: _b, file_uuids: _f, ...minimal } = ev;
-    const variants: [string, unknown][] = [
-      ["full", ev],
-      ["minimal", minimal],
-      ["str-attendees", { ...minimal, attendees: (minimal.attendees as unknown[]).map(String) }],
-      ["no-attachment", (({ attachment: _x, ...r }) => r)(minimal)],
-      ["wrapped", { event: minimal }],
-    ];
+    // TimeTreeは時々422を返す（同じ内容でも通ったり通らなかったり）ので、間をあけて再試行
     let res: Response = new Response(null, { status: 599 });
-    for (const [name, body] of variants) {
-      res = await send(`/calendar/${calendarId}/event`, session, "POST", body);
-      tried.push(`${name}:${res.status}`);
-      if (res.ok || res.status === 401 || res.status === 403) break;
+    for (let n = 0; n < 6; n++) {
+      if (n) await new Promise((r) => setTimeout(r, 1500 * n));
+      res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
+      tried.push(String(res.status));
+      if (res.ok || res.status !== 422) break;
     }
     if (res.ok) {
       // 返ってきた予定IDを保存（日時変更・削除用）
