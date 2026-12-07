@@ -1,5 +1,6 @@
 "use client";
 
+import { ImeTextarea } from "@/components/ImeInput";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { smsLink, smsText, displayName } from "@/lib/messages";
@@ -61,9 +62,9 @@ function SmsSheet({ p, onClose }: { p: P; onClose: () => void }) {
             閉じる
           </button>
         </div>
-        <textarea
+        <ImeTextarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onValue={setText}
           rows={12}
           className="w-full resize-none rounded-xl bg-surface/70 p-3 text-[14px] leading-relaxed outline-none"
         />

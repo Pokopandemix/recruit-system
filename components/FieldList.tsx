@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { ImeInput, ImeTextarea } from "@/components/ImeInput";
 import {
   fromIsoDate,
   fromIsoDateTime,
@@ -94,12 +95,12 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
     }
     default:
       return (
-        <input
+        <ImeInput
           type={f.kind ?? "text"}
           inputMode={f.kind === "number" ? "numeric" : f.kind === "tel" ? "tel" : undefined}
           value={v}
           placeholder="未入力"
-          onChange={(e) => on(e.target.value)}
+          onValue={on}
           className={input}
         />
       );
@@ -109,17 +110,19 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
 // 中身の行数に合わせて高さが伸び縮みするテキスト欄
 function AutoTextarea({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
+  const fit = () => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  };
+  useLayoutEffect(fit, [value]);
   return (
-    <textarea
+    <ImeTextarea
       ref={ref}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onValue={onChange}
+      onInput={fit}
       rows={1}
       placeholder="入力"
       className="mt-1 block w-full resize-none overflow-hidden bg-transparent text-[15px] leading-[1.4] text-label outline-none placeholder:text-label3"

@@ -1,5 +1,6 @@
 "use client";
 
+import { ImeInput } from "@/components/ImeInput";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
@@ -327,9 +328,9 @@ export default function EntryPage() {
 
       <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
         {Icon.camera()}
-        <input
+        <ImeInput
           value={hint}
-          onChange={(e) => setHint(e.target.value)}
+          onValue={setHint}
           placeholder="読み取りへの指示（例：全部スポジョバ）"
           className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label3"
         />
@@ -583,9 +584,9 @@ function RecentEntries({ reload }: { reload: number }) {
     <section className="space-y-2">
       <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
         {Icon.search()}
-        <input
+        <ImeInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onValue={setQ}
           placeholder="検索"
           className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label2"
         />

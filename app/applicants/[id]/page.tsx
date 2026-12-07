@@ -1,5 +1,6 @@
 "use client";
 
+import { ImeInput } from "@/components/ImeInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -29,6 +30,7 @@ import {
 import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
+import FirstInterviewTT from "@/components/FirstInterviewTT";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
 
@@ -345,6 +347,7 @@ export default function ApplicantDetailPage() {
               状態を変更
             </button>
           </div>
+          <FirstInterviewTT a={a} onDone={toast.show} />
           {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
           {a.pass_first && toIsoDateTime(a.second_interview_at) && !(a.tt_second ?? "").split("|")[0] && (
             <button onClick={() => void syncTT(a)} className="btn-tinted mt-2 w-full py-2 text-[14px]">
@@ -352,9 +355,9 @@ export default function ApplicantDetailPage() {
             </button>
           )}
           {!a.active && (
-            <input
+            <ImeInput
               value={a.dropout_reason ?? ""}
-              onChange={(e) => setText("dropout_reason", e.target.value)}
+              onValue={(v) => setText("dropout_reason", v)}
               placeholder={`${endLabel(a)}理由`}
               className="field mt-2"
             />
