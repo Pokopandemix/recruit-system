@@ -218,7 +218,15 @@ function appAppend_(d) {
 // ===== 合格者スプシ（採用管理タブ）：TimeTreeのスタート予定日を反映 =====
 // 開始可能日 = スタート予定日（M/D）。その日になったら「スタート」列を「スタート」に（空欄のときだけ）
 const APP_PASSER_ID = "1-okgtVhXBjBwhZ70gobQJfXjvyajqqiTwCbOtcte158";
-const APP_PASSER_TAB = "採用管理";
+const APP_PASSER_TABS = ["採用管理１", "採用管理1", "採用管理"];
+function appPasserSheet_() {
+  const ss = SpreadsheetApp.openById(APP_PASSER_ID);
+  for (const n of APP_PASSER_TABS) {
+    const sh = ss.getSheetByName(n);
+    if (sh) return sh;
+  }
+  return ss.getSheets()[0];
+}
 
 function appPasserKey_(s) {
   return String(s || "")
@@ -231,7 +239,7 @@ function appPasser_(items) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sh = SpreadsheetApp.openById(APP_PASSER_ID).getSheetByName(APP_PASSER_TAB);
+    const sh = appPasserSheet_();
     const last = sh.getLastRow();
     const head = sh.getRange(1, 1, 1, Math.min(sh.getLastColumn(), 40)).getDisplayValues()[0].map((h) => String(h).trim());
     const cDate = (head.indexOf("開始可能日") + 1) || 22;
@@ -275,6 +283,6 @@ function appPasser_(items) {
 
 // 初回だけエディタで実行して、合格者スプシへのアクセスを許可する
 function appPasserAuth() {
-  const sh = SpreadsheetApp.openById(APP_PASSER_ID).getSheetByName(APP_PASSER_TAB);
+  const sh = appPasserSheet_();
   Logger.log("OK: " + sh.getName() + " " + sh.getLastRow() + "行");
 }
