@@ -17,7 +17,7 @@ const Entry = z.object({
   address: z.string().describe("住所（書かれている範囲）"),
   residence: z.string().describe("住まいの都道府県"),
   source: z.string().describe("応募媒体（Indeed, バイトル, type, Airワーク, doda, エン転職, Wantedly など）"),
-  desired_job: z.string().describe("応募した職種（短く。例: 動画, SNS, 人材, WEB, 事務, 秘書, 企画営業）"),
+  desired_job: z.string().describe("応募した職種（例: 動画クリエイター, 動画, SNS, 人材, WEB, 事務, 秘書, 企画営業）。動画クリエイターの求人なら「動画クリエイター」"),
   job_title: z.string().describe("求人に書かれている職種名そのまま（例: 動画編集スタッフ）"),
   job: z.string().describe("職歴を古い順に「→」でつなぐ（例: カフェのバイト1年→事務PC業務2年→営業事務3ヶ月）"),
   current_status: z.string().describe("現在の状況（例: 営業事務、無職、大学3年）。学生なら何年生か"),
