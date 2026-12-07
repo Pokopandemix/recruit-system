@@ -240,7 +240,21 @@ export default function EntryPage() {
       const res = await fetch("/api/sheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "append", data: { ...f, phone: normPhone(f.phone) } }),
+        // スプシのメモ欄には書かない（メモになる項目は送らない）
+        body: JSON.stringify({
+          action: "append",
+          data: {
+            ...f,
+            phone: normPhone(f.phone),
+            memo: "",
+            days_per_week: "",
+            job: "",
+            other_applications: "",
+            start_available: "",
+            visit_at: "",
+            impression: "",
+          },
+        }),
       });
       const j = await res.json();
       sheetNote = j.error ? `（スプシ追記失敗: ${j.error}）` : `・スプシ${j.row}行目に追記`;
