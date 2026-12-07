@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import {
   fromIsoDate,
   fromIsoDateTime,
@@ -31,13 +32,7 @@ export default function FieldList({
         f.kind === "textarea" ? (
           <label key={f.key} className="row block px-4 py-2.5">
             <span className="text-[15px]">{f.label}</span>
-            <textarea
-              value={get(f.key) ?? ""}
-              onChange={(e) => set(f.key, e.target.value)}
-              rows={3}
-              placeholder="入力"
-              className="mt-1 w-full resize-y bg-transparent text-[15px] text-label outline-none placeholder:text-label3"
-            />
+            <AutoTextarea value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} />
           </label>
         ) : (
           <label key={f.key} className="row flex min-h-[44px] items-center gap-3 pl-4 pr-3">
@@ -109,4 +104,25 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
         />
       );
   }
+}
+
+// 中身の行数に合わせて高さが伸び縮みするテキスト欄
+function AutoTextarea({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      rows={1}
+      placeholder="入力"
+      className="mt-1 block w-full resize-none overflow-hidden bg-transparent text-[15px] leading-[1.4] text-label outline-none placeholder:text-label3"
+    />
+  );
 }
