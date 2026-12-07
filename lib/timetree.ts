@@ -166,10 +166,15 @@ export async function ttDeleteEvent(session: string, calendarId: string, id: str
 
 // 既存の予定の形をお手本にして作る（必要な項目を合わせるため）
 export async function ttCreateEvents(session: string, calendarId: string, items: NewEvent[]) {
-  const [{ gray: label, all }, me] = await Promise.all([
+  const [{ gray: label, all }, me, csrf, events] = await Promise.all([
     ttGrayLabel(session, calendarId).catch(() => ({ gray: null, all: [] as Label[] })),
     ttUserId(session),
+    ttCsrf(session).catch(() => ""),
+    ttEvents(session, calendarId).catch(() => [] as TTEvent[]),
   ]);
+  // 既存の予定（お手本）：ラベルIDや参加者を合わせる
+  const sample = (events.filter((e) => !e.all_day).slice(-1)[0] ?? {}) as Record<string, unknown>;
+  const tried: string[] = [];
   const results: { title: string; ok: boolean; uuid?: string; error?: string }[] = [];
   for (const it of items) {
     const lb = pickLabel(all, it.color ?? "gray", label);
@@ -181,19 +186,33 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
       start_timezone: "Asia/Tokyo",
       end_at: it.start + it.minutes * 60000,
       end_timezone: "Asia/Tokyo",
-      label_id: Number(lb?.id ?? 1),
+      label_id: Number(lb?.id ?? sample.label_id ?? 1),
       note: it.note,
       location: "",
       url: null,
       location_lat: null,
       location_lon: null,
-      attendees: me != null ? [me] : [],
+      attendees: me != null ? [me] : ((sample.attendees as unknown[]) ?? []),
       recurrences: [],
       alerts: [],
       attachment: { virtual_user_attendees: [] },
       file_uuids: [],
     };
-    const res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
+    // 断られたら形を変えて試す
+    const { url: _u, location_lat: _a, location_lon: _b, file_uuids: _f, ...minimal } = ev;
+    const variants: [string, unknown][] = [
+      ["full", ev],
+      ["minimal", minimal],
+      ["str-attendees", { ...minimal, attendees: (minimal.attendees as unknown[]).map(String) }],
+      ["no-attachment", (({ attachment: _x, ...r }) => r)(minimal)],
+      ["wrapped", { event: minimal }],
+    ];
+    let res: Response = new Response(null, { status: 599 });
+    for (const [name, body] of variants) {
+      res = await send(`/calendar/${calendarId}/event`, session, "POST", body);
+      tried.push(`${name}:${res.status}`);
+      if (res.ok || res.status === 401 || res.status === 403) break;
+    }
     if (res.ok) {
       // 返ってきた予定IDを保存（日時変更・削除用）
       const j = await res.json().catch(() => ({}));
@@ -208,5 +227,13 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
     label: label ? `${label.name ?? ""} ${label.color ?? ""}` : null,
     labels: all.map((l) => `${l.id}:${l.name ?? ""}:${l.color ?? ""}`),
     results,
+    debug: {
+      csrf: csrf ? csrf.length : 0,
+      me: me != null,
+      events: events.length,
+      sampleKeys: Object.keys(sample).slice(0, 40).join(","),
+      sampleLabel: sample.label_id ?? null,
+      tried,
+    },
   };
 }
