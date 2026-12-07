@@ -5,6 +5,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import StartChip from "@/components/StartChip";
+import NotesImport from "@/components/NotesImport";
 import { PageHeader, Icon } from "@/components/ui";
 import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
@@ -85,6 +86,13 @@ export default function HomePage() {
             title="採用管理"
             right={
               <>
+                <NotesImport
+                  variant="header"
+                  onSaved={(next) => {
+                    setNotice(`${next.name_kanji} に記録しました`);
+                    setReloadKey((k) => k + 1);
+                  }}
+                />
                 <TimeTreeButton onDone={() => setReloadKey((k) => k + 1)} />
                 <Link href="/applicants/new" className="btn-primary h-8 w-8 p-0" aria-label="追加">
                   {Icon.plus("h-5 w-5")}

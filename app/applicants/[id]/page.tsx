@@ -32,6 +32,7 @@ import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
 import FirstInterviewTT from "@/components/FirstInterviewTT";
 import StartChip from "@/components/StartChip";
+import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
 
@@ -371,6 +372,16 @@ export default function ApplicantDetailPage() {
           )}
         </div>
       </section>
+
+      <NotesImport
+        a={a}
+        variant="row"
+        onSaved={(next, keys) => {
+          if (keys.includes("second_interview_at") || keys.includes("pass_first")) ttDirty.current = true;
+          setA(next);
+          toast.show(`${keys.filter((k) => k !== "stage").length}件を記録しました`);
+        }}
+      />
 
       {/* ヒアリング */}
       {sections.map(([title, fields], i) => (
