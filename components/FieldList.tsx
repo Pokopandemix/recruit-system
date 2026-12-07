@@ -80,12 +80,12 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
       const iso = dt ? toIsoDateTime(v) : toIsoDate(v);
       return (
         <span className="flex min-w-0 flex-1 flex-col items-end py-1">
-          <span className="flex items-center gap-1.5">
+          <span className="flex min-w-0 max-w-full items-center gap-1.5">
             <input
               type={dt ? "datetime-local" : "date"}
               value={iso}
               onChange={(e) => on(dt ? fromIsoDateTime(e.target.value) : fromIsoDate(e.target.value, f.key !== "apply_date"))}
-              className={`rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
+              className={`min-w-0 max-w-[190px] appearance-none rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
             />
             {v && (
               <button type="button" onClick={() => on("")} className="text-label3" aria-label="クリア">
