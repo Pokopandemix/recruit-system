@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     const s = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
     const id = await ttCalendarId(s, TIMETREE_CALENDAR);
     const removed = [];
-    for (const u of (remove ?? []).filter((u) => /^[\w-]{8,64}$/.test(u)).slice(0, 5))
+    for (const u of (remove ?? []).filter((u) => /^[\w-]{1,64}$/.test(u)).slice(0, 5))
       removed.push(await ttDeleteEvent(s, id, u).catch(() => false));
     if (!clean.length) return Response.json({ removed, results: [] });
     return Response.json({ ...(await ttCreateEvents(s, id, clean)), removed });

@@ -61,12 +61,37 @@ export async function ttEvents(session: string, calendarId: string): Promise<TTE
 }
 
 // ===== 予定の作成 =====
-async function send(path: string, session: string, method: string, body: unknown) {
+// 書き込みにはWeb画面のCSRFトークンが必要
+const csrfCache = new Map<string, string>();
+async function ttCsrf(session: string): Promise<string> {
+  const hit = csrfCache.get(session);
+  if (hit) return hit;
+  for (const url of ["https://timetreeapp.com/calendars", "https://timetreeapp.com/"]) {
+    const res = await fetch(url, { headers: { Cookie: `_session_id=${session}`, Accept: "text/html" } }).catch(() => null);
+    const html = res ? await res.text().catch(() => "") : "";
+    const m = /<meta\s+name="csrf-token"\s+content="([^"]+)"/.exec(html);
+    if (m) {
+      csrfCache.set(session, m[1]);
+      return m[1];
+    }
+  }
+  return "";
+}
+async function send(path: string, session: string, method: string, body?: unknown) {
+  const csrf = await ttCsrf(session);
   return fetch(`${BASE}${path}`, {
     method,
-    headers: { ...HEADERS, Cookie: `_session_id=${session}` },
-    body: JSON.stringify(body),
+    headers: { ...HEADERS, Cookie: `_session_id=${session}`, ...(csrf ? { "X-CSRF-Token": csrf } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+async function ttUserId(session: string): Promise<string | number | null> {
+  try {
+    const j = await get("/user", session);
+    return j?.user?.id ?? j?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // グレーのラベルを探す（色の彩度が低いもの）
@@ -107,6 +132,7 @@ function toLabels(x: unknown): Label[] {
   if (Array.isArray(x)) return x.filter((l) => l && typeof l === "object" && "id" in l) as Label[];
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
+    if (o.calendar_labels) return toLabels(o.calendar_labels);
     if (o.labels) return toLabels(o.labels);
     return toLabels(Object.values(o));
   }
@@ -115,13 +141,13 @@ function toLabels(x: unknown): Label[] {
 export async function ttGrayLabel(session: string, calendarId: string): Promise<{ gray: Label | null; all: Label[] }> {
   let labels: Label[] = [];
   try {
-    const j = await get("/calendars?since=0", session);
-    const cal = toArrCal(j.calendars).find((c) => String(c.id) === calendarId);
-    labels = toLabels(cal?.labels);
+    labels = toLabels(await get(`/calendar/${calendarId}/labels`, session));
   } catch {}
   if (!labels.length) {
     try {
-      labels = toLabels(await get(`/calendar/${calendarId}/labels`, session));
+      const j = await get("/calendars?since=0", session);
+      const cal = toArrCal(j.calendars).find((c) => String(c.id) === calendarId);
+      labels = toLabels(cal?.labels);
     } catch {}
   }
   const gray = labels.find((l) => isGray(l.color)) ?? labels.find((l) => /グレー|gray|grey/i.test(l.name ?? "")) ?? null;
@@ -133,50 +159,45 @@ function toArrCal(x: unknown): { id: unknown; labels?: unknown }[] {
 
 export type NewEvent = { title: string; note: string; start: number; minutes: number; color?: TTColor; uuid?: string };
 
-export async function ttDeleteEvent(session: string, calendarId: string, uuid: string) {
-  const res = await fetch(`${BASE}/calendar/${calendarId}/event/${uuid}`, {
-    method: "DELETE",
-    headers: { ...HEADERS, Cookie: `_session_id=${session}` },
-  });
+export async function ttDeleteEvent(session: string, calendarId: string, id: string) {
+  const res = await send(`/calendar/${calendarId}/event/${id}`, session, "DELETE");
   return res.ok || res.status === 404;
 }
 
 // 既存の予定の形をお手本にして作る（必要な項目を合わせるため）
 export async function ttCreateEvents(session: string, calendarId: string, items: NewEvent[]) {
-  const [{ gray: label, all }, events] = await Promise.all([
+  const [{ gray: label, all }, me] = await Promise.all([
     ttGrayLabel(session, calendarId).catch(() => ({ gray: null, all: [] as Label[] })),
-    ttEvents(session, calendarId).catch(() => [] as TTEvent[]),
+    ttUserId(session),
   ]);
-  const sample = (events.filter((e) => !e.all_day).slice(-1)[0] ?? {}) as Record<string, unknown>;
   const results: { title: string; ok: boolean; uuid?: string; error?: string }[] = [];
   for (const it of items) {
     const lb = pickLabel(all, it.color ?? "gray", label);
-    const uuid = it.uuid || crypto.randomUUID().replace(/-/g, "");
     const ev = {
-      uuid,
-      calendar_id: Number(calendarId),
-      category: sample.category ?? 1,
-      attendees: sample.attendees ?? [],
+      category: 1,
       title: it.title,
-      note: it.note,
-      location: "",
-      url: "",
       all_day: false,
       start_at: it.start,
       start_timezone: "Asia/Tokyo",
       end_at: it.start + it.minutes * 60000,
       end_timezone: "Asia/Tokyo",
-      label_id: lb?.id ?? sample.label_id ?? 1,
-      alerts: [],
+      label_id: Number(lb?.id ?? 1),
+      note: it.note,
+      location: "",
+      url: null,
+      location_lat: null,
+      location_lon: null,
+      attendees: me != null ? [me] : [],
       recurrences: [],
+      alerts: [],
+      attachment: { virtual_user_attendees: [] },
       file_uuids: [],
     };
-    let res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
-    if (!res.ok && res.status !== 401) res = await send(`/calendar/${calendarId}/events`, session, "POST", ev);
+    const res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
     if (res.ok) {
-      // 返ってきたIDがあればそれを使う（削除用）
+      // 返ってきた予定IDを保存（日時変更・削除用）
       const j = await res.json().catch(() => ({}));
-      results.push({ title: it.title, ok: true, uuid: String(j?.event?.uuid ?? j?.uuid ?? uuid) });
+      results.push({ title: it.title, ok: true, uuid: String(j?.event?.id ?? j?.event?.uuid ?? "") });
     }
     else {
       const t = (await res.text().catch(() => "")).slice(0, 200);
