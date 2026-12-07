@@ -61,27 +61,35 @@ export async function ttEvents(session: string, calendarId: string): Promise<TTE
 }
 
 // ===== 予定の作成 =====
-// 書き込みにはWeb画面のCSRFトークンが必要
-const csrfCache = new Map<string, string>();
-async function ttCsrf(session: string): Promise<string> {
-  const hit = csrfCache.get(session);
+// 書き込みにはWeb画面のCSRFトークンが必要。
+// 画面を開いたときにセッションが差し替わることがあるので、新しいセッションも一緒に使う
+const csrfCache = new Map<string, { csrf: string; session: string }>();
+async function ttCsrf(session: string, fresh = false): Promise<{ csrf: string; session: string }> {
+  const hit = !fresh && csrfCache.get(session);
   if (hit) return hit;
+  let cur = session;
   for (const url of ["https://timetreeapp.com/calendars", "https://timetreeapp.com/"]) {
-    const res = await fetch(url, { headers: { Cookie: `_session_id=${session}`, Accept: "text/html" } }).catch(() => null);
-    const html = res ? await res.text().catch(() => "") : "";
+    const res = await fetch(url, { headers: { Cookie: `_session_id=${cur}`, Accept: "text/html" }, redirect: "manual" }).catch(() => null);
+    if (!res) continue;
+    for (const c of res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""]) {
+      const m = /_session_id=([^;]+)/.exec(c);
+      if (m && m[1]) cur = m[1];
+    }
+    const html = await res.text().catch(() => "");
     const m = /<meta\s+name="csrf-token"\s+content="([^"]+)"/.exec(html);
     if (m) {
-      csrfCache.set(session, m[1]);
-      return m[1];
+      const v = { csrf: m[1], session: cur };
+      csrfCache.set(session, v);
+      return v;
     }
   }
-  return "";
+  return { csrf: "", session: cur };
 }
-async function send(path: string, session: string, method: string, body?: unknown) {
-  const csrf = await ttCsrf(session);
+async function send(path: string, session: string, method: string, body?: unknown, fresh = false) {
+  const t = await ttCsrf(session, fresh);
   return fetch(`${BASE}${path}`, {
     method,
-    headers: { ...HEADERS, Cookie: `_session_id=${session}`, ...(csrf ? { "X-CSRF-Token": csrf } : {}) },
+    headers: { ...HEADERS, Cookie: `_session_id=${t.session}`, ...(t.csrf ? { "X-CSRF-Token": t.csrf } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -175,7 +183,7 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
   const [{ gray: label, all }, me, csrf, events] = await Promise.all([
     ttGrayLabel(session, calendarId).catch(() => ({ gray: null, all: [] as Label[] })),
     ttUserId(session),
-    ttCsrf(session).catch(() => ""),
+    ttCsrf(session).then((t) => t.csrf).catch(() => ""),
     ttEvents(session, calendarId).catch(() => [] as TTEvent[]),
   ]);
   // 既存の予定（お手本）：ラベルIDや参加者を合わせる
@@ -206,9 +214,10 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
     };
     // TimeTreeは時々422を返す（同じ内容でも通ったり通らなかったり）ので、間をあけて再試行
     let res: Response = new Response(null, { status: 599 });
-    for (let n = 0; n < 6; n++) {
-      if (n) await new Promise((r) => setTimeout(r, 1500 * n));
-      res = await send(`/calendar/${calendarId}/event`, session, "POST", ev);
+    for (let n = 0; n < 4; n++) {
+      if (n) await new Promise((r) => setTimeout(r, 1000 * n));
+      // 2回目以降はトークンを取り直す
+      res = await send(`/calendar/${calendarId}/event`, session, "POST", ev, n > 0);
       tried.push(String(res.status));
       if (res.ok || res.status !== 422) break;
     }
