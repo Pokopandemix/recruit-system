@@ -236,7 +236,11 @@ function appPasser_(items) {
     const head = sh.getRange(1, 1, 1, Math.min(sh.getLastColumn(), 40)).getDisplayValues()[0].map((h) => String(h).trim());
     const cDate = (head.indexOf("開始可能日") + 1) || 22;
     const cSt = (head.indexOf("スタート") + 1) || 23;
-    const names = sh.getRange(1, 1, last, 2).getDisplayValues();
+    const cKanji = (head.indexOf("名前（漢字）") + 1) || 2;
+    const cKana = (head.indexOf("名前(ひらがな)") + 1) || cKanji + 1;
+    const kanjiCol = sh.getRange(1, cKanji, last, 1).getDisplayValues();
+    const kanaCol = sh.getRange(1, cKana, last, 1).getDisplayValues();
+    const names = kanjiCol.map((r, i) => [r[0], kanaCol[i][0]]);
     const dates = sh.getRange(1, cDate, last, 1).getDisplayValues();
     const sts = sh.getRange(1, cSt, last, 1).getDisplayValues();
     const updated = [];
