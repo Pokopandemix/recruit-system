@@ -185,6 +185,7 @@ export default function EntryPage() {
         return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
       });
       setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);
+      setHint(""); // 指示は1回ごと
       setMsg({ ok: true, text: `${people.length}人分を読み取りました（${Math.round((Date.now() - t0) / 1000)}秒）` });
       for (const c of added) check(c);
     } catch (e) {
