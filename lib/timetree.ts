@@ -78,27 +78,43 @@ function isGray(color: unknown): boolean {
   return max - min < 30 && max > 60 && max < 235;
 }
 type Label = { id: number | string; name?: string; color?: string };
-export async function ttGrayLabel(session: string, calendarId: string): Promise<Label | null> {
+// 配列・{labels:[...]}・{id: {...}} のどの形でも配列にする
+function toLabels(x: unknown): Label[] {
+  if (Array.isArray(x)) return x.filter((l) => l && typeof l === "object" && "id" in l) as Label[];
+  if (x && typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    if (o.labels) return toLabels(o.labels);
+    return toLabels(Object.values(o));
+  }
+  return [];
+}
+export async function ttGrayLabel(session: string, calendarId: string): Promise<{ gray: Label | null; all: Label[] }> {
   let labels: Label[] = [];
   try {
     const j = await get("/calendars?since=0", session);
-    const cal = (j.calendars ?? []).find((c: { id: unknown }) => String(c.id) === calendarId);
-    labels = cal?.labels ?? [];
+    const cal = toArrCal(j.calendars).find((c) => String(c.id) === calendarId);
+    labels = toLabels(cal?.labels);
   } catch {}
   if (!labels.length) {
     try {
-      const j = await get(`/calendar/${calendarId}/labels`, session);
-      labels = j.labels ?? j ?? [];
+      labels = toLabels(await get(`/calendar/${calendarId}/labels`, session));
     } catch {}
   }
-  return labels.find((l) => isGray(l.color)) ?? labels.find((l) => /グレー|gray|grey/i.test(l.name ?? "")) ?? null;
+  const gray = labels.find((l) => isGray(l.color)) ?? labels.find((l) => /グレー|gray|grey/i.test(l.name ?? "")) ?? null;
+  return { gray, all: labels };
+}
+function toArrCal(x: unknown): { id: unknown; labels?: unknown }[] {
+  return Array.isArray(x) ? x : x && typeof x === "object" ? (Object.values(x) as { id: unknown }[]) : [];
 }
 
 export type NewEvent = { title: string; note: string; start: number; minutes: number };
 
 // 既存の予定の形をお手本にして作る（必要な項目を合わせるため）
 export async function ttCreateEvents(session: string, calendarId: string, items: NewEvent[]) {
-  const [label, events] = await Promise.all([ttGrayLabel(session, calendarId), ttEvents(session, calendarId)]);
+  const [{ gray: label, all }, events] = await Promise.all([
+    ttGrayLabel(session, calendarId).catch(() => ({ gray: null, all: [] as Label[] })),
+    ttEvents(session, calendarId).catch(() => [] as TTEvent[]),
+  ]);
   const sample = (events.filter((e) => !e.all_day).slice(-1)[0] ?? {}) as Record<string, unknown>;
   const results: { title: string; ok: boolean; error?: string }[] = [];
   for (const it of items) {
@@ -129,5 +145,9 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
       results.push({ title: it.title, ok: false, error: `TimeTree登録失敗 (${res.status}) ${t}` });
     }
   }
-  return { label: label ? `${label.name ?? ""}${label.color ?? ""}` : null, results };
+  return {
+    label: label ? `${label.name ?? ""} ${label.color ?? ""}` : null,
+    labels: all.map((l) => `${l.id}:${l.name ?? ""}:${l.color ?? ""}`),
+    results,
+  };
 }

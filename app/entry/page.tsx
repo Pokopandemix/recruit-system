@@ -100,8 +100,29 @@ type Card = {
   sheetErr?: string | null;
   saving?: boolean;
   done?: string; // 登録済みメッセージ
+  tt?: string; // TimeTreeの結果
+  ttFailed?: boolean;
   error?: string;
 };
+
+// TimeTreeに予定（10分単位で切り上げ・まとめて登録なら10分ずつずらす）
+async function addToTimeTree(f: EntryData, slot: number): Promise<{ ok: boolean; text: string }> {
+  try {
+    const res = await fetch("/api/timetree/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [{ title: ttTitle(f), note: ttNote(f), start: slotStart(slot), minutes: 10 }] }),
+    });
+    const j = await res.json();
+    const r = j.results?.[0];
+    if (j.error) return { ok: false, text: `TimeTree失敗: ${j.error}` };
+    if (!r?.ok) return { ok: false, text: r?.error ?? "TimeTree失敗" };
+    const label = j.label ? `（ラベル: ${j.label}）` : `（グレーのラベルが見つからず: ${(j.labels ?? []).join(" / ")}）`;
+    return { ok: true, text: `TimeTreeに登録しました${label}` };
+  } catch {
+    return { ok: false, text: "TimeTree失敗（接続できませんでした）" };
+  }
+}
 
 let seq = 1;
 const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
@@ -217,21 +238,13 @@ export default function EntryPage() {
     } catch {
       sheetNote = "（スプシ追記失敗）";
     }
-    // TimeTreeに予定（10分単位で切り上げ・まとめて登録なら10分ずつずらす）
-    let ttNoteMsg = "";
-    try {
-      const res = await fetch("/api/timetree/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: [{ title: ttTitle(f), note: ttNote(f), start: slotStart(slot), minutes: 10 }] }),
-      });
-      const j = await res.json();
-      const r = j.results?.[0];
-      ttNoteMsg = j.error ? `（TimeTree失敗: ${j.error}）` : r?.ok ? "・TimeTreeに登録" : `（${r?.error ?? "TimeTree失敗"}）`;
-    } catch {
-      ttNoteMsg = "（TimeTree失敗）";
-    }
-    patch(card.key, { saving: false, done: `${f.name_kanji || f.name_kana} を登録しました${sheetNote}${ttNoteMsg}` });
+    const tt = await addToTimeTree(f, slot);
+    patch(card.key, {
+      saving: false,
+      done: `${f.name_kanji || f.name_kana} を登録しました${sheetNote}`,
+      tt: tt.text,
+      ttFailed: !tt.ok,
+    });
     setReload((r) => r + 1);
   }
 
@@ -316,6 +329,11 @@ export default function EntryPage() {
           onRegister={() => register(c)}
           onMerge={(to) => mergeInto(c, to)}
           onRemove={() => setCards((cs) => (cs.length > 1 ? cs.filter((o) => o.key !== c.key) : [newCard()]))}
+          onRetryTT={async () => {
+            patch(c.key, { tt: "TimeTreeに登録中…" });
+            const tt = await addToTimeTree(c.f, 0);
+            patch(c.key, { tt: tt.text, ttFailed: !tt.ok });
+          }}
         />
       ))}
 
@@ -344,6 +362,7 @@ function EntryCard({
   onRegister,
   onMerge,
   onRemove,
+  onRetryTT,
 }: {
   c: Card;
   no: number;
@@ -353,13 +372,22 @@ function EntryCard({
   onRegister: () => void;
   onMerge: (to: number) => void;
   onRemove: () => void;
+  onRetryTT: () => void;
 }) {
   const dup = c.hits.length > 0;
   if (c.done)
     return (
       <div className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
         {Icon.check("h-5 w-5 shrink-0")}
-        <span className="flex-1">{c.done}</span>
+        <span className="flex-1">
+          {c.done}
+          {c.tt && <span className={`block text-[13px] ${c.ttFailed ? "text-ios-red" : "text-label2"}`}>{c.tt}</span>}
+        </span>
+        {c.ttFailed && (
+          <button onClick={onRetryTT} className="btn-tinted px-2.5 py-0.5 text-[13px]">
+            TimeTree再登録
+          </button>
+        )}
         <SmsButton p={c.f} />
       </div>
     );
