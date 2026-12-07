@@ -138,7 +138,7 @@ const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
 const isBlank = (c: Card) => !c.done && Object.entries(c.f).every(([k, v]) => k === "apply_date" || k === "company" || !v);
 
 export default function EntryPage() {
-  const [cards, setCards] = useState<Card[]>([newCard()]);
+  const [cards, setCards] = useState<Card[]>([]); // 手入力はめったにないので最初は出さない
   const [reading, setReading] = useState(false);
   const [sec, setSec] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -285,6 +285,9 @@ export default function EntryPage() {
         right={
           <>
             <TimeTreeButton onDone={() => setReload((r) => r + 1)} />
+            <button onClick={() => setCards((cs) => [...cs, newCard()])} className="btn-glass h-7 w-7 p-0" aria-label="手入力で追加">
+              {Icon.plus()}
+            </button>
             <label className={`btn-primary cursor-pointer px-3 py-1 text-[13px] ${reading ? "opacity-60" : ""}`}>
               {Icon.camera()}
               {reading ? `読み取り中 ${sec}秒` : "読み取り"}
@@ -303,7 +306,6 @@ export default function EntryPage() {
           </>
         }
       />
-      <p className="-mt-3 px-1 text-[13px] text-label2">スクショは何枚・何人分でもまとめてOK。人ごとに分けて読み取ります</p>
 
       {reading && (
         <div className="card animate-fade-up flex items-center gap-3 p-4 text-[15px] text-label2">
@@ -333,7 +335,7 @@ export default function EntryPage() {
           onCheck={() => check(c)}
           onRegister={() => register(c)}
           onMerge={(to) => mergeInto(c, to)}
-          onRemove={() => setCards((cs) => (cs.length > 1 ? cs.filter((o) => o.key !== c.key) : [newCard()]))}
+          onRemove={() => setCards((cs) => cs.filter((o) => o.key !== c.key))}
           onRetryTT={async () => {
             patch(c.key, { tt: "TimeTreeに登録中…" });
             const tt = await addToTimeTree(c.f, 0);
@@ -342,16 +344,13 @@ export default function EntryPage() {
         />
       ))}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button onClick={() => setCards((cs) => [...cs, newCard()])} className="press mr-auto flex items-center gap-1 text-[15px] text-accent">
-          {Icon.plus()}手入力で追加
-        </button>
-        {ready > 1 && (
+      {ready > 1 && (
+        <div className="flex justify-end">
           <button onClick={registerAll} disabled={bulk} className="btn-primary">
             {bulk ? "登録中…" : `重複なしの${ready}人をまとめて登録`}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <RecentEntries reload={reload} />
     </div>
@@ -544,14 +543,13 @@ function RecentEntries({ reload }: { reload: number }) {
   }, [q, reload]);
 
   return (
-    <section className="space-y-2 pt-2">
-      <h2 className="section-title">応募者（一次通過前）</h2>
+    <section className="space-y-2">
       <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
         {Icon.search()}
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="名前・電話で検索"
+          placeholder="検索"
           className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label2"
         />
       </label>
@@ -565,7 +563,7 @@ function RecentEntries({ reload }: { reload: number }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-medium">{a.name_kanji || a.name_kana}</p>
                   <p className="truncate text-[13px] text-label2">
-                    {[a.apply_date, a.location, a.source, a.desired_job].filter(Boolean).join(" · ")}
+                    {[a.apply_date, a.location, a.source, a.job_title || a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}

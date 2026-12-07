@@ -98,7 +98,7 @@ export default function HomePage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="氏名・カナ・電話で検索"
+          placeholder="検索"
           className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label2"
         />
       </label>
@@ -147,7 +147,7 @@ export default function HomePage() {
                     {a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
                   </p>
                   <p className="truncate text-[13px] text-label2">
-                    {[a.location, a.source, a.desired_job, a.second_interview_at && `二次 ${a.second_interview_at}`].filter(Boolean).join(" · ")}
+                    {[a.location, a.source, a.job_title || a.desired_job, a.second_interview_at && `二次 ${a.second_interview_at}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
