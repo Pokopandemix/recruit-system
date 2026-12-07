@@ -31,6 +31,7 @@ import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
 import FirstInterviewTT from "@/components/FirstInterviewTT";
+import StartChip from "@/components/StartChip";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
 
@@ -244,6 +245,12 @@ export default function ApplicantDetailPage() {
           </label>
         </div>
       </div>
+
+      {a.active && (
+        <div className="-mt-3">
+          <StartChip a={a} size="md" />
+        </div>
+      )}
 
       {error && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{error}</p>}
 

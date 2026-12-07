@@ -56,6 +56,7 @@ function doPost(e) {
   try {
     if (body.action === "check") return appOut_(appCheck_(body.data || {}));
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
+    if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -211,4 +212,65 @@ function appAppend_(d) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+// ===== 合格者スプシ（採用管理タブ）：TimeTreeのスタート予定日を反映 =====
+// 開始可能日 = スタート予定日（M/D）。その日になったら「スタート」列を「スタート」に（空欄のときだけ）
+const APP_PASSER_ID = "1-okgtVhXBjBwhZ70gobQJfXjvyajqqiTwCbOtcte158";
+const APP_PASSER_TAB = "採用管理";
+
+function appPasserKey_(s) {
+  return String(s || "")
+    .normalize("NFKC")
+    .replace(/[\s　]/g, "")
+    .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+}
+
+function appPasser_(items) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.openById(APP_PASSER_ID).getSheetByName(APP_PASSER_TAB);
+    const last = sh.getLastRow();
+    const head = sh.getRange(1, 1, 1, Math.min(sh.getLastColumn(), 40)).getDisplayValues()[0].map((h) => String(h).trim());
+    const cDate = (head.indexOf("開始可能日") + 1) || 22;
+    const cSt = (head.indexOf("スタート") + 1) || 23;
+    const names = sh.getRange(1, 1, last, 2).getDisplayValues();
+    const dates = sh.getRange(1, cDate, last, 1).getDisplayValues();
+    const sts = sh.getRange(1, cSt, last, 1).getDisplayValues();
+    const updated = [];
+    const notFound = [];
+    items.forEach((it) => {
+      const k = appPasserKey_(it.kanji);
+      const kana = appPasserKey_(it.kana);
+      let row = -1;
+      for (let i = last - 1; i >= 1; i--) {
+        if ((k && appPasserKey_(names[i][0]) === k) || (kana && appPasserKey_(names[i][1]) === kana)) {
+          row = i;
+          break;
+        }
+      }
+      if (row < 0) return notFound.push(it.kanji);
+      const notes = [];
+      if (it.start && dates[row][0] !== it.start) {
+        sh.getRange(row + 1, cDate).setNumberFormat("@").setValue(it.start);
+        notes.push("開始可能日 " + it.start);
+      }
+      if (it.started && !sts[row][0]) {
+        sh.getRange(row + 1, cSt).setValue("スタート");
+        notes.push("スタート");
+      }
+      if (notes.length) updated.push(it.kanji + "：" + notes.join(" / ") + "（" + (row + 1) + "行目）");
+    });
+    return { updated: updated, notFound: notFound };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 初回だけエディタで実行して、合格者スプシへのアクセスを許可する
+function appPasserAuth() {
+  const sh = SpreadsheetApp.openById(APP_PASSER_ID).getSheetByName(APP_PASSER_TAB);
+  Logger.log("OK: " + sh.getName() + " " + sh.getLastRow() + "行");
 }

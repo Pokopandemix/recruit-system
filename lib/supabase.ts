@@ -429,3 +429,18 @@ export function fieldPatch(k: TextKey, v: string): Partial<Record<TextKey, strin
   if (k === "address") return { address: v, residence: prefOf(v) || v || null };
   return { [k]: v };
 }
+
+// スタート予定日（採用後の人だけ）。TimeTreeの「スタート」予定から入る
+export function startInfo(a: Pick<Applicant, "start_available" | "hired" | "started" | "active">): {
+  date: string;
+  days: number;
+  started: boolean;
+} | null {
+  if (!a.hired && !a.started) return null;
+  const iso = toIsoDate(a.start_available);
+  if (!iso) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const now = new Date();
+  const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  return { date: fromIsoDate(iso), days, started: !!a.started };
+}

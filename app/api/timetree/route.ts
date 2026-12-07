@@ -1,14 +1,21 @@
 import { createClient } from "@supabase/supabase-js";
 import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
 import { normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
+import { callGas } from "@/lib/gas";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "visit_at" | "second_interview_at" | "start_available" | StepKey>;
+type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "active" | "start" | "visit_at" | "second_interview_at" | "start_available" | StepKey>;
 
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
+// 日本時間の日付（YYYY-MM-DD）
+const jstDay = (t: number) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const md = (t: number) => {
+  const d = new Date(t + 9 * 3600 * 1000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+};
 function fmt(e: TTEvent, withTime = true) {
   const d = new Date(ms(e) + 9 * 3600 * 1000); // JST
   const s = `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`;
@@ -23,6 +30,9 @@ function kind(title: string): "start" | "phone" | "visit" | null {
   if (/🔥|来社|二次/.test(title)) return "visit";
   return null;
 }
+
+// 毎朝の自動実行（Vercel Cron）は GET で来る
+export const GET = POST;
 
 export async function POST() {
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
@@ -41,7 +51,7 @@ export async function POST() {
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const people: Row[] = [];
-    const cols = ["id", "name_kanji", "name_kana", "age", "visit_at", "second_interview_at", "start_available", ...STEPS.map((s) => s.key)];
+    const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", ...STEPS.map((s) => s.key)];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from("applicants").select(cols.join(",")).range(from, from + 999);
       if (error) throw new Error(error.message);
@@ -62,7 +72,7 @@ export async function POST() {
     }
     const keys = [...index.keys()].sort((a, b) => b.length - a.length);
 
-    const changes = new Map<string, { p: Row; patch: Partial<Applicant>; notes: string[] }>();
+    const changes = new Map<string, { p: Row; patch: Partial<Applicant>; notes: string[]; startAt?: number }>();
     const unmatched: string[] = [];
     const ambiguous: string[] = [];
 
@@ -93,6 +103,7 @@ export async function POST() {
 
       if (k === "start") {
         c.patch.start_available = fmt(e, false);
+        c.startAt = ms(e); // 新しい予定で上書き
         c.notes.push(`スタート予定日 ${fmt(e, false)}`);
       } else if (k === "phone") {
         if (/通過/.test(title) && !cur.pass_first) {
@@ -116,6 +127,21 @@ export async function POST() {
       changes.set(p.id, c);
     }
 
+    // スタート予定日になったら「スタート」にする（進行中の人だけ）
+    const today = jstDay(now);
+    const passers: { kanji: string; kana: string | null; start: string; started: boolean }[] = [];
+    for (const c of changes.values()) {
+      if (c.startAt == null || c.p.active === false || (c.p.start && !/スタート/.test(c.p.start))) continue; // 辞退などは触らない
+      const started = jstDay(c.startAt) <= today;
+      const cur = { ...c.p, ...c.patch } as Row;
+      if (started && !cur.started) {
+        Object.assign(c.patch, pick(applyStep(cur, STEPS.length - 1, true)));
+        c.notes.push("スタート✓");
+      }
+      if (started && !cur.start) c.patch.start = "スタート";
+      passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, start: md(c.startAt), started });
+    }
+
     const updated: { name: string; notes: string }[] = [];
     for (const { p, patch, notes } of changes.values()) {
       const merged = { ...p, ...patch } as Row;
@@ -126,7 +152,16 @@ export async function POST() {
       if (error) throw new Error(error.message);
       updated.push({ name: p.name_kanji, notes: [...new Set(notes)].join(" / ") });
     }
-    return Response.json({ total: events.length, updated, unmatched: unmatched.slice(0, 50), ambiguous });
+    // 合格者スプシ（採用管理タブ）にもスタート予定日・スタートを書く
+    let sheet: Record<string, unknown> = {};
+    if (passers.length) {
+      try {
+        sheet = (await callGas({ action: "passer", items: passers })).json;
+      } catch (e) {
+        sheet = { error: (e as Error).message };
+      }
+    }
+    return Response.json({ total: events.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }

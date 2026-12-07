@@ -4,6 +4,7 @@ import { ImeInput } from "@/components/ImeInput";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
+import StartChip from "@/components/StartChip";
 import { PageHeader, Icon } from "@/components/ui";
 import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
@@ -151,6 +152,11 @@ export default function HomePage() {
                   <p className="truncate text-[13px] text-label2">
                     {[a.location, a.source, a.job_title || a.desired_job, a.second_interview_at && `二次 ${a.second_interview_at}`].filter(Boolean).join(" · ")}
                   </p>
+                  {a.active && !a.started && (
+                    <div className="mt-1">
+                      <StartChip a={a} />
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
                   <StatusBadge a={a} />

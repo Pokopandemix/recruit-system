@@ -11,6 +11,7 @@ type Result = {
   unmatched?: string[];
   ambiguous?: string[];
   dropped?: number;
+  sheet?: { updated?: string[]; notFound?: string[]; error?: string };
 };
 
 // 小さいボタン。結果は下からせり上がるシートで表示
@@ -63,6 +64,22 @@ export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
                     </li>
                   ))}
                 </ul>
+              )}
+              {r.sheet?.error ? (
+                <p className="mt-2 text-xs text-ios-orange">合格者スプシ：{r.sheet.error}</p>
+              ) : (
+                !!r.sheet?.updated?.length && (
+                  <details className="mt-2 text-xs text-label2">
+                    <summary>合格者スプシを更新（{r.sheet.updated.length}）</summary>
+                    <ul className="mt-1">{r.sheet.updated.map((t, i) => <li key={i}>{t}</li>)}</ul>
+                  </details>
+                )
+              )}
+              {!!r.sheet?.notFound?.length && (
+                <details className="mt-2 text-xs text-label2">
+                  <summary>合格者スプシに見つからない人（{r.sheet.notFound.length}）</summary>
+                  <ul className="mt-1">{r.sheet.notFound.map((t, i) => <li key={i}>{t}</li>)}</ul>
+                </details>
               )}
               {!!r.ambiguous?.length && (
                 <details className="mt-2 text-xs text-ios-orange">
