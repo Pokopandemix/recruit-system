@@ -7,15 +7,16 @@ export const maxDuration = 120;
 
 const Entry = z.object({
   company: z.string().describe("応募先の会社名（Antrace / universe など）。書かれていなければ空"),
-  location: z.string().describe("面接・勤務エリアが大阪なら「大阪」、東京なら「東京」。それ以外・不明なら空"),
+  location: z
+    .string()
+    .describe("「大阪」か「東京」のどちらか。勤務・面接エリアが書かれていればそれ、なければ住所から東京と大阪のどちらが近いかで判断して必ずどちらかにする"),
   name_kanji: z.string().describe("漢字の氏名。漢字表記がなければ空"),
   name_kana: z.string().describe("カタカナの氏名"),
   gender: z.string(),
   age: z.string().describe("数字のみ"),
   phone: z.string().describe("数字のみ"),
   email: z.string(),
-  address: z.string().describe("住所（書かれている範囲）"),
-  residence: z.string().describe("住まいの都道府県"),
+  address: z.string().describe("住所。書かれている情報をできるだけ詳しく（郵便番号・都道府県・市区町村・番地・建物名まで、わかる範囲すべて）"),
   source: z
     .string()
     .describe(

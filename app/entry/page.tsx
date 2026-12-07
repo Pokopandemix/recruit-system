@@ -13,6 +13,7 @@ import {
   JOBS,
   fieldPatch,
   getField,
+  prefOf,
   type TextKey,
   COMPANIES,
   ENTRY_AREAS,
@@ -182,6 +183,7 @@ export default function EntryPage() {
         if (f.location && !ENTRY_AREAS.includes(f.location)) delete f.location; // 大阪・東京以外は空に
         f.company = fitOption(f.company, COMPANIES) || "Antrace";
         if (f.job_title) f.desired_job = fitOption(f.job_title, JOBS); // スプシ用の短い表記
+        if (f.address) f.residence = prefOf(f.address) || f.address; // スプシ「住まい」用の都道府県
         return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
       });
       setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);

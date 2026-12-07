@@ -243,7 +243,7 @@ const F = {
   visit_at: { key: "visit_at", label: "来社日時", kind: "datetime" },
   second_interview_at: { key: "second_interview_at", label: "二次面接日時", kind: "datetime" },
   apply_date: { key: "apply_date", label: "応募日", kind: "date" },
-  address: { key: "address", label: "住所" },
+  address: { key: "address", label: "住所", kind: "textarea" },
   email: { key: "email", label: "メール", kind: "email" },
   job_title: { key: "job_title", label: "応募職種" },
   current_status: { key: "current_status", label: "現在" },
@@ -251,7 +251,7 @@ const F = {
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
-  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.residence, F.source, F.job_title,
+  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.address, F.source, F.job_title,
   F.days_per_week, F.job, F.other_applications, F.start_available, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング
@@ -276,11 +276,11 @@ export const H3_FIELDS: FieldSpec[] = [
   { key: "pass_note", label: "その他", kind: "textarea" },
 ];
 // その他の項目
-export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.visit_at, F.apply_date, F.address, F.email];
+export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.visit_at, F.apply_date, F.email];
 // 応募管理（スクショ読み取り）
 export const ENTRY_FIELDS: FieldSpec[] = [
   { ...F.location, options: ENTRY_AREAS }, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone,
-  { ...F.email, label: "メールアドレス" }, F.address, F.residence, F.source, F.job_title,
+  { ...F.email, label: "メールアドレス" }, F.address, F.source, F.job_title,
   F.days_per_week, F.job, F.current_status, F.other_applications, F.start_available, F.memo,
 ];
 
@@ -412,11 +412,17 @@ export function areaDot(location?: string | null): string {
 
 // 応募職種は1つにまとめる：画面では求人の職種名（job_title）を見せ、
 // スプシ・一覧用の短い表記（desired_job：動画・SNSなど）は自動で作る
+// 住所も1つにまとめる：画面は詳しい住所（address）、都道府県（residence：スプシの「住まい」・重複チェック用）は自動
+export function prefOf(addr?: string | null): string {
+  const x = (addr ?? "").normalize("NFKC").replace(/\s/g, "");
+  return PREFS.find((p) => x.startsWith(p)) ?? PREFS.find((p) => p !== "北海道" && x.startsWith(p.slice(0, -1))) ?? "";
+}
 export function getField(o: Partial<Record<string, unknown>>, k: TextKey): string | null {
-  const v = k === "job_title" ? (o.job_title ?? o.desired_job) : o[k];
+  const v = k === "job_title" ? (o.job_title ?? o.desired_job) : k === "address" ? (o.address ?? (prefOf(o.residence as string) ? o.residence : null)) : o[k];
   return (v as string | null | undefined) ?? null;
 }
 export function fieldPatch(k: TextKey, v: string): Partial<Record<TextKey, string | null>> {
   if (k === "job_title") return { job_title: v, desired_job: fitOption(v, JOBS) || null };
+  if (k === "address") return { address: v, residence: prefOf(v) || v || null };
   return { [k]: v };
 }
