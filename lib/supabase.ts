@@ -95,6 +95,7 @@ export type Applicant = {
   dropout_reason: string | null;
   end_type: string | null;
   hold_since: string | null; // 保留にした日時（null＝保留でない）
+  check_reason: string | null; // 要確認の理由（手動・一括で付ける。null＝なし）
   tt_second: string | null; // TimeTreeに登録した二次面接「uuid|日時」
   // ② 二次面接ヒアリング
   h2_days: string | null;
@@ -356,7 +357,8 @@ export function holdDays(a: Pick<Applicant, "hold_since">): number {
   return Math.floor((Date.now() - new Date(a.hold_since).getTime()) / 86400000);
 }
 export const isHold = (a: Pick<Applicant, "hold_since" | "active">) => a.active && !!a.hold_since;
-export const needsCheck = (a: Pick<Applicant, "hold_since" | "active">) => isHold(a) && holdDays(a) >= HOLD_DAYS;
+export const needsCheck = (a: Pick<Applicant, "hold_since" | "active"> & { check_reason?: string | null }) =>
+  a.active && (!!a.check_reason || (isHold(a) && holdDays(a) >= HOLD_DAYS));
 
 // ===== 来社から1ヶ月止まっている人を自動で脱落に =====
 // 過去の日付として解釈（未来すぎるなら前年）

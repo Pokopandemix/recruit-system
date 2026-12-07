@@ -245,8 +245,26 @@ export default function ApplicantDetailPage() {
 
       {error && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{error}</p>}
 
+      {/* 要確認（理由つき）：在籍などを確認してもらう */}
+      {a.active && a.check_reason && (
+        <div className="card animate-fade-up space-y-3 p-4 ring-1 ring-ios-red/30">
+          <p className="flex items-center gap-2 text-[15px] font-semibold text-ios-red">
+            {Icon.warn("h-5 w-5")}要確認
+          </p>
+          <p className="text-[13px] text-label2">{a.check_reason}</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setEnd("脱落")} className="btn bg-ios-red/10 text-ios-red">
+              脱落にする
+            </button>
+            <button onClick={() => patchNow({ check_reason: null }, "確認済みにしました")} className="btn bg-ios-green/15 text-ios-green">
+              確認済み（続いている）
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 保留1ヶ月：要確認 */}
-      {needsCheck(a) && (
+      {needsCheck({ ...a, check_reason: null }) && (
         <div className="card animate-fade-up space-y-3 p-4 ring-1 ring-ios-red/30">
           <p className="flex items-center gap-2 text-[15px] font-semibold text-ios-red">
             {Icon.warn("h-5 w-5")}保留から{holdDays(a)}日たっています

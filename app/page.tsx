@@ -41,10 +41,11 @@ export default function HomePage() {
     const cutoff = new Date(Date.now() - HOLD_DAYS * 86400000).toISOString();
     if (state === "active") query = query.eq("active", true);
     if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
-    if (state === "check") query = query.eq("active", true).lt("hold_since", cutoff);
+    if (state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
     if (state === "ended") query = query.eq("active", false);
     // 要確認（保留が長い人）を上に
-    if (state === "active" || state === "hold") query = query.order("hold_since", { ascending: true, nullsFirst: false });
+    if (state === "active" || state === "hold")
+      query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
     query = query.order("updated_at", { ascending: false });
     const { data, error, count } = await query;
     if (error) setError(`読み込みエラー: ${error.message}`);
