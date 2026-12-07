@@ -252,8 +252,8 @@ const F = {
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
-  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.address, F.source, F.job_title,
-  F.days_per_week, F.job, F.other_applications, F.start_available, { ...F.memo, label: "その他" },
+  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.email, F.address, F.source, F.job_title,
+  F.days_per_week, F.job, F.other_applications, F.start_available, F.second_interview_at, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング
 export const H2_FIELDS: FieldSpec[] = [
@@ -277,7 +277,7 @@ export const H3_FIELDS: FieldSpec[] = [
   { key: "pass_note", label: "その他", kind: "textarea" },
 ];
 // その他の項目
-export const OTHER_FIELDS: FieldSpec[] = [F.second_interview_at, F.apply_date, F.email];
+export const OTHER_FIELDS: FieldSpec[] = [F.apply_date];
 // 応募管理（スクショ読み取り）
 export const ENTRY_FIELDS: FieldSpec[] = [
   { ...F.location, options: ENTRY_AREAS }, F.apply_date, F.name_kanji, F.name_kana, F.gender, F.age, F.phone,

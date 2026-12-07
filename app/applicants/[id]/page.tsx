@@ -8,7 +8,6 @@ import {
   MAIN_FIELDS,
   H2_FIELDS,
   H3_FIELDS,
-  OTHER_FIELDS,
   holdDays,
   isHold,
   needsCheck,
@@ -21,6 +20,8 @@ import {
   getField,
   fieldPatch,
   toIsoDateTime,
+  toIsoDate,
+  fromIsoDate,
   type EndType,
   type Applicant,
   type TextKey,
@@ -213,7 +214,6 @@ export default function ApplicantDetailPage() {
     ["① 一次面談ヒアリング", MAIN_FIELDS],
     ["② 二次面接ヒアリング", H2_FIELDS],
     ["③ 合格連絡ヒアリング", H3_FIELDS],
-    ["その他", OTHER_FIELDS],
   ] as const;
 
   return (
@@ -226,10 +226,21 @@ export default function ApplicantDetailPage() {
               <SmsButton p={a as never} />
             </>
           } />
-        <p className="flex items-center gap-1.5 text-[15px] text-label2">
-          <span className={`h-2 w-2 rounded-full ${areaDot(a.location)}`} />
-          {[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}
-        </p>
+        <div className="flex items-center gap-1.5 text-[15px] text-label2">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
+          <span className="min-w-0 truncate">{[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}</span>
+          {/* 応募日：タップで変更 */}
+          <label className="relative ml-auto shrink-0 text-[13px] text-label3">
+            応募日 {toIsoDate(a.apply_date).replace(/-/g, "/") || "未入力"}
+            <input
+              type="date"
+              value={toIsoDate(a.apply_date)}
+              onChange={(e) => setText("apply_date", fromIsoDate(e.target.value, false))}
+              className="absolute inset-0 opacity-0"
+              aria-label="応募日"
+            />
+          </label>
+        </div>
       </div>
 
       {error && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{error}</p>}
