@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, normKana, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, type TextKey } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
-import { PageHeader } from "@/components/ui";
+import { Busy, PageHeader, useDone } from "@/components/ui";
 
 export default function NewApplicantPage() {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [done, flash] = useDone();
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState<Partial<Record<TextKey, string>>>({ location: "" });
 
@@ -36,6 +37,7 @@ export default function NewApplicantPage() {
       setError(error.message);
       return;
     }
+    await flash(); // ✓を見せてから移動
     router.push(`/applicants/${data!.id}`);
   }
 
@@ -45,8 +47,10 @@ export default function NewApplicantPage() {
         title="求職者を追加"
         back={{ href: "/applicants", label: "採用管理" }}
         right={
-          <button type="submit" disabled={saving} className="btn-primary">
-            {saving ? "保存中…" : "追加"}
+          <button type="submit" disabled={saving || done} aria-busy={saving || done} className="btn-primary">
+            <Busy busy={saving} done={done}>
+              追加
+            </Busy>
           </button>
         }
       />
@@ -59,8 +63,10 @@ export default function NewApplicantPage() {
         <h2 className="section-title">その他</h2>
         <FieldList compact fields={OTHER_FIELDS} get={(k) => f[k]} set={upd} />
       </section>
-      <button type="submit" disabled={saving} className="btn-primary w-full py-3 text-[17px]">
-        {saving ? "保存中…" : "追加する"}
+      <button type="submit" disabled={saving || done} aria-busy={saving || done} className="btn-primary w-full py-3 text-[17px]">
+        <Busy busy={saving} done={done}>
+          追加する
+        </Busy>
       </button>
     </form>
   );

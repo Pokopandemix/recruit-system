@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { autoDropStale } from "@/lib/supabase";
-import { Icon } from "@/components/ui";
+import { Busy, Icon } from "@/components/ui";
 
 type Result = {
   error?: string;
@@ -39,10 +39,13 @@ export default function TimeTreeButton({ onDone }: { onDone?: () => void }) {
       <button
         onClick={run}
         disabled={busy}
+        aria-busy={busy}
         className="btn-glass px-3 py-1 text-[13px]"
       >
-        {Icon.calendar()}
-        {busy ? "取得中…" : "TimeTree"}
+        <Busy busy={busy}>
+          {Icon.calendar()}
+          TimeTree
+        </Busy>
       </button>
       {r && (
         <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

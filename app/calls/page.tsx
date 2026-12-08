@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
+import { AgeGender, Busy, Co, Icon, PageHeader, useDone, useUndo } from "@/components/ui";
 import SwipeRow from "@/components/SwipeRow";
 import { ImeInput } from "@/components/ImeInput";
 import TimePick from "@/components/TimePick";
@@ -247,16 +247,26 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // どのボタンを押したか（そのボタンだけ くるくる→✓）
+  const [act, setAct] = useState("");
+  const [done, flash] = useDone();
+  const st = (k: string) => ({ busy: busy && act === k, done: done && act === k });
+  const ab = (k: string) => (busy || done) && act === k;
+  const lock = busy || done;
 
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<unknown>, key = "") {
     setBusy(true);
+    setAct(key);
     setErr(null);
     try {
       await fn();
+      setBusy(false);
+      await flash(); // ✓を見せてから閉じる
       onDone();
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);
+      setAct("");
     }
   }
   const upd = async (p: Partial<Applicant>) => {
@@ -280,24 +290,24 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
     await logCall(a.id, "留守", memo);
     // 時節の時間にかけて留守なら、時節は外す（また組み直す）
     if (a.next_call_at && new Date(a.next_call_at).getTime() < Date.now() + 10 * 60000) await upd({ next_call_at: null });
-  });
+  }, "留守");
   const jisetsu = (d: Date) => run(async () => {
     await upd({ next_call_at: d.toISOString(), call_notified_at: null });
     await logCall(a.id, "時節", `${fmt(d.toISOString())}${memo ? ` / ${memo}` : ""}`);
-  });
+  }, "時節");
   const sms = () => run(async () => {
     await upd({ sms_talked: true });
     await logCall(a.id, "SMS", memo);
-  });
+  }, "SMS");
   const ng = () => run(async () => {
     await upd({ active: false, end_type: "不採用", dropout_reason: "対象外", in_call: false, next_call_at: null });
     await logCall(a.id, "対象外", memo);
-  });
+  }, "対象外");
   // 状態は変えずに一覧から外すだけ
   const off = () => run(async () => {
     await upd({ in_call: false, next_call_at: null });
     await logCall(a.id, "外す", memo);
-  });
+  }, "外す");
   // 繋がった：一次の日時をTimeTreeに入れて、採用管理へ
   const first = () => run(async () => {
     const start = new Date(at).getTime();
@@ -310,7 +320,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
     if (!res.ok || !j.results?.[0]?.ok) throw new Error(`TimeTree失敗: ${j.error ?? j.results?.[0]?.error ?? ""}`);
     await upd({ first_at: new Date(start).toISOString(), in_call: false, next_call_at: null });
     await logCall(a.id, "繋がった", `一次 ${fmt(new Date(start).toISOString())}${memo ? ` / ${memo}` : ""}`);
-  });
+  }, "決定");
 
   const big = "press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-3 text-[15px] font-semibold text-white disabled:opacity-50";
   return (
@@ -359,27 +369,31 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
 
         {mode === "" && (
           <div className="grid grid-cols-2 gap-2">
-            <button disabled={busy} onClick={rusu} className={`${big} bg-ios-orange`}>
-              留守
-              <span className="text-[11px] font-normal opacity-90">{r.rusu + 1}回目</span>
+            <button disabled={lock} aria-busy={ab("留守")} onClick={rusu} className={`${big} bg-ios-orange`}>
+              <Busy col {...st("留守")}>
+                留守
+                <span className="text-[11px] font-normal opacity-90">{r.rusu + 1}回目</span>
+              </Busy>
             </button>
-            <button disabled={busy} onClick={() => setMode("時節")} className={`${big} bg-accent`}>
+            <button disabled={lock} onClick={() => setMode("時節")} className={`${big} bg-accent`}>
               時節
               <span className="text-[11px] font-normal opacity-90">次にかける日時</span>
             </button>
-            <button disabled={busy} onClick={() => setMode("繋がった")} className={`${big} bg-ios-green`}>
+            <button disabled={lock} onClick={() => setMode("繋がった")} className={`${big} bg-ios-green`}>
               繋がった
               <span className="text-[11px] font-normal opacity-90">一次を入れる</span>
             </button>
-            <button disabled={busy} onClick={sms} className={`${big} bg-[#8e44ec]`}>
-              SMSやり取り
-              <span className="text-[11px] font-normal opacity-90">{a.sms_talked ? "記録済み" : "返信があった"}</span>
+            <button disabled={lock} aria-busy={ab("SMS")} onClick={sms} className={`${big} bg-[#8e44ec]`}>
+              <Busy col {...st("SMS")}>
+                SMSやり取り
+                <span className="text-[11px] font-normal opacity-90">{a.sms_talked ? "記録済み" : "返信があった"}</span>
+              </Busy>
             </button>
-            <button disabled={busy} onClick={ng} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-ios-red">
-              対象外
+            <button disabled={lock} aria-busy={ab("対象外")} onClick={ng} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-ios-red disabled:opacity-50">
+              <Busy {...st("対象外")}>対象外</Busy>
             </button>
-            <button disabled={busy} onClick={off} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-label">
-              対応中から外す
+            <button disabled={lock} aria-busy={ab("外す")} onClick={off} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-label disabled:opacity-50">
+              <Busy {...st("外す")}>対応中から外す</Busy>
             </button>
           </div>
         )}
@@ -388,8 +402,8 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <TimePick value={at} onChange={setAt} />
-              <button disabled={busy || !at} onClick={() => jisetsu(new Date(at))} className="btn-primary px-4 py-2">
-                決定
+              <button disabled={lock || !at} aria-busy={ab("時節")} onClick={() => jisetsu(new Date(at))} className="btn-primary px-4 py-2">
+                <Busy {...st("時節")}>決定</Busy>
               </button>
             </div>
           </div>
@@ -400,8 +414,8 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
             <p className="text-[13px] text-label2">一次の日時（TimeTreeに入れて、採用管理へ移します）</p>
             <div className="flex items-center gap-2">
               <TimePick value={at} onChange={setAt} />
-              <button disabled={busy || !at} onClick={first} className="btn bg-ios-green px-4 py-2 text-white">
-                {busy ? "登録中…" : "決定"}
+              <button disabled={lock || !at} aria-busy={ab("決定")} onClick={first} className="btn bg-ios-green px-4 py-2 text-white">
+                <Busy {...st("決定")}>決定</Busy>
               </button>
             </div>
           </div>

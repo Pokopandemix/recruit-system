@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Applicant } from "@/lib/supabase";
 import { ttNote, ttTitle } from "@/lib/messages";
-import { Icon } from "@/components/ui";
+import { Busy, Icon, useDone } from "@/components/ui";
 
 // 次の10分刻み（端末の時刻）を datetime-local の形で
 function nextSlot(): string {
@@ -23,6 +23,7 @@ export default function FirstInterviewTT({ a, onDone }: { a: Applicant; onDone: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [ok, flash] = useDone();
 
   async function save() {
     setBusy(true);
@@ -38,6 +39,8 @@ export default function FirstInterviewTT({ a, onDone }: { a: Applicant; onDone: 
       const j = await res.json().catch(() => ({}));
       const r = j.results?.[0];
       if (!res.ok || !r?.ok) throw new Error(j.error ?? r?.error ?? "登録に失敗しました");
+      setBusy(false);
+      await flash(); // ✓を見せてから閉じる
       setDone(label(at));
       setOpen(false);
       onDone(`TimeTreeに一次面談を登録しました（${label(at)}）`);
@@ -55,7 +58,7 @@ export default function FirstInterviewTT({ a, onDone }: { a: Applicant; onDone: 
           setErr(null);
           setOpen(true);
         }}
-        className="press mt-2 flex w-full items-center gap-3 rounded-xl bg-fill/[0.08] px-3 py-2.5 text-left active:bg-fill/[0.16]"
+        className="press mt-2 flex w-full items-center gap-3 rounded-xl bg-fill/[0.08] px-3 py-2.5 text-left hl"
       >
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-label3/80 text-white">{Icon.calendar()}</span>
         <span className="min-w-0 flex-1">
@@ -90,8 +93,10 @@ export default function FirstInterviewTT({ a, onDone }: { a: Applicant; onDone: 
               </div>
               {err && <p className="px-4 pb-1 pt-2 text-[13px] text-ios-red">{err}</p>}
               <div className="p-3">
-                <button onClick={save} disabled={busy} className="btn-primary w-full py-3 text-[17px] disabled:opacity-60">
-                  {busy ? "登録中…" : "登録"}
+                <button onClick={save} disabled={busy || ok} aria-busy={busy || ok} className="btn-primary w-full py-3 text-[17px] disabled:opacity-60">
+                  <Busy busy={busy} done={ok}>
+                    登録
+                  </Busy>
                 </button>
               </div>
             </div>

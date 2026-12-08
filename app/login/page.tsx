@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { idToEmail, normId, PW_MIN } from "@/lib/auth";
+import { Busy, useDone } from "@/components/ui";
 
 const input = "w-full rounded-xl bg-fill/[0.12] px-3 py-2.5 text-[16px] outline-none placeholder:text-label3";
 
@@ -12,6 +13,7 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [setup, setSetup] = useState(false); // アカウントが1つもない＝最初の1人を作る
   const [busy, setBusy] = useState(false);
+  const [done, flash] = useDone();
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,6 +40,8 @@ export default function LoginPage() {
       // 以前の作り方（@入りのIDをそのままメールとして保存）のアカウントにも入れるように
       if (error && id.includes("@")) ({ error } = await supabase.auth.signInWithPassword({ email: normId(id), password: pw }));
       if (error) throw new Error(/invalid/i.test(error.message) ? "IDかパスワードが違います" : error.message);
+      setBusy(false);
+      await flash(); // ✓を見せてから入る
       window.location.href = "/entry";
     } catch (e) {
       setErr((e as Error).message);
@@ -76,8 +80,10 @@ export default function LoginPage() {
           className={input}
         />
         {err && <p className="text-[13px] text-ios-red">{err}</p>}
-        <button disabled={busy || !id || !pw} className="btn-primary w-full py-2.5 text-[16px] disabled:opacity-50">
-          {busy ? "…" : setup ? "作成してログイン" : "ログイン"}
+        <button disabled={busy || done || !id || !pw} aria-busy={busy || done} className="btn-primary w-full py-2.5 text-[16px] disabled:opacity-50">
+          <Busy busy={busy} done={done}>
+            {setup ? "作成してログイン" : "ログイン"}
+          </Busy>
         </button>
       </form>
     </div>

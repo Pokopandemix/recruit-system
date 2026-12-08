@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 
 // ===== アイコン（SF Symbols 風の線画） =====
@@ -33,6 +33,50 @@ export const Icon = {
 };
 
 // ===== 下に浮かぶタブバー =====
+// ===== 読み込み中・完了（iOS風） =====
+// くるくる（8本線）
+export function Spinner({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`animate-ios-spin ${className}`} aria-label="読み込み中" role="img">
+      {Array.from({ length: 8 }, (_, i) => (
+        <rect key={i} x="10.9" y="2" width="2.2" height="6" rx="1.1" fill="currentColor" opacity={0.2 + (0.8 * i) / 7} transform={`rotate(${i * 45} 12 12)`} />
+      ))}
+    </svg>
+  );
+}
+// チェック（ポンと出て線が描かれる）
+export function CheckMark({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className={`animate-pop ${className}`} aria-label="完了" role="img">
+      <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} className="animate-draw" />
+    </svg>
+  );
+}
+// ボタンの中身：通常→くるくる→✓。幅は変わらない（文字は透明にして場所を取っておく）
+export function Busy({ busy, done, col, children }: { busy?: boolean; done?: boolean; col?: boolean; children: ReactNode }) {
+  const st = busy ? 1 : done ? 2 : 0;
+  return (
+    <span className="inline-grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      <span className={`inline-flex items-center ${col ? "flex-col gap-0.5" : "gap-1"} transition-opacity duration-150 ${st ? "opacity-0" : ""}`}>{children}</span>
+      {st === 1 && <Spinner className="h-[1.15em] w-[1.15em]" />}
+      {st === 2 && <CheckMark className="h-[1.25em] w-[1.25em]" />}
+    </span>
+  );
+}
+// 成功時に✓を少し見せる。await flash() で✓が見えるまで待ってから閉じる/移動する
+export function useDone(ms = 1400) {
+  const [done, setDone] = useState(false);
+  const t = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(t.current), []);
+  const flash = useCallback(() => {
+    setDone(true);
+    clearTimeout(t.current);
+    t.current = setTimeout(() => setDone(false), ms);
+    return new Promise<void>((r) => setTimeout(r, 600));
+  }, [ms]);
+  return [done, flash] as const;
+}
+
 export function TabBar() {
   const path = usePathname();
   // 下へスクロール中は隠して内容にかぶらないように。上へ戻すか一番下まで来たら出す
@@ -48,7 +92,13 @@ export function TabBar() {
       last = y;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    // iPhoneのSafariは、これが無いと押した瞬間の見た目(:active)が出ない
+    const noop = () => {};
+    document.body.addEventListener("touchstart", noop, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      document.body.removeEventListener("touchstart", noop);
+    };
   }, []);
   useEffect(() => setHidden(false), [path]);
   // 対応中：時節の時刻（10分前から）になった人の数
@@ -214,7 +264,7 @@ export function Sheet({ open, title, actions, onClose }: { open: boolean; title?
                 a.onClick();
                 onClose();
               }}
-              className={`row block w-full py-3.5 text-[17px] active:bg-fill/[0.12] ${tone[a.tone ?? "default"]}`}
+              className={`row block w-full py-3.5 text-[17px] hl ${tone[a.tone ?? "default"]}`}
             >
               {a.label}
             </button>

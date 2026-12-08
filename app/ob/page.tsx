@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { AgeGender, Co, PageHeader } from "@/components/ui";
+import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
 import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
 import { obRemindText, smsLink } from "@/lib/messages";
@@ -445,19 +445,28 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
     pass_contact: a.pass_contact,
   });
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [done, flash] = useDone();
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof Form, v: string | null) => setF((o) => ({ ...o, [k]: v }));
 
   async function run(fn: () => Promise<unknown>, close = false) {
     setBusy(true);
+    setSaving(close);
     setErr(null);
     try {
       await fn();
-      if (close) onSaved();
+      if (close) {
+        setBusy(false);
+        setSaving(false);
+        await flash(); // ✓を見せてから閉じる
+        return onSaved();
+      }
     } catch (e) {
       setErr((e as Error).message);
     }
     setBusy(false);
+    setSaving(false);
   }
   const upd = async (p: Partial<Applicant>) => {
     const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
@@ -596,8 +605,10 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
         </div>
 
         {err && <p className="text-[13px] text-ios-red">{err}</p>}
-        <button onClick={save} disabled={busy} className="btn-primary w-full py-3">
-          {busy ? "保存中…" : "保存"}
+        <button onClick={save} disabled={busy || done} aria-busy={saving || done} className="btn-primary w-full py-3">
+          <Busy busy={saving} done={done}>
+            保存
+          </Busy>
         </button>
       </div>
     </div>

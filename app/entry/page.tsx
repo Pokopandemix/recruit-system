@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import FieldList from "@/components/FieldList";
-import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
+import { AgeGender, Busy, Co, Icon, PageHeader, useUndo } from "@/components/ui";
 import SwipeRow from "@/components/SwipeRow";
 import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
@@ -352,8 +352,8 @@ export default function EntryPage() {
 
       {ready > 1 && (
         <div className="flex justify-end">
-          <button onClick={registerAll} disabled={bulk} className="btn-primary">
-            {bulk ? "登録中…" : `${ready}人をまとめて登録`}
+          <button onClick={registerAll} disabled={bulk} aria-busy={bulk} className="btn-primary">
+            <Busy busy={bulk}>{`${ready}人をまとめて登録`}</Busy>
           </button>
         </div>
       )}
@@ -502,16 +502,16 @@ function EntryCard({
       <div className="flex justify-end gap-2">
         {auto ? (
           // 36歳以上・英語の名前は無条件で対象外
-          <button onClick={onRegister} disabled={c.saving} className="btn bg-ios-red px-6 text-white">
-            {c.saving ? "登録中…" : `対象外（${auto}）で登録`}
+          <button onClick={onRegister} disabled={c.saving} aria-busy={c.saving} className="btn bg-ios-red px-6 text-white">
+            <Busy busy={c.saving}>{`対象外（${auto}）で登録`}</Busy>
           </button>
         ) : (
           <>
             <button onClick={onExclude} disabled={c.saving} className="btn bg-fill/[0.15] px-5 text-ios-red">
               対象外
             </button>
-            <button onClick={onRegister} disabled={c.saving} className="btn bg-accent px-6 text-white">
-              {c.saving ? "登録中…" : c.checking ? "確認中…" : "登録"}
+            <button onClick={onRegister} disabled={c.saving} aria-busy={c.saving || c.checking} className="btn bg-accent px-6 text-white">
+              <Busy busy={c.saving || c.checking}>登録</Busy>
             </button>
           </>
         )}
@@ -594,7 +594,7 @@ function RecentEntries({ reload }: { reload: number }) {
               label={a.archived_at ? "戻す" : "アーカイブ"}
               color={a.archived_at ? "#34c759" : "#ff9500"}
             >
-              <Link href={`/applicants/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 active:bg-fill/[0.12] ${areaRow(a.location)}`}>
+              <Link href={`/applicants/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 hl ${areaRow(a.location)}`}>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-medium">

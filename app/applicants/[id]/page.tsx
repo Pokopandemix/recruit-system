@@ -397,7 +397,7 @@ export default function ApplicantDetailPage() {
       ))}
 
       <div className="card">
-        <button onClick={remove} className="flex w-full items-center justify-center gap-2 py-3 text-[17px] text-ios-red active:bg-fill/[0.12]">
+        <button onClick={remove} className="flex w-full items-center justify-center gap-2 py-3 text-[17px] text-ios-red hl">
           {Icon.trash("h-5 w-5")}この求職者を削除
         </button>
       </div>

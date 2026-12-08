@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader } from "@/components/ui";
+import { Busy, PageHeader } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { PW_MIN } from "@/lib/auth";
 
@@ -16,6 +16,7 @@ export default function UsersPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [f, setF] = useState({ name: "", id: "", password: "" });
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     const m = await fetch("/api/me").then((r) => r.json()).catch(() => null);
@@ -136,11 +137,14 @@ export default function UsersPage() {
         <button
           disabled={busy || !f.id || !f.password}
           onClick={async () => {
+            setAdding(true);
             if (await call("POST", f, `${f.name || f.id} を追加しました（ID: ${f.id.trim().toLowerCase()}）`)) setF({ name: "", id: "", password: "" });
+            setAdding(false);
           }}
+          aria-busy={adding}
           className="btn-primary w-full py-2.5 disabled:opacity-50"
         >
-          追加
+          <Busy busy={adding}>追加</Busy>
         </button>
       </section>
       </>

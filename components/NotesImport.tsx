@@ -25,7 +25,7 @@ import {
   type TextKey,
 } from "@/lib/supabase";
 import { ImeTextarea } from "@/components/ImeInput";
-import { Icon } from "@/components/ui";
+import { Busy, Icon, Spinner, useDone } from "@/components/ui";
 
 type Parsed = {
   name_kanji: string;
@@ -113,6 +113,7 @@ export default function NotesImport({
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<"" | "read" | "save">("");
+  const [saved, flash] = useDone();
   const [err, setErr] = useState<string | null>(null);
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [people, setPeople] = useState<Applicant[]>([]);
@@ -186,6 +187,7 @@ export default function NotesImport({
     const { error } = await supabase.from("applicants").update(patch).eq("id", target.id);
     setBusy("");
     if (error) return setErr(error.message);
+    await flash(); // ✓を見せてから閉じる
     onSaved({ ...target, ...patch }, keys);
     setText("");
     close();
@@ -203,7 +205,7 @@ export default function NotesImport({
       {variant === "row" ? (
         <button
           onClick={() => setOpen(true)}
-          className="card press flex w-full items-center gap-3 px-4 py-3 text-left active:bg-fill/[0.12]"
+          className="card press flex w-full items-center gap-3 px-4 py-3 text-left hl"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-white">{Icon.doc("h-[18px] w-[18px]")}</span>
           <span className="min-w-0 flex-1">
@@ -257,7 +259,7 @@ export default function NotesImport({
                               <button
                                 key={x.id}
                                 onClick={() => pick(x, parsed)}
-                                className="row flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-fill/[0.12]"
+                                className="row flex w-full items-center gap-3 px-4 py-2.5 text-left hl"
                               >
                                 <span className="min-w-0 flex-1">
                                   <span className="block truncate text-[15px] font-medium">{x.name_kanji}</span>
@@ -312,7 +314,7 @@ export default function NotesImport({
                                 <button
                                   key={c.key}
                                   onClick={() => setChanges((cs) => cs.map((x) => (x.key === c.key ? { ...x, on: !x.on } : x)))}
-                                  className="row flex w-full items-start gap-3 px-4 py-2.5 text-left active:bg-fill/[0.12]"
+                                  className="row flex w-full items-start gap-3 px-4 py-2.5 text-left hl"
                                 >
                                   <span
                                     className={`mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${
@@ -349,7 +351,7 @@ export default function NotesImport({
                   <button onClick={read} disabled={!text.trim() || !!busy} className="btn-primary w-full py-3 text-[17px] disabled:opacity-50">
                     {busy === "read" ? (
                       <>
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        <Spinner className="h-4 w-4" />
                         読み取り中…
                       </>
                     ) : (
@@ -357,8 +359,10 @@ export default function NotesImport({
                     )}
                   </button>
                 ) : (
-                  <button onClick={save} disabled={!target || !count || !!busy} className="btn-primary w-full py-3 text-[17px] disabled:opacity-50">
-                    {busy === "save" ? "保存中…" : target ? `${target.name_kanji} に${count}件を記録` : "記録する人を選んでください"}
+                  <button onClick={save} disabled={!target || !count || !!busy || saved} aria-busy={busy === "save" || saved} className="btn-primary w-full py-3 text-[17px] disabled:opacity-50">
+                    <Busy busy={busy === "save"} done={saved}>
+                      {target ? `${target.name_kanji} に${count}件を記録` : "記録する人を選んでください"}
+                    </Busy>
                   </button>
                 )}
               </div>
