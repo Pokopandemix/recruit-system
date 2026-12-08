@@ -1,7 +1,7 @@
 "use client";
 
 import { ImeInput } from "@/components/ImeInput";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import FieldList from "@/components/FieldList";
@@ -219,6 +219,8 @@ export default function EntryPage() {
     patch(card.key, { checking: false, checked: true, hits, sheetErr });
   }
 
+  const sheetQueue = useRef<Promise<void>>(Promise.resolve());
+
   async function register(card: Card, slot = 0) {
     const f = card.f;
     if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
@@ -236,39 +238,40 @@ export default function EntryPage() {
       patch(card.key, { saving: false, error: error.message });
       return;
     }
-    let sheetNote = "";
-    try {
-      const res = await fetch("/api/sheet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // スプシのメモ欄には書かない（メモになる項目は送らない）
-        body: JSON.stringify({
-          action: "append",
-          data: {
-            ...f,
-            phone: normPhone(f.phone),
-            name_kana: normKana(f.name_kana),
-            memo: "",
-            days_per_week: "",
-            job: "",
-            other_applications: "",
-            start_available: "",
-            visit_at: "",
-            impression: "",
-          },
-        }),
-      });
-      const j = await res.json();
-      sheetNote = j.error ? `（スプシ追記失敗: ${j.error}）` : `・スプシ${j.row}行目に追記`;
-    } catch {
-      sheetNote = "（スプシ追記失敗）";
-    }
-    const tt = await addToTimeTree(f, slot);
-    patch(card.key, {
-      saving: false,
-      done: `${f.name_kanji || f.name_kana} を登録しました${sheetNote}`,
-      tt: tt.text,
-      ttFailed: !tt.ok,
+    // アプリへの登録はここで完了。スプシ・TimeTreeは裏で続ける（待たない）
+    const who = f.name_kanji || f.name_kana;
+    patch(card.key, { saving: false, done: `${who} を登録しました（スプシ追記中…）`, tt: "TimeTree登録中…", ttFailed: false });
+    addToTimeTree(f, slot).then((tt) => patch(card.key, { tt: tt.text, ttFailed: !tt.ok }));
+    // スプシは行がずれないよう1人ずつ順番に
+    sheetQueue.current = sheetQueue.current.then(async () => {
+      let sheetNote = "";
+      try {
+        const res = await fetch("/api/sheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // スプシのメモ欄には書かない（メモになる項目は送らない）
+          body: JSON.stringify({
+            action: "append",
+            data: {
+              ...f,
+              phone: normPhone(f.phone),
+              name_kana: normKana(f.name_kana),
+              memo: "",
+              days_per_week: "",
+              job: "",
+              other_applications: "",
+              start_available: "",
+              visit_at: "",
+              impression: "",
+            },
+          }),
+        });
+        const j = await res.json();
+        sheetNote = j.error ? `（スプシ追記失敗: ${j.error}）` : `・スプシ${j.row}行目に追記`;
+      } catch {
+        sheetNote = "（スプシ追記失敗）";
+      }
+      patch(card.key, { done: `${who} を登録しました${sheetNote}` });
     });
     setReload((r) => r + 1);
   }
