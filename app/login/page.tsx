@@ -45,7 +45,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-[80vh] flex-col items-center justify-center">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-3 p-5">
+      <form onSubmit={submit} method="post" action="/login" className="card w-full max-w-sm space-y-3 p-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" alt="" className="mx-auto h-16 w-16 rounded-2xl" />
         <h1 className="text-center text-[22px] font-bold">{setup ? "最初のアカウントを作成" : "ログイン"}</h1>
@@ -55,6 +55,8 @@ export default function LoginPage() {
           value={id}
           onChange={(e) => setId(e.target.value)}
           placeholder="ID"
+          name="username"
+          id="username"
           autoComplete="username"
           autoCapitalize="none"
           autoCorrect="off"
@@ -63,6 +65,8 @@ export default function LoginPage() {
         />
         <input
           type="password"
+          name="password"
+          id="password"
           value={pw}
           onChange={(e) => setPw(e.target.value)}
           placeholder={setup ? `パスワード（${PW_MIN}文字以上）` : "パスワード"}
