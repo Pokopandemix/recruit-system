@@ -123,14 +123,22 @@ export function PageHeader({ title, back, right }: { title: string; back?: { hre
       >
         <span className="truncate text-[17px] font-semibold">{title}</span>
       </div>
-      <div className={`flex items-center gap-2 pt-[env(safe-area-inset-top)] ${back || right ? "min-h-9" : ""}`}>
+      <div className="flex min-h-9 items-center gap-2 pt-[env(safe-area-inset-top)]">
         {back && (
           <Link href={back.href} className="press -ml-1 flex items-center text-[17px] text-accent">
             {Icon.back("h-6 w-6")}
             {back.label}
           </Link>
         )}
-        <div className="ml-auto flex items-center gap-2">{right}</div>
+        <div className="ml-auto flex items-center gap-2">
+          {right}
+          {/* どのタブでも右上にアカウント */}
+          {!back && (
+            <Link href="/users" className="btn-glass h-8 w-8 p-0" aria-label="アカウント">
+              {Icon.person()}
+            </Link>
+          )}
+        </div>
       </div>
       <h1 ref={ref} className="truncate pb-1 text-[32px] font-bold leading-tight tracking-tight">
         {title}

@@ -11,12 +11,16 @@ const input = "w-full rounded-xl bg-fill/[0.12] px-3 py-2 text-[16px] outline-no
 export default function UsersPage() {
   const [users, setUsers] = useState<U[] | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  const [self, setSelf] = useState<{ id: string; name: string; admin: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [f, setF] = useState({ name: "", id: "", password: "" });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    const m = await fetch("/api/me").then((r) => r.json()).catch(() => null);
+    if (m && !m.error) setSelf(m);
+    if (!m?.admin) return; // 一覧は管理者だけ
     const r = await fetch("/api/users");
     const j = await r.json();
     if (!r.ok) return setErr(j.error);
@@ -42,11 +46,40 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="アカウント" back={{ href: "/applicants", label: "採用管理" }} />
+      <PageHeader title="アカウント" back={{ href: "/entry", label: "戻る" }} />
 
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
       {msg && <p className="rounded-2xl bg-ios-green/10 px-4 py-2.5 text-[14px] text-ios-green">{msg}</p>}
 
+      {/* 自分 */}
+      <section className="card flex items-center gap-3 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] font-medium">
+            {self?.name ?? "…"}
+            {self?.admin && <span className="ml-1.5 text-[12px] font-semibold text-accent">管理者</span>}
+          </p>
+          <p className="truncate text-[12px] text-label2">ID: {self?.id ?? ""}</p>
+        </div>
+        <button
+          disabled={busy}
+          onClick={async () => {
+            const pw = prompt(`新しいパスワード（${PW_MIN}文字以上）`);
+            if (!pw) return;
+            setBusy(true);
+            const r = await fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
+            const j = await r.json().catch(() => ({}));
+            setBusy(false);
+            if (r.ok) setMsg("パスワードを変えました");
+            else setErr(j.error ?? "失敗しました");
+          }}
+          className="press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-accent"
+        >
+          パス変更
+        </button>
+      </section>
+
+      {self?.admin && (
+      <>
       <section>
         <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">ログインできる人</h2>
         <ul className="card">
@@ -110,6 +143,8 @@ export default function UsersPage() {
           追加
         </button>
       </section>
+      </>
+      )}
 
       <button
         onClick={async () => {

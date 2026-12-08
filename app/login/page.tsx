@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { idToEmail, PW_MIN } from "@/lib/auth";
+import { idToEmail, normId, PW_MIN } from "@/lib/auth";
 
 const input = "w-full rounded-xl bg-fill/[0.12] px-3 py-2.5 text-[16px] outline-none placeholder:text-label3";
 
@@ -34,7 +34,9 @@ export default function LoginPage() {
         const j = await r.json();
         if (!r.ok) throw new Error(j.error ?? "作成できませんでした");
       }
-      const { error } = await supabase.auth.signInWithPassword({ email: idToEmail(id), password: pw });
+      let { error } = await supabase.auth.signInWithPassword({ email: idToEmail(id), password: pw });
+      // 以前の作り方（@入りのIDをそのままメールとして保存）のアカウントにも入れるように
+      if (error && id.includes("@")) ({ error } = await supabase.auth.signInWithPassword({ email: normId(id), password: pw }));
       if (error) throw new Error(/invalid/i.test(error.message) ? "IDかパスワードが違います" : error.message);
       window.location.href = "/entry";
     } catch (e) {
