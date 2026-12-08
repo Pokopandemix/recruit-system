@@ -209,21 +209,27 @@ const pad = (n: number) => String(n).padStart(2, "0");
 function localIso(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function quick(): { label: string; at: Date }[] {
-  const now = new Date();
-  const at = (days: number, h: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + days);
-    d.setHours(h, 0, 0, 0);
-    return d;
-  };
-  const list = [
-    { label: "1時間後", at: new Date(Math.ceil((now.getTime() + 3600000) / 600000) * 600000) },
-    { label: "今日18時", at: at(0, 18) },
-    { label: "明日10時", at: at(1, 10) },
-    { label: "明日18時", at: at(1, 18) },
-  ];
-  return list.filter((q) => q.at.getTime() > now.getTime());
+// 日付＋時＋分（10分単位）を選ぶ
+function TimePick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [d, t = "10:00"] = value.split("T");
+  const [h, m] = t.split(":");
+  const set = (nd: string, nh: string, nm: string) => onChange(`${nd}T${nh}:${nm}`);
+  const box = "min-h-[40px] rounded-xl bg-fill/[0.12] px-2 text-[15px] outline-none";
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      <input type="date" value={d} onChange={(e) => e.target.value && set(e.target.value, h, m)} className={`${box} min-w-0 flex-1`} />
+      <select value={h} onChange={(e) => set(d, e.target.value, m)} className={`${box} ios-select`}>
+        {Array.from({ length: 24 }, (_, i) => pad(i)).map((x) => (
+          <option key={x} value={x}>{Number(x)}時</option>
+        ))}
+      </select>
+      <select value={m} onChange={(e) => set(d, h, e.target.value)} className={`${box} ios-select`}>
+        {["00", "10", "20", "30", "40", "50"].map((x) => (
+          <option key={x} value={x}>{x}分</option>
+        ))}
+      </select>
+    </span>
+  );
 }
 
 function ResultSheet({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
@@ -328,15 +334,8 @@ function ResultSheet({ r, onClose, onDone }: { r: Row; onClose: () => void; onDo
 
         {mode === "時節" && (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              {quick().map((q) => (
-                <button key={q.label} disabled={busy} onClick={() => jisetsu(q.at)} className="btn-tinted py-2.5">
-                  {q.label}
-                </button>
-              ))}
-            </div>
             <div className="flex items-center gap-2">
-              <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="min-h-[40px] flex-1 rounded-xl bg-fill/[0.12] px-3 text-[15px] outline-none" />
+              <TimePick value={at} onChange={setAt} />
               <button disabled={busy || !at} onClick={() => jisetsu(new Date(at))} className="btn-primary px-4 py-2">
                 決定
               </button>
@@ -348,7 +347,7 @@ function ResultSheet({ r, onClose, onDone }: { r: Row; onClose: () => void; onDo
           <div className="space-y-2">
             <p className="text-[13px] text-label2">一次の日時（TimeTreeに入れて、採用管理へ移します）</p>
             <div className="flex items-center gap-2">
-              <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="min-h-[40px] flex-1 rounded-xl bg-fill/[0.12] px-3 text-[15px] outline-none" />
+              <TimePick value={at} onChange={setAt} />
               <button disabled={busy || !at} onClick={first} className="btn bg-ios-green px-4 py-2 text-white">
                 {busy ? "登録中…" : "決定"}
               </button>
