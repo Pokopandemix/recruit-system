@@ -181,7 +181,7 @@ export default function ObPage() {
         list.length ? (
           <section key={title}>
             <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">
-              {title} {list.length}
+              {title}
             </h2>
             <ul className="card">
               {list.map((r) => (

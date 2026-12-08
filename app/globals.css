@@ -65,6 +65,9 @@ body::before {
     radial-gradient(40rem 30rem at 10% -10%, rgb(var(--accent) / 0.10), transparent 60%),
     radial-gradient(35rem 30rem at 110% 20%, rgb(var(--purple) / 0.08), transparent 60%),
     radial-gradient(40rem 30rem at 50% 120%, rgb(var(--yellow) / 0.07), transparent 60%);
+  /* 時計・電池の帯の下は色を付けない（iPhoneはそこを無地で塗るので、境目がぼやけて見える） */
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(env(safe-area-inset-top) + 4px), #000 calc(env(safe-area-inset-top) + 140px));
+  mask-image: linear-gradient(to bottom, transparent calc(env(safe-area-inset-top) + 4px), #000 calc(env(safe-area-inset-top) + 140px));
 }
 
 @layer components {
