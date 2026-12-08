@@ -17,6 +17,8 @@ export async function POST(req: Request) {
     .from("applicants")
     .select("id,name_kanji,name_kana,age,next_call_at")
     .eq("in_call", true)
+    .eq("active", true)
+    .or("pass_first.is.null,pass_first.eq.false") // 一次通過・辞退の人は出さない
     .is("call_notified_at", null)
     .gte("next_call_at", new Date(now - 30 * 60000).toISOString())
     .lte("next_call_at", new Date(now + 10 * 60000).toISOString());

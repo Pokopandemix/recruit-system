@@ -30,6 +30,7 @@ export default function CallsPage() {
       .select(COLS)
       .eq("in_call", true)
       .eq("active", true)
+      .or("pass_first.is.null,pass_first.eq.false") // 一次通過・辞退の人は出さない
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) return setErr(error.message);
