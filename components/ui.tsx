@@ -168,13 +168,14 @@ export function PageHeader({ title, back, right }: { title: string; back?: { hre
   return (
     <div>
       <div
-        className={`glass fixed inset-x-0 top-0 z-20 flex h-12 items-center justify-center rounded-none border-x-0 border-t-0 px-4 pt-[env(safe-area-inset-top)] transition-opacity duration-300 ${
-          small ? "opacity-100" : "pointer-events-none opacity-0"
+        // 隠れている間は「すりガラス」自体を外す（iPhoneのSafariは透明でもぼかしが残ってしまうため）
+        className={`fixed inset-x-0 top-0 z-20 flex h-[calc(3rem+env(safe-area-inset-top))] items-center justify-center rounded-none border-x-0 border-t-0 px-4 pt-[env(safe-area-inset-top)] transition-[opacity,visibility] duration-300 ${
+          small ? "glass visible opacity-100" : "pointer-events-none invisible opacity-0"
         }`}
       >
         <span className="truncate text-[17px] font-semibold">{title}</span>
       </div>
-      <div className="flex min-h-9 items-center gap-2 pt-[env(safe-area-inset-top)]">
+      <div className="flex min-h-9 items-center gap-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
         {back && (
           <Link href={back.href} className="press -ml-1 flex items-center text-[17px] text-accent">
             {Icon.back("h-6 w-6")}
