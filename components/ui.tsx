@@ -22,6 +22,7 @@ export const Icon = {
   tray: (c?: string) => <I d="M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5" className={c} />,
   people: (c?: string) => <I d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7.5M22 21c0-3-1.5-5-4-5.7" className={c} />,
   phone: (c?: string) => <I d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" className={c} />,
+  ob: (c?: string) => <I d="M8 8a3 3 0 100-6 3 3 0 000 6zM16 8a3 3 0 100-6 3 3 0 000 6zM2 20c0-3.5 2.5-6 6-6 1.6 0 3 .5 4 1.4 1-.9 2.4-1.4 4-1.4 3.5 0 6 2.5 6 6" className={c} />,
   bell: (c?: string) => <I d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4" className={c} />,
   check: (c?: string) => <I d="M5 12l5 5 9-10" className={c} />,
   xmark: (c?: string) => <I d="M6 6l12 12M18 6L6 18" className={c} />,
@@ -66,7 +67,8 @@ export function TabBar() {
   const tabs = [
     { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
     { href: "/calls", label: "対応中", icon: Icon.phone, on: path.startsWith("/calls"), badge: due },
-    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") && !path.startsWith("/calls") },
+    { href: "/ob", label: "OB", icon: Icon.ob, on: path.startsWith("/ob") },
+    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !/^\/(entry|calls|ob)/.test(path) },
   ];
   return (
     <nav
@@ -79,7 +81,7 @@ export function TabBar() {
           <Link
             key={t.href}
             href={t.href}
-            className={`press flex relative min-w-[5.5rem] flex-col items-center rounded-full px-4 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
+            className={`press flex relative min-w-[4.6rem] flex-col items-center rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
               t.on ? "bg-fill/[0.16] text-accent" : "text-label2"
             }`}
           >

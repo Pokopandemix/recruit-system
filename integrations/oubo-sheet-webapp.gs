@@ -57,6 +57,7 @@ function doPost(e) {
     if (body.action === "check") return appOut_(appCheck_(body.data || {}));
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
+    if (body.action === "ob") return appOut_(appOb_(body.data || {}));
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -365,6 +366,76 @@ function appPasser_(items) {
       if (notes.length) updated.push(it.kanji + "：" + notes.join(" / ") + "（" + (row + 1) + "行目）");
     });
     return { updated: updated, notFound: notFound };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== OBタブ：二次面接の結果を合格者スプシに書く（行がなければ追加） =====
+const APP_OB_COLS = [
+  ["interview_done", "実施/未実施"],
+  ["meet_type", "対面/zoom"],
+  ["ob_person", "OB者"],
+  ["ob_result", "OB結果"],
+  ["close_person", "クロ面者"],
+  ["close_result", "クロ面結果"],
+  ["pass_contact", "合格連絡"],
+];
+const APP_OB_FREE = ["OB者", "クロ面者"]; // 担当者名は自由記述
+
+function appOb_(d) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = appPasserSheet_();
+    const last = sh.getLastRow();
+    const width = Math.min(sh.getLastColumn(), 40);
+    const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
+    const col = (n, def) => (head.indexOf(n) + 1) || def;
+    const cKanji = col("名前（漢字）", 2);
+    const cKana = col("名前(カタカナ)", cKanji + 1);
+    const k = appPasserKey_(d.name_kanji);
+    const kana = appPasserKey_(d.name_kana);
+    const names = sh.getRange(1, cKanji, last, 2).getDisplayValues();
+    let row = -1;
+    for (let i = last - 1; i >= 1; i--) {
+      if ((k && appPasserKey_(names[i][0]) === k) || (kana && appPasserKey_(names[i][cKana - cKanji]) === kana)) {
+        row = i + 1;
+        break;
+      }
+    }
+    let added = false;
+    if (row < 0) {
+      // 名前が入っている最後の行の次に追加
+      let end = 1;
+      names.forEach((r, i) => {
+        if (String(r[0]).trim()) end = i + 1;
+      });
+      row = end + 1;
+      if (row > sh.getMaxRows()) sh.insertRowAfter(end);
+      const base = [
+        ["応募日", d.apply_date],
+        ["名前（漢字）", d.name_kanji],
+        ["名前(カタカナ)", appKata_(d.name_kana)],
+        ["性別", /女/.test(d.gender || "") ? "女" : /男/.test(d.gender || "") ? "男" : ""],
+        ["年齢", d.age],
+        ["媒体名", d.source],
+        ["場所", d.location],
+      ];
+      base.forEach(([n, v]) => {
+        const c = head.indexOf(n) + 1;
+        if (c && v) sh.getRange(row, c).setNumberFormat("@").setValue(String(v));
+      });
+      added = true;
+    }
+    APP_OB_COLS.forEach(([key, n]) => {
+      const c = head.indexOf(n) + 1;
+      if (!c || d[key] === undefined) return;
+      const cell = sh.getRange(row, c);
+      if (APP_OB_FREE.indexOf(n) >= 0) cell.clearDataValidations();
+      cell.setValue(d[key] == null ? "" : String(d[key]));
+    });
+    return { row: row, added: added };
   } finally {
     lock.releaseLock();
   }
