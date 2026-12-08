@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { normKana } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -11,7 +12,7 @@ const Entry = z.object({
     .string()
     .describe("「大阪」か「東京」のどちらか。勤務・面接エリアが書かれていればそれ、なければ住所から東京と大阪のどちらが近いかで判断して必ずどちらかにする"),
   name_kanji: z.string().describe("漢字の氏名。漢字表記がなければ空"),
-  name_kana: z.string().describe("カタカナの氏名"),
+  name_kana: z.string().describe("氏名の読み（カタカナ・スペースなし）"),
   gender: z.string(),
   age: z.string().describe("年齢・数字のみ（書かれていれば）"),
   birth_date: z.string().describe("生年月日を西暦の YYYY-MM-DD で（平成・昭和などは西暦に直す）。書かれていなければ空"),
@@ -99,7 +100,8 @@ export async function POST(req: Request) {
     // 生年月日があれば今日時点の年齢を計算して入れる
     const people = res.parsed_output.people.map(({ birth_date, ...p }) => {
       const age = ageFrom(birth_date);
-      return age === null ? p : { ...p, age: String(age) };
+      const q = { ...p, name_kana: normKana(p.name_kana) }; // ひらがな→カタカナ・スペースなし
+      return age === null ? q : { ...q, age: String(age) };
     });
     return Response.json({ people });
   } catch (e) {

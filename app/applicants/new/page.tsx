@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, type TextKey } from "@/lib/supabase";
+import { supabase, normKana, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, type TextKey } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
 import { PageHeader } from "@/components/ui";
 
@@ -24,7 +24,7 @@ export default function NewApplicantPage() {
     }
     setSaving(true);
     const payload = Object.fromEntries(
-      Object.entries(f).map(([k, v]) => [k, v?.trim() ? v.trim() : null])
+      Object.entries(f).map(([k, v]) => [k, k === "name_kana" ? normKana(v) || null : v?.trim() ? v.trim() : null])
     );
     const { data, error } = await supabase
       .from("applicants")

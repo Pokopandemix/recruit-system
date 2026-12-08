@@ -227,7 +227,7 @@ export default function EntryPage() {
     }
     patch(card.key, { saving: true, error: undefined });
     const payload = Object.fromEntries(
-      Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : v?.trim() || null])
+      Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
     );
     const { error } = await supabase
       .from("applicants")
@@ -247,6 +247,7 @@ export default function EntryPage() {
           data: {
             ...f,
             phone: normPhone(f.phone),
+            name_kana: normKana(f.name_kana),
             memo: "",
             days_per_week: "",
             job: "",

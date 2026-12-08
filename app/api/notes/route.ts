@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { MAIN_FIELDS, H2_FIELDS, H3_FIELDS, type FieldSpec } from "@/lib/supabase";
+import { normKana, MAIN_FIELDS, H2_FIELDS, H3_FIELDS, type FieldSpec } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -73,7 +73,9 @@ export async function POST(req: Request) {
     if (res.stop_reason === "refusal" || !res.parsed_output) {
       return Response.json({ error: "読み取れませんでした" }, { status: 422 });
     }
-    return Response.json(res.parsed_output);
+    const out = res.parsed_output as { name_kana?: string };
+    if (out.name_kana) out.name_kana = normKana(out.name_kana); // ひらがな→カタカナ・スペースなし
+    return Response.json(out);
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return Response.json({ error: "APIキーが正しくありません" }, { status: 500 });
     if (e instanceof Anthropic.RateLimitError) return Response.json({ error: "混み合っています。少し待って再度お試しください" }, { status: 429 });
