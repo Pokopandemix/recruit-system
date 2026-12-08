@@ -46,6 +46,8 @@ export default function HomePage() {
     if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
     if (state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
     if (state === "ended") query = query.eq("active", false);
+    // 一次通過（まだ来社前）の人を一番上に
+    query = query.order("visited", { ascending: true, nullsFirst: true });
     // 要確認（保留が長い人）を上に
     if (state === "active" || state === "hold")
       query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
