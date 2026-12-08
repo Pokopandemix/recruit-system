@@ -5,21 +5,29 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, PageHeader } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, toIsoDateTime, type Applicant } from "@/lib/supabase";
+import { supabase, toIsoDateTime, fromIsoDateTime, type Applicant } from "@/lib/supabase";
+import { obRemindText, smsLink } from "@/lib/messages";
+import TimePick from "@/components/TimePick";
 
 const COLS =
-  "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,active";
-const DONE = ["実施", "未実施", "リスケ", "辞退", "実施前辞退"];
+  "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_remind_at,ob_reply,ob_visit,company,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,active";
 const MEET = ["対面", "zoom"];
-const OB_RES = ["クローズ", "アンクロ", "未決", "継続"];
-const CLOSE_RES = ["クローズ", "アンクロ"];
+const OB_RES = ["○", "△", "×"]; // ○すごく興味 △特になし ×落としたい・興味なし
+const CLOSE_RES: [string, string][] = [["クローズ", "採用"], ["アンクロ", "不採用"]];
+const REPLY = ["返信あり", "返信なし"];
+const VISIT = ["来社", "来社なし", "辞退", "リスケ"];
+// 来社の状況 → スプシの「実施/未実施」
+const DONE_OF: Record<string, string> = { 来社: "実施", 来社なし: "未実施", 辞退: "辞退", リスケ: "リスケ" };
 const PASS = ["〇", "✕"];
 const WINDOW_DAYS = 14; // 二次がこれより前の人は出さない（対応中・対応予定だけ）
 
 type Row = { a: Applicant; t: number };
 
+const GOOD = ["クローズ", "○", "来社", "返信あり"];
+const BAD = ["アンクロ", "×", "来社なし", "辞退"];
 const resColor = (v?: string | null) =>
-  v === "クローズ" ? "bg-ios-green text-white" : v === "アンクロ" ? "bg-ios-red text-white" : v ? "bg-fill/[0.2] text-label" : "";
+  !v ? "" : GOOD.includes(v) ? "bg-ios-green text-white" : BAD.includes(v) ? "bg-ios-red text-white" : "bg-ios-orange text-white";
+const closeLabel = (v?: string | null) => (v === "クローズ" ? "採用" : v === "アンクロ" ? "不採用" : v);
 
 function when(t: number) {
   const d = new Date(t);
@@ -63,8 +71,21 @@ export default function ObPage() {
     setErr(null);
   }, []);
 
+  // リアルタイム：誰かが更新したらすぐ反映（念のため30秒ごと・画面に戻ったときも）
   useEffect(() => {
     load();
+    const ch = supabase
+      .channel("ob")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "applicants" }, () => load())
+      .subscribe();
+    const t = setInterval(load, 30000);
+    const vis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      supabase.removeChannel(ch);
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", vis);
+    };
   }, [load]);
 
   const people = useMemo(() => {
@@ -236,9 +257,10 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
           const t = new Date(r.t);
           const top = Math.max(0, ((t.getHours() - H0) * 60 + t.getMinutes()) * (PX / 60));
           const a = r.a;
-          const res = a.close_result || a.ob_result;
+          const res = closeLabel(a.close_result) || a.ob_result;
+          const v = a.ob_visit;
           const tone =
-            res === "クローズ" ? "border-ios-green bg-ios-green/15" : res === "アンクロ" ? "border-ios-red bg-ios-red/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
+            v === "来社" ? "border-ios-green bg-ios-green/15" : v === "辞退" || v === "来社なし" ? "border-ios-red bg-ios-red/12" : v === "リスケ" ? "border-ios-orange bg-ios-orange/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
           return (
             <button
               key={a.id}
@@ -252,7 +274,7 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
               </span>
               <span className="block truncate text-[11px] leading-tight text-label2">
                 {`${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`}
-                {a.meet_type && ` ${a.meet_type}`}
+                {` ${statusText(a)}`}
                 {a.ob_person && ` OB:${a.ob_person}`}
                 {a.close_person && ` クロ:${a.close_person}`}
                 {res && ` ${res}`}
@@ -266,33 +288,34 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
   );
 }
 
+// 「リマインド済・返信あり・来社」のように今の状況を短く
+function statusText(a: Applicant): string {
+  return [a.ob_visit, a.ob_reply, a.ob_remind_at && !a.ob_reply && !a.ob_visit ? "リマインド済" : null].filter(Boolean).join("・") || (a.meet_type ?? "");
+}
+const badge = (v: string | null | undefined, label = v) =>
+  v ? <span className={`rounded px-1.5 py-px text-[10px] font-bold ${resColor(v)}`}>{label}</span> : null;
+
 function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
   const { a } = r;
-  const chip = (label: string, who?: string | null, res?: string | null) =>
-    who || res ? (
-      <span className="inline-flex items-center gap-1">
-        <span className="text-label2">
-          {label} {who || "未定"}
-        </span>
-        {res && <span className={`rounded px-1 text-[10px] font-bold ${resColor(res)}`}>{res}</span>}
-      </span>
-    ) : null;
   return (
     <li className="row flex items-center gap-3 py-2.5 pl-4 pr-3">
       <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1">
         <span className="block text-[12px] font-semibold text-accent">
           {when(r.t)}
           {a.meet_type && <span className="ml-1.5 font-normal text-label2">{a.meet_type}</span>}
-          {a.interview_done && a.interview_done !== "実施" && <span className="ml-1.5 text-ios-orange">{a.interview_done}</span>}
         </span>
         <span className="block truncate text-[16px] font-medium">
           {a.name_kanji || a.name_kana}
           <AgeGender age={a.age} gender={a.gender} />
         </span>
-        <span className="flex flex-wrap gap-x-3 text-[12px]">
-          {chip("OB", a.ob_person, a.ob_result)}
-          {chip("クロ", a.close_person, a.close_result)}
-          {a.pass_contact && <span className="text-ios-red">合格連絡 {a.pass_contact}</span>}
+        <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px] text-label2">
+          {a.ob_remind_at ? badge("リマインド済", "リマインド済") : <span className="text-ios-orange">未リマインド</span>}
+          {badge(a.ob_reply)}
+          {badge(a.ob_visit)}
+          {a.ob_person && <span>OB {a.ob_person}</span>}
+          {badge(a.ob_result)}
+          {a.close_person && <span>クロ {a.close_person}</span>}
+          {badge(a.close_result, closeLabel(a.close_result))}
         </span>
       </Link>
       <button onClick={onEdit} className="press shrink-0 rounded-full bg-fill/[0.12] px-3 py-2 text-[13px] font-semibold text-accent">
@@ -302,12 +325,34 @@ function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
   );
 }
 
-type Form = Pick<Applicant, "interview_done" | "meet_type" | "ob_person" | "ob_result" | "close_person" | "close_result" | "pass_contact">;
+type Form = Pick<Applicant, "meet_type" | "ob_person" | "ob_result" | "close_person" | "close_result" | "pass_contact">;
+
+// スプシ（合格者）にも書く。行がなければ追加
+async function toSheet(a: Applicant, data: Record<string, string | null>) {
+  const res = await fetch("/api/sheet", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "ob",
+      data: {
+        ...data,
+        name_kanji: a.name_kanji,
+        name_kana: a.name_kana,
+        gender: a.gender,
+        age: a.age,
+        source: a.source,
+        location: a.location,
+        apply_date: a.apply_date,
+      },
+    }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (j.error) throw new Error(`アプリには保存しました。スプシ失敗: ${j.error}`);
+}
 
 function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; onClose: () => void; onSaved: () => void }) {
   const { a } = r;
   const [f, setF] = useState<Form>({
-    interview_done: a.interview_done,
     meet_type: a.meet_type,
     ob_person: a.ob_person,
     ob_result: a.ob_result,
@@ -317,55 +362,56 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [resched, setResched] = useState(false);
+  const [at, setAt] = useState(() => toIsoDateTime(a.second_interview_at) || `${new Date().toISOString().slice(0, 10)}T10:00`);
   const set = (k: keyof Form, v: string | null) => setF((o) => ({ ...o, [k]: v }));
 
-  async function save() {
+  async function run(fn: () => Promise<unknown>, close = false) {
     setBusy(true);
     setErr(null);
     try {
-      // 合格連絡〇＝採用。採用管理へ移ってOBタブからは消える
-      const passed = f.pass_contact === "〇";
-      const patch: Partial<Applicant> = {
-        ...f,
-        ...(passed ? { pass_first: true, visited: true, hired: true, pass_notified: true, stage: "合格連絡" } : {}),
-      };
-      const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
-      if (error) throw new Error(error.message);
-      // 合格者スプシにも書く（行がなければ追加）
-      const res = await fetch("/api/sheet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "ob",
-          data: {
-            ...f,
-            name_kanji: a.name_kanji,
-            name_kana: a.name_kana,
-            gender: a.gender,
-            age: a.age,
-            source: a.source,
-            location: a.location,
-            apply_date: a.apply_date,
-          },
-        }),
-      });
-      const j = await res.json().catch(() => ({}));
-      if (j.error) throw new Error(`アプリには保存しました。スプシ失敗: ${j.error}`);
-      onSaved();
+      await fn();
+      if (close) onSaved();
     } catch (e) {
       setErr((e as Error).message);
-      setBusy(false);
     }
+    setBusy(false);
   }
+  const upd = async (p: Partial<Applicant>) => {
+    const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
+    if (error) throw new Error(error.message);
+  };
 
+  // 当日の状況：押したらすぐ保存（みんなの画面にすぐ反映）
+  const status = (k: "ob_reply" | "ob_visit", v: string) =>
+    run(async () => {
+      const next = a[k] === v ? null : v;
+      if (k === "ob_visit" && next === "リスケ") return setResched(true);
+      await upd({ [k]: next, ...(k === "ob_visit" && next === "来社" ? { visited: true } : {}) });
+      if (k === "ob_visit") await toSheet(a, { interview_done: next ? DONE_OF[next] : "" });
+    });
+  const reschedule = () =>
+    run(async () => {
+      await upd({ second_interview_at: fromIsoDateTime(at), ob_visit: null, ob_reply: null, ob_remind_at: null });
+      await toSheet(a, { interview_done: "リスケ" });
+      setResched(false);
+    }, true);
+  const remind = () => upd({ ob_remind_at: new Date().toISOString() }).catch(() => {});
+
+  const save = () =>
+    run(async () => {
+      // 合格連絡〇＝採用。採用管理へ移ってOBタブからは消える
+      const passed = f.pass_contact === "〇";
+      await upd({ ...f, ...(passed ? { pass_first: true, visited: true, hired: true, pass_notified: true, stage: "合格連絡" } : {}) });
+      await toSheet(a, f);
+    }, true);
+
+  const pill = (on: boolean, v: string) =>
+    `press rounded-full px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 ${on ? resColor(v) || "bg-accent text-white" : "bg-fill/[0.1] text-label"}`;
   const seg = (k: keyof Form, opts: string[]) => (
     <div className="flex flex-wrap gap-1.5">
       {opts.map((o) => (
-        <button
-          key={o}
-          onClick={() => set(k, f[k] === o ? null : o)}
-          className={`press rounded-full px-3 py-1.5 text-[13px] font-semibold ${f[k] === o ? (o === "クローズ" || o === "アンクロ" ? resColor(o) : "bg-accent text-white") : "bg-fill/[0.1] text-label"}`}
-        >
+        <button key={o} onClick={() => set(k, f[k] === o ? null : o)} className={pill(f[k] === o, k === "meet_type" ? "" : o)}>
           {o}
         </button>
       ))}
@@ -376,21 +422,22 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
       value={f[k] ?? ""}
       onValue={(v) => set(k, v || null)}
       list="ob-people-sheet"
-      placeholder="担当者名"
+      placeholder="自分の名前"
       className="w-full rounded-lg bg-fill/[0.1] px-2.5 py-2 text-[15px] outline-none placeholder:text-label3"
     />
   );
   const lab = (t: string) => <p className="mb-1 text-[12px] font-semibold text-label2">{t}</p>;
+  const sms = obRemindText({ ...(a as unknown as Record<string, string>), ob_person: f.ob_person ?? undefined, meet_type: f.meet_type ?? undefined });
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <button aria-label="閉じる" onClick={onClose} className="animate-fade-in absolute inset-0 bg-black/30" />
-      <div className="glass animate-sheet-up relative max-h-[88vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2.5xl p-4">
+      <div className="glass animate-sheet-up relative max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2.5xl p-4">
         <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-[17px] font-semibold">
+          <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
-          </p>
+          </Link>
           <button onClick={onClose} className="text-[15px] text-accent">
             閉じる
           </button>
@@ -402,10 +449,48 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
           ))}
         </datalist>
 
-        <div>
-          {lab("実施/未実施")}
-          {seg("interview_done", DONE)}
+        {/* 当日の状況（押すとすぐ保存） */}
+        <div className="space-y-2 rounded-2xl bg-fill/[0.06] p-3">
+          <a
+            href={smsLink(a.phone, sms)}
+            onClick={remind}
+            className={`press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
+          >
+            朝のリマインドSMSを送る
+          </a>
+          <p className="text-center text-[12px] text-label2">
+            {a.ob_remind_at ? `リマインド済み ${new Date(a.ob_remind_at).toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}` : "まだ送っていません"}
+          </p>
+          {lab("返信")}
+          <div className="flex flex-wrap gap-1.5">
+            {REPLY.map((o) => (
+              <button key={o} disabled={busy} onClick={() => status("ob_reply", o)} className={pill(a.ob_reply === o, o)}>
+                {o}
+              </button>
+            ))}
+          </div>
+          {lab("来社")}
+          <div className="flex flex-wrap gap-1.5">
+            {VISIT.map((o) => (
+              <button key={o} disabled={busy} onClick={() => status("ob_visit", o)} className={pill(a.ob_visit === o, o)}>
+                {o}
+              </button>
+            ))}
+          </div>
+          {resched && (
+            <div className="space-y-1.5">
+              {lab("リスケ後の日時")}
+              <div className="flex items-center gap-2">
+                <TimePick value={at} onChange={setAt} />
+                <button disabled={busy || !at} onClick={reschedule} className="btn-primary px-4 py-2">
+                  決定
+                </button>
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* 担当と結果（保存で記録） */}
         <div>
           {lab("対面/zoom")}
           {seg("meet_type", MEET)}
@@ -426,10 +511,16 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
         </div>
         <div>
           {lab("クロ面結果")}
-          {seg("close_result", CLOSE_RES)}
+          <div className="flex flex-wrap gap-1.5">
+            {CLOSE_RES.map(([v, label]) => (
+              <button key={v} onClick={() => set("close_result", f.close_result === v ? null : v)} className={pill(f.close_result === v, v)}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div>
-          {lab("合格連絡（〇で採用・採用管理へ）")}
+          {lab("合格連絡（〇で採用管理へ）")}
           {seg("pass_contact", PASS)}
         </div>
 

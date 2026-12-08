@@ -381,7 +381,7 @@ const APP_OB_COLS = [
   ["close_result", "クロ面結果"],
   ["pass_contact", "合格連絡"],
 ];
-const APP_OB_FREE = ["OB者", "クロ面者"]; // 担当者名は自由記述
+const APP_OB_FREE = ["OB者", "クロ面者", "OB結果"]; // 自由記述（OB結果は ○△×）
 
 function appOb_(d) {
   const lock = LockService.getScriptLock();

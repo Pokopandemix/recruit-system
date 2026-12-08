@@ -124,6 +124,9 @@ export type Applicant = {
   sms_talked: boolean | null;
   first_at: string | null; // 一次の日時
   temp_manual: string | null; // 手で選んだ温度感
+  ob_remind_at: string | null; // OB当日の朝のリマインドSMSを送った時刻
+  ob_reply: string | null; // 返信あり/返信なし
+  ob_visit: string | null; // 来社/来社なし/辞退/リスケ
   updated_at: string;
 };
 
