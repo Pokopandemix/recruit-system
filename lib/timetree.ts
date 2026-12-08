@@ -48,10 +48,11 @@ export async function ttCalendarId(session: string, code: string): Promise<strin
   return String(hit.id);
 }
 
-export async function ttEvents(session: string, calendarId: string): Promise<TTEvent[]> {
+// from: "0" を渡すと過去分もすべて取る（重い）
+export async function ttEvents(session: string, calendarId: string, from: string | null = null): Promise<TTEvent[]> {
   const out: TTEvent[] = [];
-  let since: string | null = null;
-  for (let i = 0; i < 50; i++) {
+  let since: string | null = from;
+  for (let i = 0; i < 200; i++) {
     const j = await get(`/calendar/${calendarId}/events/sync${since ? `?since=${since}` : ""}`, session);
     out.push(...(j.events ?? []));
     if (j.chunk !== true) break;

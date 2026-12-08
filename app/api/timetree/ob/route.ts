@@ -17,7 +17,7 @@ async function compute(req: Request): Promise<Response> {
   try {
     const s = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
     const cal = await ttCalendarId(s, TIMETREE_CALENDAR);
-    const [all, labels] = await Promise.all([ttEvents(s, cal) as Promise<Raw[]>, ttGrayLabel(s, cal).catch(() => ({ gray: null, all: [] }))]);
+    const [all, labels] = await Promise.all([ttEvents(s, cal, new URL(req.url).searchParams.get("since")) as Promise<Raw[]>, ttGrayLabel(s, cal).catch(() => ({ gray: null, all: [] }))]);
     const ob = ttObLabels(labels.all as never);
     const now = Date.now();
     const every = new URL(req.url).searchParams.has("all"); // 過去分もすべて（スプシ整備用）
@@ -26,7 +26,7 @@ async function compute(req: Request): Promise<Response> {
       return Response.json(
         win
           .sort((a, b) => a.start_at - b.start_at)
-          .map((e) => ({ ob: e.label_id === ob.tokyo ? "東京" : e.label_id === ob.osaka ? "大阪" : "", t: new Date(ms(e.start_at) + 9 * 3600000).toISOString().slice(5, 16), min: e.end_at ? Math.round((ms(e.end_at) - ms(e.start_at)) / 60000) : null, label: e.label_id, title: e.title }))
+          .map((e) => ({ ob: e.label_id === ob.tokyo ? "東京" : e.label_id === ob.osaka ? "大阪" : "", t: new Date(ms(e.start_at) + 9 * 3600000).toISOString().slice(0, 16), min: e.end_at ? Math.round((ms(e.end_at) - ms(e.start_at)) / 60000) : null, label: e.label_id, title: e.title }))
       );
 
     const isOb = (e: Raw) => !/スタート|電話/.test(e.title ?? "") && (e.label_id === ob.tokyo || e.label_id === ob.osaka);
