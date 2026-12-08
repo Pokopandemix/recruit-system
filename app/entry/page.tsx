@@ -198,7 +198,7 @@ export default function EntryPage() {
     }
   }
 
-  async function check(card: Card) {
+  async function check(card: Card): Promise<{ hits: Hit[]; sheetErr: string | null }> {
     patch(card.key, { checking: true, sheetErr: null });
     const app = await findInApp(card.f);
     let sheet: Hit[] = [];
@@ -217,10 +217,12 @@ export default function EntryPage() {
     }
     const hits = [...sheet, ...app].sort((a, b) => b.matches.length - a.matches.length);
     patch(card.key, { checking: false, checked: true, hits, sheetErr });
+    return { hits, sheetErr };
   }
 
   const sheetQueue = useRef<Promise<void>>(Promise.resolve());
 
+  // 登録ボタン：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録する
   async function register(card: Card, slot = 0) {
     const f = card.f;
     if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
@@ -228,21 +230,40 @@ export default function EntryPage() {
       return;
     }
     patch(card.key, { saving: true, error: undefined });
-    const payload = Object.fromEntries(
-      Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
-    );
-    const { error } = await supabase
-      .from("applicants")
-      .insert({ ...payload, stage: "応募", active: true, sources: "応募管理アプリ" });
-    if (error) {
-      patch(card.key, { saving: false, error: error.message });
+    const { hits, sheetErr } = card.checked ? { hits: card.hits, sheetErr: card.sheetErr ?? null } : await check(card);
+    // 同じ人とみなす：電話一致、または2項目以上一致（名前だけ一致は別人かもしれないので登録する）
+    const same = (h: Hit) => h.matches.includes("電話") || h.matches.length >= 2;
+    const inApp = hits.some((h) => h.where === "アプリ" && same(h));
+    const inSheet = hits.some((h) => h.where === "応募管理スプシ" && same(h));
+    const who = f.name_kanji || f.name_kana;
+    if (inApp && inSheet) {
+      patch(card.key, { saving: false, done: `${who} はアプリ・スプシとも登録済みです（登録しませんでした）` });
       return;
     }
-    // アプリへの登録はここで完了。スプシ・TimeTreeは裏で続ける（待たない）
-    const who = f.name_kanji || f.name_kana;
-    patch(card.key, { saving: false, done: `${who} を登録しました（スプシ追記中…）`, tt: "TimeTree登録中…", ttFailed: false });
-    addToTimeTree(f, slot).then((tt) => patch(card.key, { tt: tt.text, ttFailed: !tt.ok }));
-    // スプシは行がずれないよう1人ずつ順番に
+    if (!inApp) {
+      const payload = Object.fromEntries(
+        Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
+      );
+      const { error } = await supabase
+        .from("applicants")
+        .insert({ ...payload, stage: "応募", active: true, sources: "応募管理アプリ" });
+      if (error) {
+        patch(card.key, { saving: false, error: error.message });
+        return;
+      }
+      setReload((r) => r + 1);
+    }
+    const appNote = inApp ? "アプリは登録済み" : "アプリに登録しました";
+    // TimeTreeは、アプリにもスプシにも無かった新しい人だけ
+    const isNew = !inApp && !inSheet;
+    if (isNew) addToTimeTree(f, slot).then((tt) => patch(card.key, { tt: tt.text, ttFailed: !tt.ok }));
+    if (inSheet || sheetErr) {
+      const sheetNote = inSheet ? "・スプシは登録済み" : `・スプシ未確認のため追記していません（${sheetErr}）`;
+      patch(card.key, { saving: false, done: `${who}：${appNote}${sheetNote}`, tt: isNew ? "TimeTree登録中…" : undefined });
+      return;
+    }
+    // スプシ・TimeTreeは裏で続ける（待たない）
+    patch(card.key, { saving: false, done: `${who}：${appNote}（スプシ追記中…）`, tt: isNew ? "TimeTree登録中…" : undefined, ttFailed: false });
     sheetQueue.current = sheetQueue.current.then(async () => {
       let sheetNote = "";
       try {
@@ -271,16 +292,15 @@ export default function EntryPage() {
       } catch {
         sheetNote = "（スプシ追記失敗）";
       }
-      patch(card.key, { done: `${who} を登録しました${sheetNote}` });
+      patch(card.key, { done: `${who}：${appNote}${sheetNote.replace(/^・?/, "・")}` });
     });
-    setReload((r) => r + 1);
   }
 
-  // 重複なしの人をまとめて登録（スプシの行がずれないよう1人ずつ順番に）
+  // まとめて登録（スプシの行がずれないよう1人ずつ順番に）
   async function registerAll() {
     setBulk(true);
     let i = 0;
-    for (const c of cards.filter((c) => c.checked && !c.hits.length && !c.done)) await register(c, i++);
+    for (const c of cards.filter((c) => !c.done)) await register(c, i++);
     setBulk(false);
   }
 
@@ -299,7 +319,7 @@ export default function EntryPage() {
     );
   }
 
-  const ready = cards.filter((c) => c.checked && !c.hits.length && !c.done).length;
+  const ready = cards.filter((c) => !c.done).length;
 
   return (
     <div className="space-y-5">
@@ -385,7 +405,7 @@ export default function EntryPage() {
       {ready > 1 && (
         <div className="flex justify-end">
           <button onClick={registerAll} disabled={bulk} className="btn-primary">
-            {bulk ? "登録中…" : `重複なしの${ready}人をまとめて登録`}
+            {bulk ? "登録中…" : `${ready}人をまとめて登録`}
           </button>
         </div>
       )}
@@ -543,15 +563,8 @@ function EntryCard({
       {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 
       <div className="flex justify-end gap-2">
-        <button onClick={onCheck} disabled={c.checking} className="btn-tinted">
-          {c.checking ? "確認中…" : "重複チェック"}
-        </button>
-        <button
-          onClick={onRegister}
-          disabled={!c.checked || c.saving || c.checking}
-          className={`btn px-6 text-white ${dup ? "bg-ios-orange" : "bg-accent"}`}
-        >
-          {c.saving ? "登録中…" : dup ? "別人なので登録" : "登録"}
+        <button onClick={onRegister} disabled={c.saving} className="btn bg-accent px-6 text-white">
+          {c.saving ? "登録中…" : c.checking ? "確認中…" : "登録"}
         </button>
       </div>
     </section>
