@@ -1,5 +1,6 @@
 import { ttLogin, ttCalendarId, ttEvents, ttGrayLabel, ttObLabels } from "@/lib/timetree";
 import { supabase, normName, normKana } from "@/lib/supabase";
+import { unstable_cache, revalidateTag } from "next/cache";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -9,7 +10,7 @@ const ms = (t: number) => (t < 1e12 ? t * 1000 : t);
 
 // OBタブ用：TimeTreeの二次面接（来社）の予定を、アプリの人とつないで返す
 // 二次面接＝東京は黄色・大阪は紫のラベルの予定（一次はグレー）
-export async function GET(req: Request) {
+async function compute(req: Request): Promise<Response> {
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
   if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) return Response.json({ error: "TimeTreeの設定がありません" }, { status: 500 });
   const debug = new URL(req.url).searchParams.has("debug");
@@ -69,8 +70,30 @@ export async function GET(req: Request) {
       }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null };
     });
-    // CDNに置いておき、すぐ返す（裏で最新を取り直す）
-    return Response.json({ events: out }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=3600" } });
+    return Response.json({ events: out });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 502 });
+  }
+}
+
+// TimeTreeの読み込みは20秒以上かかるので、結果をVercelに保存して（全地域共通）すぐ返す。
+// 60秒たったら、次のアクセスは保存分を返しつつ裏で取り直す
+const cached = unstable_cache(
+  async () => {
+    const j = await (await compute(new Request("http://local/api/timetree/ob"))).json();
+    if (j.error) throw new Error(j.error);
+    return j as { events: unknown[] };
+  },
+  ["ob-events-v1"],
+  { revalidate: 60, tags: ["ob-events"] }
+);
+
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams;
+  if (q.has("debug")) return compute(req);
+  try {
+    if (q.has("fresh")) revalidateTag("ob-events");
+    return Response.json(await cached(), { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
