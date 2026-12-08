@@ -521,7 +521,7 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
             </a>
             <button
               onClick={() => upd({ ob_remind_at: a.ob_remind_at ? null : new Date().toISOString() }).catch(() => {})}
-              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold ${a.ob_remind_at ? "bg-ios-blue text-white" : "bg-fill/[0.12] text-label"}`}
+              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold ${a.ob_remind_at ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`}
             >
               {a.ob_remind_at ? `✓ リマインド済 ${new Date(a.ob_remind_at).toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}` : "リマインド済"}
             </button>
