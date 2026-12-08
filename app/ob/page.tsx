@@ -14,7 +14,6 @@ const MEET = ["対面", "zoom"];
 const OB_RES = ["クローズ", "アンクロ", "未決", "継続"];
 const CLOSE_RES = ["クローズ", "アンクロ"];
 const PASS = ["〇", "✕"];
-const ME = "ob-me"; // 自分の名前（担当で絞り込み）
 const WINDOW_DAYS = 14; // 二次がこれより前の人は出さない（対応中・対応予定だけ）
 
 type Row = { a: Applicant; t: number };
@@ -32,8 +31,6 @@ function when(t: number) {
 export default function ObPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [me, setMe] = useState("");
-  const [mine, setMine] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
   const [view, setView] = useState<"cal" | "list">("cal");
   const [day, setDay] = useState(() => {
@@ -68,10 +65,6 @@ export default function ObPage() {
 
   useEffect(() => {
     load();
-    try {
-      setMe(localStorage.getItem(ME) ?? "");
-      setMine(!!localStorage.getItem(ME + "-on"));
-    } catch {}
   }, [load]);
 
   const people = useMemo(() => {
@@ -80,7 +73,7 @@ export default function ObPage() {
     return [...s];
   }, [rows]);
 
-  const shown = (rows ?? []).filter((r) => !mine || !me || r.a.ob_person === me || r.a.close_person === me);
+  const shown = rows ?? [];
   const today0 = new Date();
   today0.setHours(0, 0, 0, 0);
   const t0 = today0.getTime();
@@ -95,39 +88,6 @@ export default function ObPage() {
     <div className="space-y-5">
       <PageHeader title="OB" />
 
-      {/* 担当で絞り込み */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => {
-            const v = !mine;
-            setMine(v);
-            try {
-              if (v) localStorage.setItem(ME + "-on", "1");
-              else localStorage.removeItem(ME + "-on");
-            } catch {}
-          }}
-          className={`press rounded-full px-3 py-1.5 text-[13px] font-medium ${mine && me ? "bg-label text-bg" : "bg-fill/[0.12] text-label"}`}
-        >
-          自分の担当だけ
-        </button>
-        <ImeInput
-          value={me}
-          onValue={(v) => {
-            setMe(v);
-            try {
-              localStorage.setItem(ME, v);
-            } catch {}
-          }}
-          list="ob-people"
-          placeholder="自分の名前"
-          className="w-28 rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] outline-none placeholder:text-label3"
-        />
-      </div>
-      <datalist id="ob-people">
-        {people.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
 
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
