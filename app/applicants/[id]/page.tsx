@@ -35,7 +35,7 @@ import FirstInterviewTT from "@/components/FirstInterviewTT";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
-import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction } from "@/components/ui";
+import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, Co } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
 function defaultOpen(a: Applicant): number {
@@ -233,7 +233,10 @@ export default function ApplicantDetailPage() {
           } />
         <div className="flex items-center gap-1.5 text-[15px] text-label2">
           <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
-          <span className="min-w-0 truncate">{[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}</span>
+          <span className="min-w-0 truncate">
+            {[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}
+            <Co a={a} />
+          </span>
           {/* 応募日：タップで変更 */}
           <label className="relative ml-auto shrink-0 text-[13px] text-label3">
             応募日 {toIsoDate(a.apply_date).replace(/-/g, "/") || "未入力"}

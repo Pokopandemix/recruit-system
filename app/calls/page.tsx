@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { AgeGender, Icon, PageHeader } from "@/components/ui";
+import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
+import SwipeRow from "@/components/SwipeRow";
 import { ImeInput } from "@/components/ImeInput";
 import TimePick from "@/components/TimePick";
 import { supabase, type Applicant } from "@/lib/supabase";
@@ -71,6 +72,23 @@ export default function CallsPage() {
     return () => document.removeEventListener("visibilitychange", back);
   }, [load]);
 
+  // 左スライドで対応中から外す（元に戻せる）
+  const undo = useUndo();
+  const archive = async (r: Row) => {
+    const { a } = r;
+    setRows((rs) => rs?.filter((x) => x.a.id !== a.id) ?? rs);
+    const { error } = await supabase.from("applicants").update({ in_call: false, next_call_at: null }).eq("id", a.id);
+    if (error) {
+      alert(error.message);
+      return load();
+    }
+    await logCall(a.id, "外す");
+    undo.show(`${a.name_kanji || a.name_kana || ""}を外しました`, async () => {
+      await supabase.from("applicants").update({ in_call: true, next_call_at: a.next_call_at }).eq("id", a.id);
+      load();
+    });
+  };
+
   // 「発信」で戻ってきたときはidだけなので、読み込んだ行に差し替える
   const sheetRow = sheet && rows ? rows.find((r) => r.a.id === sheet.a.id) ?? null : null;
 
@@ -128,8 +146,9 @@ export default function CallsPage() {
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
 
-      {scheduled.length > 0 && <Section title="時節" rows={scheduled} onOpen={setSheet} />}
-      {toCall.length > 0 && <Section title="時節なし" rows={toCall} onOpen={setSheet} />}
+      {undo.node}
+      {scheduled.length > 0 && <Section title="時節" rows={scheduled} onOpen={setSheet} onArchive={archive} />}
+      {toCall.length > 0 && <Section title="時節なし" rows={toCall} onOpen={setSheet} onArchive={archive} />}
       {rows && !scheduled.length && !toCall.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
 
       {sheetRow &&
@@ -149,13 +168,15 @@ export default function CallsPage() {
   );
 }
 
-function Section({ title, rows, onOpen }: { title: string; rows: Row[]; onOpen: (r: Row) => void }) {
+function Section({ title, rows, onOpen, onArchive }: { title: string; rows: Row[]; onOpen: (r: Row) => void; onArchive: (r: Row) => void }) {
   return (
     <section>
       <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">{title}</h2>
       <ul className="card">
         {rows.map((r) => (
-          <CallRow key={r.a.id} r={r} onOpen={() => onOpen(r)} />
+          <SwipeRow key={r.a.id} className="row" onAction={() => onArchive(r)} label="外す">
+            <CallRow r={r} onOpen={() => onOpen(r)} />
+          </SwipeRow>
         ))}
       </ul>
     </section>
@@ -169,7 +190,7 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const soon = at && !late && at - Date.now() < 10 * 60000;
   const last = r.calls[0];
   return (
-    <li className="row flex items-center gap-3 py-2.5 pl-3 pr-3">
+    <div className="flex items-center gap-3 py-2.5 pl-3 pr-3">
       {/* 温度感を押すと結果・温度の記録、名前を押すと詳細 */}
       <button onClick={onOpen} aria-label="記録" className={`press shrink-0 rounded-md px-1.5 py-1 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>
         {r.temp}
@@ -181,6 +202,7 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
             <AgeGender age={a.age} gender={a.gender} />
           </span>
           <span className="block truncate text-[12px] text-label2">
+            <Co a={a} className="mr-1" />
             {a.next_call_at ? (
               <span className={`font-semibold ${late ? "text-ios-red" : soon ? "text-ios-orange" : "text-accent"}`}>
                 時節 {fmt(a.next_call_at)}
@@ -209,7 +231,7 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
       >
         {Icon.phone("h-5 w-5")}
       </a>
-    </li>
+    </div>
   );
 }
 
@@ -288,6 +310,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
           <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
+            <Co a={a} />
           </Link>
           <button onClick={onClose} className="text-[15px] text-accent">
             閉じる

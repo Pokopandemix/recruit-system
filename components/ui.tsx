@@ -121,7 +121,7 @@ export function PageHeader({ title, back, right }: { title: string; back?: { hre
       >
         <span className="truncate text-[17px] font-semibold">{title}</span>
       </div>
-      <div className="flex min-h-9 items-center gap-2 pt-[env(safe-area-inset-top)]">
+      <div className={`flex items-center gap-2 pt-[env(safe-area-inset-top)] ${back || right ? "min-h-9" : ""}`}>
         {back && (
           <Link href={back.href} className="press -ml-1 flex items-center text-[17px] text-accent">
             {Icon.back("h-6 w-6")}
@@ -150,6 +150,35 @@ export function useToast() {
     <div className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center pt-[calc(env(safe-area-inset-top)+0.75rem)]">
       <div key={msg.key} className="glass animate-fade-up rounded-full px-4 py-2 text-[14px] font-medium">
         {msg.text}
+      </div>
+    </div>
+  ) : null;
+  return { show, node };
+}
+
+// ===== 「元に戻す」付きの通知（下のタブの上に出る） =====
+export function useUndo() {
+  const [msg, setMsg] = useState<{ text: string; undo: () => void; key: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const show = (text: string, undo: () => void) => {
+    clearTimeout(timer.current);
+    setMsg({ text, undo, key: Date.now() });
+    timer.current = setTimeout(() => setMsg(null), 5000);
+  };
+  const node = msg ? (
+    <div className="fixed inset-x-0 z-50 flex justify-center px-4" style={{ bottom: "calc(env(safe-area-inset-bottom) + 6.5rem)" }}>
+      <div key={msg.key} className="glass animate-fade-up flex items-center gap-4 rounded-full py-2 pl-4 pr-2 text-[14px] font-medium">
+        {msg.text}
+        <button
+          onClick={() => {
+            clearTimeout(timer.current);
+            setMsg(null);
+            msg.undo();
+          }}
+          className="press rounded-full bg-fill/[0.12] px-3 py-1 font-semibold text-accent"
+        >
+          元に戻す
+        </button>
       </div>
     </div>
   ) : null;
@@ -228,6 +257,32 @@ export function AgeGender({ age, gender }: { age?: string | null; gender?: strin
           />
         </svg>
       )}
+    </span>
+  );
+}
+
+// どちらの会社の応募か（Antrace=赤 / universe=青）。会社名が空なら媒体や予定のタイトルから判断
+type CoSrc = { company?: string | null; source?: string | null; job_title?: string | null; desired_job?: string | null };
+export function coOf(a: CoSrc, title?: string | null): "Antrace" | "universe" {
+  const c = a.company?.trim() ?? "";
+  if (/universe/i.test(c)) return "universe";
+  if (/antrace/i.test(c)) return "Antrace";
+  if (/universe/i.test([a.source, a.job_title, a.desired_job, title].join(" "))) return "universe";
+  return "Antrace";
+}
+export function Co({ a, title, className = "ml-1.5" }: { a: CoSrc; title?: string | null; className?: string }) {
+  const co = coOf(a, title);
+  const u = co === "universe";
+  return (
+    <span
+      className={`${className} inline-flex items-center gap-[3px] rounded-[5px] px-1 py-px align-[2px] text-[10px] font-bold leading-[14px] ${
+        u ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
+      }`}
+    >
+      <span className={`flex h-[11px] w-[11px] items-center justify-center rounded-[3px] text-[8px] leading-none text-white ${u ? "bg-[#0a84ff]" : "bg-[#e5323b]"}`}>
+        {u ? "U" : "A"}
+      </span>
+      {co}
     </span>
   );
 }

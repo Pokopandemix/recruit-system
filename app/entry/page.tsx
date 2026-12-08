@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import FieldList from "@/components/FieldList";
-import { AgeGender, Icon, PageHeader } from "@/components/ui";
+import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
+import SwipeRow from "@/components/SwipeRow";
 import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
 import { autoExclude, findInApp, sameHit, type Hit } from "@/lib/dup";
@@ -524,29 +525,55 @@ function RecentEntries({ reload }: { reload: number }) {
   const [rows, setRows] = useState<Applicant[]>([]);
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const undo = useUndo();
   useEffect(() => {
     const t = setTimeout(async () => {
-      let query = supabase
-        .from("applicants")
-        .select("*")
-        .eq("pass_first", false)
-        // 脱落・不採用と、応募日がない人は出さない（採用管理には残る）
-        .eq("active", true)
-        .not("apply_date", "is", null)
-        .neq("apply_date", "")
-        .order("created_at", { ascending: false })
-        .limit(50);
-      const f = searchFilter(q);
-      if (f) query = query.or(f);
-      const { data, error } = await query;
+      const make = (hide: boolean) => {
+        let query = supabase
+          .from("applicants")
+          .select("*")
+          .eq("pass_first", false)
+          // 脱落・不採用と、応募日がない人は出さない（採用管理には残る）
+          .eq("active", true)
+          .not("apply_date", "is", null)
+          .neq("apply_date", "")
+          .order("created_at", { ascending: false })
+          .limit(50);
+        // アーカイブした人は出さない（検索したときは出す）
+        if (hide && !q.trim()) query = query.is("archived_at", null);
+        const f = searchFilter(q);
+        if (f) query = query.or(f);
+        return query;
+      };
+      let { data, error } = await make(true);
+      if (error && /archived_at/.test(error.message)) ({ data, error } = await make(false)); // SQL未実行でも一覧は出す
       setErr(error ? `読み込みエラー: ${error.message}` : null);
       setRows((data ?? []) as Applicant[]);
     }, 300);
     return () => clearTimeout(t);
-  }, [q, reload]);
+  }, [q, reload, tick]);
+
+  const archive = async (a: Applicant, on: boolean) => {
+    const prev = rows;
+    if (on && !q.trim()) setRows(rows.filter((r) => r.id !== a.id));
+    const { error } = await supabase.from("applicants").update({ archived_at: on ? new Date().toISOString() : null }).eq("id", a.id);
+    if (error) {
+      setRows(prev);
+      alert(/archived_at/.test(error.message) ? "先にSupabaseで 014_archive.sql を実行してください" : error.message);
+      return;
+    }
+    setTick((t) => t + 1);
+    if (on)
+      undo.show(`${a.name_kanji || a.name_kana || ""}をアーカイブ`, async () => {
+        await supabase.from("applicants").update({ archived_at: null }).eq("id", a.id);
+        setTick((t) => t + 1);
+      });
+  };
 
   return (
     <section className="space-y-2">
+      {undo.node}
       <label className="flex items-center gap-2 rounded-xl bg-fill/[0.12] px-3 py-2 text-label2">
         {Icon.search()}
         <ImeInput
@@ -560,16 +587,24 @@ function RecentEntries({ reload }: { reload: number }) {
       {rows.length > 0 && (
         <ul className="card">
           {rows.map((a) => (
-            <li key={a.id} className={`row ${areaRow(a.location)}`}>
-              <Link href={`/applicants/${a.id}`} className="flex items-center gap-3 py-2.5 pl-4 pr-3 active:bg-fill/[0.12]">
+            <SwipeRow
+              key={a.id}
+              className="row"
+              onAction={() => archive(a, !a.archived_at)}
+              label={a.archived_at ? "戻す" : "アーカイブ"}
+              color={a.archived_at ? "#34c759" : "#ff9500"}
+            >
+              <Link href={`/applicants/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 active:bg-fill/[0.12] ${areaRow(a.location)}`}>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-medium">
                     {a.name_kanji || a.name_kana}
                     <AgeGender age={a.age} gender={a.gender} />
+                    <Co a={a} />
                     {a.name_kanji && a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
                   </p>
                   <p className="truncate text-[13px] text-label2">
+                    {a.archived_at && <span className="mr-1 font-semibold text-ios-orange">アーカイブ済</span>}
                     {[a.apply_date, a.location, a.source, a.job_title || a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
@@ -577,7 +612,7 @@ function RecentEntries({ reload }: { reload: number }) {
                 <SmsButton p={a as never} />
                 <span className="text-label3">{Icon.chevron()}</span>
               </Link>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       )}

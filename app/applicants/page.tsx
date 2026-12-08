@@ -6,7 +6,7 @@ import Link from "next/link";
 import TimeTreeButton from "@/components/TimeTreeButton";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
-import { PageHeader, Icon, AgeGender } from "@/components/ui";
+import { PageHeader, Icon, AgeGender, Co } from "@/components/ui";
 import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
@@ -184,6 +184,7 @@ export default function HomePage() {
                   <p className="truncate text-[16px] font-medium">
                     {a.name_kanji}
                     <AgeGender age={a.age} gender={a.gender} />
+                    <Co a={a} />
                     {a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
                   </p>
                   <p className="truncate text-[13px] text-label2">

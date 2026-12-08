@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { AgeGender, PageHeader } from "@/components/ui";
+import { AgeGender, Co, PageHeader } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
 import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
 import { obRemindText, smsLink } from "@/lib/messages";
@@ -19,7 +19,7 @@ const VISIT = ["来社", "来社なし", "辞退", "リスケ"];
 const DONE_OF: Record<string, string> = { 来社: "実施", 来社なし: "未実施", 辞退: "辞退", リスケ: "リスケ" };
 const PASS = ["〇", "✕"];
 
-type Row = { a: Applicant; t: number; ext?: boolean; area?: string }; // ext: アプリに見つからないTimeTreeの予定
+type Row = { a: Applicant; t: number; ext?: boolean; area?: string; title?: string }; // ext: アプリに見つからないTimeTreeの予定
 type Ev = { uuid: string; title: string; start: number; area?: string; applicant_id: string | null };
 
 const GOOD = ["クローズ", "○", "来社", "返信あり"];
@@ -85,7 +85,7 @@ export default function ObPage() {
     for (const e of events) {
       const a = e.applicant_id ? map.get(e.applicant_id) : undefined;
       if (a && (a.pass_notified || a.pass_contact === "〇")) continue; // 合格連絡済みは採用管理へ
-      out.push(a ? { a, t: e.start, area: e.area } : { a: { id: `tt-${e.uuid}`, name_kanji: e.title } as Applicant, t: e.start, ext: true, area: e.area });
+      out.push(a ? { a, t: e.start, area: e.area, title: e.title } : { a: { id: `tt-${e.uuid}`, name_kanji: e.title } as Applicant, t: e.start, ext: true, area: e.area, title: e.title });
     }
     setRows(out.sort((x, y) => x.t - y.t));
     setErr(null);
@@ -160,7 +160,7 @@ export default function ObPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="OB" />
+      <PageHeader title="直近の面接スケジュール" />
 
 
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
@@ -268,10 +268,13 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
             const isToday = t === today;
             return (
               <button key={t} onClick={() => setDay(t)} className="flex flex-col items-center gap-0.5 py-1">
-                <span className={`text-[11px] ${i === 0 ? "text-ios-red" : i === 6 ? "text-accent" : "text-label2"}`}>{"日月火水木金土"[i]}</span>
+                {/* 今日は曜日の代わりに「今日」、日付は青の丸（選択中は塗りつぶし）。赤は祝日と紛らわしいので使わない */}
+                <span className={`text-[11px] ${isToday ? "font-bold text-accent" : i === 0 ? "text-ios-red" : i === 6 ? "text-accent" : "text-label2"}`}>
+                  {isToday ? "今日" : "日月火水木金土"[i]}
+                </span>
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-semibold ${
-                    sel ? (isToday ? "bg-ios-red text-white" : "bg-label text-bg") : isToday ? "text-ios-red" : ""
+                    sel ? (isToday ? "bg-accent text-white" : "bg-label text-bg") : isToday ? "text-accent ring-2 ring-inset ring-accent" : ""
                   }`}
                 >
                   {new Date(t).getDate()}
@@ -289,7 +292,7 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
           })}
         </div>
         {day !== today && (
-          <button onClick={() => setDay(today)} className="mt-1 w-full text-center text-[13px] font-medium text-ios-red">
+          <button onClick={() => setDay(today)} className="mt-1 w-full text-center text-[13px] font-medium text-accent">
             今日へ
           </button>
         )}
@@ -331,6 +334,7 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
                 <span className="truncate">
                   {a.name_kanji || a.name_kana}
                   <AgeGender age={a.age} gender={a.gender} />
+                  {!r.ext && <Co a={a} title={r.title} />}
                 </span>
                 {badge(v)}
               </span>
@@ -386,6 +390,7 @@ function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
           </span>
           {a.name_kanji || a.name_kana}
           <AgeGender age={a.age} gender={a.gender} />
+          <Co a={a} title={r.title} />
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px] text-label2">
           {a.ob_remind_at ? badge("リマインド済", "リマインド済") : <span className="text-ios-orange">未リマインド</span>}
@@ -507,6 +512,7 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
           <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
+            <Co a={a} title={r.title} />
           </Link>
           <button onClick={onClose} className="text-[15px] text-accent">
             閉じる
