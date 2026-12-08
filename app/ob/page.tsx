@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, PageHeader } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
 import { obRemindText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -119,7 +119,34 @@ export default function ObPage() {
     ["これから", shown.filter((r) => r.t >= t0 + 86400000)],
     ["結果待ち", shown.filter((r) => r.t < t0)],
   ];
-  const editRow = rows?.find((r) => r.a.id === edit) ?? null;
+  const editRow = rows?.find((r) => r.a.id === edit && !r.ext) ?? null;
+
+  // TimeTreeにだけある人をアプリに追加（件名からカナ・年齢・会社を読む）
+  useEffect(() => {
+    const r = rows?.find((x) => x.a.id === edit && x.ext);
+    if (!r) return;
+    setEdit(null);
+    const title = r.a.name_kanji ?? "";
+    const kana = title.normalize("NFKC").replace(/\s+/g, "").match(/[ァ-ヶー]{3,}/g)?.sort((x, y) => y.length - x.length)[0];
+    if (!kana) return alert("件名から名前（カタカナ）を読めませんでした");
+    if (!confirm(`「${kana}」をアプリに追加しますか？`)) return;
+    const d = new Date(r.t);
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    supabase
+      .from("applicants")
+      .insert({
+        name_kana: kana,
+        age: title.normalize("NFKC").match(/\((\d{2})\)/)?.[1] ?? null,
+        company: /universe/i.test(title) ? "universe" : "Antrace",
+        location: r.area || null,
+        second_interview_at: fromIsoDateTime(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`),
+        pass_first: true,
+        stage: "一次通過",
+        active: true,
+        sources: "TimeTree",
+      })
+      .then(({ error }) => (error ? alert(error.message) : loadTT()));
+  }, [edit, rows, loadTT]);
 
   return (
     <div className="space-y-5">
@@ -283,7 +310,7 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
           return (
             <button
               key={a.id}
-              onClick={() => !r.ext && onEdit(a.id)}
+              onClick={() => onEdit(a.id)}
               className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left ${r.ext ? "border-dashed" : ""} ${faded ? "opacity-50" : ""}`}
               style={{ borderLeftColor: c, background: `${c}22`, top: top + 17, height: PX - 3, left: `calc(2.9rem + (100% - 3.2rem) * ${col / cols})`, width: `calc((100% - 3.2rem) / ${cols} - 3px)` }}
             >
@@ -328,7 +355,12 @@ function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
       <li className="row px-4 py-2.5">
         <span className="block text-[12px] font-semibold text-label2">{when(r.t)}</span>
         <span className="block truncate text-[15px] text-label2">{a.name_kanji}</span>
-        <span className="text-[11px] text-ios-orange">アプリに同じ名前の人が見つかりません</span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-ios-orange">アプリに見つかりません</span>
+          <button onClick={onEdit} className="press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-accent">
+            アプリに追加
+          </button>
+        </span>
       </li>
     );
   return (

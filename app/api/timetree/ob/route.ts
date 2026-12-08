@@ -31,12 +31,18 @@ export async function GET(req: Request) {
     const evs = win.filter(isOb);
 
     // 名前で人を探す（3文字以上）
-    const { data } = await supabase.from("applicants").select("id,name_kanji,name_kana,age").eq("active", true).limit(5000);
-    const index = new Map<string, { id: string; age: string | null }[]>();
+    const data: { id: string; name_kanji: string | null; name_kana: string | null; age: string | null; active: boolean }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: d, error } = await supabase.from("applicants").select("id,name_kanji,name_kana,age,active").range(from, from + 999);
+      if (error) throw new Error(error.message);
+      data.push(...(d ?? []));
+      if (!d || d.length < 1000) break;
+    }
+    const index = new Map<string, { id: string; age: string | null; active: boolean }[]>();
     for (const p of data ?? []) {
       for (const k of [normName(p.name_kanji), normKana(p.name_kana)]) {
         if (k.length < 3) continue;
-        index.set(k, [...(index.get(k) ?? []), { id: p.id, age: p.age }]);
+        index.set(k, [...(index.get(k) ?? []), { id: p.id, age: p.age, active: p.active }]);
       }
     }
     const keys = [...index.keys()].sort((a, b) => b.length - a.length);
@@ -46,7 +52,9 @@ export async function GET(req: Request) {
       let hit = key ? index.get(key)! : [];
       if (hit.length > 1) {
         const age = /[(（](\d{2})[)）]/.exec(e.title ?? "")?.[1];
-        hit = age ? hit.filter((h) => h.age === age) : [];
+        const byAge = age ? hit.filter((h) => h.age === age) : hit;
+        const act = byAge.filter((h) => h.active); // 同名なら進行中の人
+        hit = byAge.length === 1 ? byAge : act.length === 1 ? act : [];
       }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null };
     });
