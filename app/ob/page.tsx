@@ -35,6 +35,12 @@ export default function ObPage() {
   const [me, setMe] = useState("");
   const [mine, setMine] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
+  const [view, setView] = useState<"cal" | "list">("cal");
+  const [day, setDay] = useState(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  });
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -126,7 +132,18 @@ export default function ObPage() {
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
 
-      {groups.map(([title, list]) =>
+      {/* カレンダー / リスト */}
+      <div className="grid grid-cols-2 rounded-xl bg-fill/[0.12] p-0.5 text-[13px] font-semibold">
+        {(["cal", "list"] as const).map((v) => (
+          <button key={v} onClick={() => setView(v)} className={`rounded-[10px] py-1.5 ${view === v ? "bg-surface shadow-sm" : "text-label2"}`}>
+            {v === "cal" ? "カレンダー" : "リスト"}
+          </button>
+        ))}
+      </div>
+
+      {view === "cal" && rows && <Calendar rows={shown} day={day} setDay={setDay} onEdit={setEdit} />}
+
+      {view === "list" && groups.map(([title, list]) =>
         list.length ? (
           <section key={title}>
             <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">
@@ -140,7 +157,7 @@ export default function ObPage() {
           </section>
         ) : null
       )}
-      {rows && !shown.length && <p className="py-6 text-center text-[15px] text-label3">対応中・対応予定の二次面接はありません</p>}
+      {view === "list" && rows && !shown.length && <p className="py-6 text-center text-[15px] text-label3">対応中・対応予定の二次面接はありません</p>}
 
       {editRow &&
         createPortal(
@@ -155,6 +172,136 @@ export default function ObPage() {
           />,
           document.body
         )}
+    </div>
+  );
+}
+
+// ===== カレンダー（週の帯＋1日のタイムライン） =====
+const DAY = 86400000;
+const H0 = 8; // 表示する最初の時
+const H1 = 23;
+const PX = 46; // 1時間の高さ
+
+function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; setDay: (d: number) => void; onEdit: (id: string) => void }) {
+  const d = new Date(day);
+  const weekStart = day - d.getDay() * DAY;
+  const days = Array.from({ length: 7 }, (_, i) => weekStart + i * DAY);
+  const today = new Date().setHours(0, 0, 0, 0);
+  const count = (t: number) => rows.filter((r) => r.t >= t && r.t < t + DAY).length;
+  const list = rows.filter((r) => r.t >= day && r.t < day + DAY).sort((x, y) => x.t - y.t);
+
+  // 時間が重なる予定は横に並べる
+  const placed: { r: Row; col: number; cols: number }[] = [];
+  let group: { r: Row; col: number }[] = [];
+  let groupEnd = 0;
+  const flush = () => {
+    const n = Math.max(1, ...group.map((g) => g.col + 1));
+    group.forEach((g) => placed.push({ ...g, cols: n }));
+    group = [];
+  };
+  for (const r of list) {
+    if (r.t >= groupEnd) flush();
+    const used = group.filter((g) => g.r.t + 3600000 > r.t).map((g) => g.col);
+    let col = 0;
+    while (used.includes(col)) col++;
+    group.push({ r, col });
+    groupEnd = Math.max(groupEnd, r.t + 3600000);
+  }
+  flush();
+
+  const now = new Date();
+  const nowTop = ((now.getHours() - H0) * 60 + now.getMinutes()) * (PX / 60);
+
+  return (
+    <div className="space-y-3">
+      {/* 週の帯 */}
+      <div className="card p-2">
+        <div className="mb-1 flex items-center justify-between px-1">
+          <button onClick={() => setDay(day - 7 * DAY)} className="px-2 text-[20px] text-accent" aria-label="前の週">
+            ‹
+          </button>
+          <span className="text-[14px] font-semibold">
+            {d.getFullYear()}年{d.getMonth() + 1}月
+          </span>
+          <button onClick={() => setDay(day + 7 * DAY)} className="px-2 text-[20px] text-accent" aria-label="次の週">
+            ›
+          </button>
+        </div>
+        <div className="grid grid-cols-7 text-center">
+          {days.map((t, i) => {
+            const n = count(t);
+            const sel = t === day;
+            const isToday = t === today;
+            return (
+              <button key={t} onClick={() => setDay(t)} className="flex flex-col items-center gap-0.5 py-1">
+                <span className={`text-[11px] ${i === 0 ? "text-ios-red" : i === 6 ? "text-accent" : "text-label2"}`}>{"日月火水木金土"[i]}</span>
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-semibold ${
+                    sel ? (isToday ? "bg-ios-red text-white" : "bg-label text-bg") : isToday ? "text-ios-red" : ""
+                  }`}
+                >
+                  {new Date(t).getDate()}
+                </span>
+                <span className="flex h-1.5 gap-0.5">
+                  {Array.from({ length: Math.min(n, 3) }).map((_, k) => (
+                    <span key={k} className="h-1.5 w-1.5 rounded-full bg-accent" />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {day !== today && (
+          <button onClick={() => setDay(today)} className="mt-1 w-full text-center text-[13px] font-medium text-ios-red">
+            今日へ
+          </button>
+        )}
+      </div>
+
+      {/* 1日のタイムライン */}
+      <div className="card relative overflow-hidden" style={{ height: (H1 - H0) * PX + 12 }}>
+        {Array.from({ length: H1 - H0 }, (_, i) => (
+          <div key={i} className="absolute inset-x-0 flex items-start" style={{ top: i * PX + 6 }}>
+            <span className="w-11 shrink-0 -translate-y-1/2 pr-1 text-right text-[11px] text-label3">{H0 + i}:00</span>
+            <span className="h-px flex-1 bg-[rgb(var(--sep)/0.2)]" />
+          </div>
+        ))}
+        {day === today && nowTop > 0 && nowTop < (H1 - H0) * PX && (
+          <div className="absolute inset-x-0 z-10 flex items-center" style={{ top: nowTop + 6 }}>
+            <span className="ml-9 h-2 w-2 -translate-y-px rounded-full bg-ios-red" />
+            <span className="h-[1.5px] flex-1 bg-ios-red" />
+          </div>
+        )}
+        {placed.map(({ r, col, cols }) => {
+          const t = new Date(r.t);
+          const top = Math.max(0, ((t.getHours() - H0) * 60 + t.getMinutes()) * (PX / 60));
+          const a = r.a;
+          const res = a.close_result || a.ob_result;
+          const tone =
+            res === "クローズ" ? "border-ios-green bg-ios-green/15" : res === "アンクロ" ? "border-ios-red bg-ios-red/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
+          return (
+            <button
+              key={a.id}
+              onClick={() => onEdit(a.id)}
+              className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left ${tone}`}
+              style={{ top: top + 7, height: PX - 3, left: `calc(2.9rem + (100% - 3.2rem) * ${col / cols})`, width: `calc((100% - 3.2rem) / ${cols} - 3px)` }}
+            >
+              <span className="block truncate text-[13px] font-semibold leading-tight">
+                {a.name_kanji || a.name_kana}
+                <AgeGender age={a.age} gender={a.gender} />
+              </span>
+              <span className="block truncate text-[11px] leading-tight text-label2">
+                {`${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`}
+                {a.meet_type && ` ${a.meet_type}`}
+                {a.ob_person && ` OB:${a.ob_person}`}
+                {a.close_person && ` クロ:${a.close_person}`}
+                {res && ` ${res}`}
+              </span>
+            </button>
+          );
+        })}
+        {!list.length && <p className="absolute inset-x-0 top-1/3 text-center text-[14px] text-label3">この日の二次面接はありません</p>}
+      </div>
     </div>
   );
 }
