@@ -567,6 +567,10 @@ function RecentEntries({ reload }: { reload: number }) {
                   <p className="truncate text-[16px] font-medium">
                     {a.name_kanji || a.name_kana}
                     <AgeGender age={a.age} gender={a.gender} />
+                    {a.name_kanji && a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
+                  </p>
+                  <p className="truncate text-[13px] text-label2">
+                    {[a.apply_date, a.location, a.source, a.job_title || a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}
