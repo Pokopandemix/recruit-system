@@ -102,21 +102,22 @@ function appCheck_(d) {
   const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
   const last = sh.getLastRow();
   if (last < 2) return { hits: [] };
-  // 見出し＋全行を1回で読む（文字色は当たった行だけあとで読む＝速い）
-  const all = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
-  const head = all[0];
+  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
   const C = appCols_(sh, head);
-  const vals = all.slice(1);
+  // 照合に使う列（名前・カナ・電話）だけを生の値で読む＝速い。表示用の行と文字色は当たった行だけあとで読む
+  const c0 = Math.min(C.name, C.kana, C.phone), c1 = Math.max(C.name, C.kana, C.phone);
+  const keys = sh.getRange(2, c0, last - 1, c1 - c0 + 1).getValues();
 
   const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
   const age = String(d.age || ""), res = appName_(d.residence);
   const hits = [];
-  vals.forEach((r, i) => {
+  keys.forEach((k, i) => {
     const m = [];
-    if (phone && appPhone_(r[C.phone - 1]) === phone) m.push("電話");
-    if (name && appName_(r[C.name - 1]) === name) m.push("名前");
-    if (kana && appKata_(r[C.kana - 1]) === kana) m.push("カナ");
-    if (!m.length) return;
+    if (phone && appPhone_(k[C.phone - c0]) === phone) m.push("電話");
+    if (name && appName_(k[C.name - c0]) === name) m.push("名前");
+    if (kana && appKata_(k[C.kana - c0]) === kana) m.push("カナ");
+    if (!m.length || hits.length >= 20) return; // 詳細を読むのは20件まで
+    const r = sh.getRange(i + 2, 1, 1, APP_WIDTH).getDisplayValues()[0];
     if (age && String(r[C.age - 1]) === age) m.push("年齢");
     if (res && r[C.residence - 1] && appName_(r[C.residence - 1]) === res) m.push("住まい");
     const reds = [];
@@ -147,10 +148,10 @@ function appAppend_(d) {
     const LABELS_ = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
     const C = appCols_(sh, LABELS_);
     // 最後の「応募日が入っている行」の次に書く（下のメモ欄は動かさない）
-    const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getDisplayValues();
+    const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getValues();
     let last = 1;
     colDate.forEach((r, i) => {
-      if (/^\d{1,2}\/\d{1,2}/.test(r[0])) last = i + 1;
+      if (r[0] instanceof Date || /^\d{1,2}\/\d{1,2}/.test(String(r[0]))) last = i + 1;
     });
     const row = last + 1;
     const nextVals = sh.getRange(row, 1, 1, APP_WIDTH).getDisplayValues()[0];
