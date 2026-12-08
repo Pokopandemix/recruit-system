@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     if (bad) return Response.json({ error: bad }, { status: 400 });
     if ((password ?? "").length < PW_MIN) return Response.json({ error: `パスワードは${PW_MIN}文字以上で` }, { status: 400 });
     if ((await count()) > 0) return Response.json({ error: "すでにアカウントがあります" }, { status: 403 });
-    const { error } = await admin().auth.admin.createUser({ email: idToEmail(uid), password, email_confirm: true, user_metadata: { name: name?.trim() || uid } });
+    const { error } = await admin().auth.admin.createUser({ email: idToEmail(uid), password, email_confirm: true, user_metadata: { name: name?.trim() || uid }, app_metadata: { role: "admin" } });
     if (error) return Response.json({ error: error.message }, { status: 400 });
     return Response.json({ ok: true });
   } catch (e) {

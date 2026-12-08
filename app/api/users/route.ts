@@ -1,14 +1,16 @@
-import { admin, currentUser } from "@/lib/admin";
+import { admin, currentUser, isAdmin } from "@/lib/admin";
 import { emailToId, idToEmail, idError, PW_MIN } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-// アカウント管理（ログインした人なら誰でも追加・削除・パスワード変更できる）
+// アカウント管理（管理者だけ）
 const fail = (msg: string, status = 400) => Response.json({ error: msg }, { status });
+const denied = () => fail("この画面は管理者だけが使えます", 403);
 
 export async function GET() {
   try {
     const me = await currentUser();
+    if (!(await isAdmin(me))) return denied();
     const { data, error } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
     if (error) return fail(error.message, 500);
     return Response.json({
@@ -24,6 +26,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAdmin(await currentUser()))) return denied();
     const { id, password, name } = (await req.json()) as { id?: string; password?: string; name?: string };
     const uid = (id ?? "").trim().toLowerCase();
     const bad = idError(uid);
@@ -39,6 +42,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    if (!(await isAdmin(await currentUser()))) return denied();
     const { uid, password } = (await req.json()) as { uid?: string; password?: string };
     if (!uid) return fail("uidがありません");
     if ((password ?? "").length < PW_MIN) return fail(`パスワードは${PW_MIN}文字以上で`);
@@ -55,6 +59,7 @@ export async function DELETE(req: Request) {
     const { uid } = (await req.json()) as { uid?: string };
     if (!uid) return fail("uidがありません");
     const me = await currentUser();
+    if (!(await isAdmin(me))) return denied();
     if (me?.id === uid) return fail("自分のアカウントは消せません");
     const { error } = await admin().auth.admin.deleteUser(uid);
     if (error) return fail(error.message);

@@ -30,6 +30,14 @@ export default function HomePage() {
   const [page, setPage] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // アカウント管理のボタンは管理者にだけ出す
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((j) => setIsAdmin(!!j.admin))
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,9 +130,11 @@ export default function HomePage() {
                   }}
                 />
                 <TimeTreeButton onDone={() => setReloadKey((k) => k + 1)} />
-                <Link href="/users" className="btn-glass h-8 w-8 p-0" aria-label="アカウント">
-                  {Icon.person()}
-                </Link>
+                {isAdmin && (
+                  <Link href="/users" className="btn-glass h-8 w-8 p-0" aria-label="アカウント">
+                    {Icon.person()}
+                  </Link>
+                )}
                 <Link href="/applicants/new" className="btn-primary h-8 w-8 p-0" aria-label="追加">
                   {Icon.plus("h-5 w-5")}
                 </Link>
