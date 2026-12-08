@@ -97,6 +97,37 @@ function appOptions_(rule) {
   return null;
 }
 
+// 応募日の列を下から見て、days日より古い日付が5行続いた所の次の行番号を返す（年なしの M/D は直近の過去の日付とみなす）
+function appRecentStart_(sh, col, last, days) {
+  const n = Math.min(last - 1, 3000);
+  const top = last - n + 1;
+  const vals = sh.getRange(top, col, n, 1).getValues();
+  const now = new Date();
+  const limit = now.getTime() - days * 86400000;
+  let start = top, old = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    const v = vals[i][0];
+    let t = null;
+    if (v instanceof Date) t = v.getTime();
+    else {
+      const m = /^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})/.exec(String(v));
+      if (m) {
+        let dt = new Date(m[1] ? Number(m[1]) : now.getFullYear(), Number(m[2]) - 1, Number(m[3]));
+        if (!m[1] && dt.getTime() > now.getTime() + 86400000) dt = new Date(now.getFullYear() - 1, Number(m[2]) - 1, Number(m[3]));
+        t = dt.getTime();
+      }
+    }
+    if (t === null) continue; // 日付のない行（メモ欄など）は飛ばす
+    if (t < limit) {
+      if (++old >= 5) break;
+    } else {
+      old = 0;
+      start = top + i; // 3ヶ月以内で一番上の行
+    }
+  }
+  return Math.max(2, start);
+}
+
 function appCheck_(d) {
   const t0 = Date.now();
   const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
@@ -104,9 +135,11 @@ function appCheck_(d) {
   if (last < 2) return { hits: [] };
   const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
   const C = appCols_(sh, head);
+  // 調べるのは応募日が3ヶ月以内の行だけ（下から見て、3ヶ月より古い日付が続いたらそこで止める）
+  const from = appRecentStart_(sh, C.date, last, 92);
   // 照合に使う列（名前・カナ・電話）だけを生の値で読む＝速い。表示用の行と文字色は当たった行だけあとで読む
   const c0 = Math.min(C.name, C.kana, C.phone), c1 = Math.max(C.name, C.kana, C.phone);
-  const keys = sh.getRange(2, c0, last - 1, c1 - c0 + 1).getValues();
+  const keys = sh.getRange(from, c0, last - from + 1, c1 - c0 + 1).getValues();
 
   const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
   const age = String(d.age || ""), res = appName_(d.residence);
@@ -117,15 +150,16 @@ function appCheck_(d) {
     if (name && appName_(k[C.name - c0]) === name) m.push("名前");
     if (kana && appKata_(k[C.kana - c0]) === kana) m.push("カナ");
     if (!m.length || hits.length >= 20) return; // 詳細を読むのは20件まで
-    const r = sh.getRange(i + 2, 1, 1, APP_WIDTH).getDisplayValues()[0];
+    const rowNo = i + from;
+    const r = sh.getRange(rowNo, 1, 1, APP_WIDTH).getDisplayValues()[0];
     if (age && String(r[C.age - 1]) === age) m.push("年齢");
     if (res && r[C.residence - 1] && appName_(r[C.residence - 1]) === res) m.push("住まい");
     const reds = [];
-    sh.getRange(i + 2, 1, 1, APP_WIDTH).getFontColors()[0].forEach((c, j) => {
+    sh.getRange(rowNo, 1, 1, APP_WIDTH).getFontColors()[0].forEach((c, j) => {
       if (appIsRed_(c) && r[j] !== "") reds.push(head[j] || "列" + (j + 1));
     });
     hits.push({
-      row: i + 2,
+      row: rowNo,
       name: r[C.name - 1],
       phone: r[C.phone - 1],
       info: [r[C.date - 1], r[C.source - 1], r[C.job - 1], r[C.st - 1], r[C.staff - 1], r[C.memo - 1]]
