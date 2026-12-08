@@ -57,7 +57,8 @@ export function smsLink(phone: string | null | undefined, body: string): string 
 export function ttTitle(p: P, fire = false): string {
   // 必ずカタカナ（ひらがなは変換）
   const kana = (p.name_kana ?? "").replace(/[\s　]+/g, "").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
-  return `${fire ? "🔥" : ""}${company(p)}　${kana || displayName(p)}　(${p.age ?? ""})`;
+  // 冒頭に(仮)、会社名・名前・年齢の間はスペースなし
+  return `(仮)${fire ? "🔥" : ""}${company(p)}${kana || displayName(p).replace(/\s+/g, "")}(${p.age ?? ""})`;
 }
 // 週5以上なら🔥
 export const isFire = (p: P) => Number((p.days_per_week ?? "").normalize("NFKC").match(/\d/)?.[0] ?? 0) >= 5;

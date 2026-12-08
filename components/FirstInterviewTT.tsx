@@ -72,7 +72,7 @@ export default function FirstInterviewTT({ a, onDone }: { a: Applicant; onDone: 
             <div className="glass overflow-hidden rounded-2.5xl">
               <div className="px-4 pb-2 pt-4 text-center">
                 <p className="text-[13px] text-label2">一次面談をTimeTreeに登録</p>
-                <p className="mt-1 truncate text-[17px] font-semibold">{ttTitle(a as never).replace(/　/g, " ")}</p>
+                <p className="mt-1 truncate text-[17px] font-semibold">{ttTitle(a as never)}</p>
               </div>
               <label className="row flex min-h-[48px] items-center gap-3 px-4">
                 <span className="text-[15px]">日時</span>
