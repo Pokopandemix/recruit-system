@@ -511,16 +511,21 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
 
         {/* 当日の状況（押すとすぐ保存） */}
         <div className="space-y-2 rounded-2xl bg-fill/[0.06] p-3">
-          <a
-            href={smsLink(a.phone, sms)}
-            onClick={remind}
-            className={`press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
-          >
-            朝のリマインドSMSを送る
-          </a>
-          <p className="text-center text-[12px] text-label2">
-            {a.ob_remind_at ? `リマインド済み ${new Date(a.ob_remind_at).toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}` : "まだ送っていません"}
-          </p>
+          <div className="flex gap-2">
+            <a
+              href={smsLink(a.phone, sms)}
+              onClick={remind}
+              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
+            >
+              SMS
+            </a>
+            <button
+              onClick={() => upd({ ob_remind_at: a.ob_remind_at ? null : new Date().toISOString() }).catch(() => {})}
+              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold ${a.ob_remind_at ? "bg-ios-blue text-white" : "bg-fill/[0.12] text-label"}`}
+            >
+              {a.ob_remind_at ? `✓ リマインド済 ${new Date(a.ob_remind_at).toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" })}` : "リマインド済"}
+            </button>
+          </div>
           {lab("返信")}
           <div className="flex flex-wrap gap-1.5">
             {REPLY.map((o) => (
