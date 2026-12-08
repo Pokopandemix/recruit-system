@@ -20,7 +20,8 @@ async function compute(req: Request): Promise<Response> {
     const [all, labels] = await Promise.all([ttEvents(s, cal) as Promise<Raw[]>, ttGrayLabel(s, cal).catch(() => ({ gray: null, all: [] }))]);
     const ob = ttObLabels(labels.all as never);
     const now = Date.now();
-    const win = all.filter((e) => !e.all_day && ms(e.start_at) > now - 14 * 864e5 && ms(e.start_at) < now + 45 * 864e5);
+    const every = new URL(req.url).searchParams.has("all"); // 過去分もすべて（スプシ整備用）
+    const win = all.filter((e) => !e.all_day && (every || (ms(e.start_at) > now - 14 * 864e5 && ms(e.start_at) < now + 45 * 864e5)));
     if (debug)
       return Response.json(
         win
