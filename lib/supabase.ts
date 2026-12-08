@@ -1,9 +1,15 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-export const supabase = createClient(url, anonKey);
+// 画面（ブラウザ）：ログインした人として読み書き（ログイン情報はクッキーに保存）
+// サーバー：管理用の鍵で読み書き（APIはmiddlewareでログイン確認済み）。鍵はブラウザには出ない
+export const supabase: SupabaseClient =
+  typeof window !== "undefined"
+    ? createBrowserClient(url, anonKey)
+    : createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY || anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 // 進捗チェック（進んだ順）
 export const STEPS = [

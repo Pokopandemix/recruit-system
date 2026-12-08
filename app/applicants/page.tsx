@@ -122,6 +122,9 @@ export default function HomePage() {
                   }}
                 />
                 <TimeTreeButton onDone={() => setReloadKey((k) => k + 1)} />
+                <Link href="/users" className="btn-glass h-8 w-8 p-0" aria-label="アカウント">
+                  {Icon.person()}
+                </Link>
                 <Link href="/applicants/new" className="btn-primary h-8 w-8 p-0" aria-label="追加">
                   {Icon.plus("h-5 w-5")}
                 </Link>

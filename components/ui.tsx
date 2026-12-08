@@ -28,6 +28,7 @@ export const Icon = {
   xmark: (c?: string) => <I d="M6 6l12 12M18 6L6 18" className={c} />,
   pause: (c?: string) => <I d="M9 5v14M15 5v14" className={c} />,
   warn: (c?: string) => <I d="M12 4l9 16H3zM12 10v4m0 3v.01" className={c} />,
+  person: (c?: string) => <I d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5" className={c ?? "h-4 w-4"} />,
   trash: (c?: string) => <I d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" className={c} />,
 };
 
@@ -72,6 +73,7 @@ export function TabBar() {
     { href: "/ob", label: "OB", icon: Icon.ob, on: path.startsWith("/ob") },
     { href: "/applicants", label: "採用管理", icon: Icon.people, on: !/^\/(entry|calls|ob)/.test(path) },
   ];
+  if (path === "/login") return null; // ログイン画面ではタブを出さない
   return (
     <nav
       className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-all duration-500 ease-spring ${
