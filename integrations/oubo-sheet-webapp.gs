@@ -130,16 +130,25 @@ function appRecentStart_(sh, col, last, days) {
 
 function appCheck_(d) {
   const t0 = Date.now();
-  const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+  const T = {}; // どこに時間がかかっているか（ミリ秒）
+  const lap = (k) => (T[k] = Date.now() - t0);
+  const ss = SpreadsheetApp.getActive();
+  lap("open");
+  const sh = ss.getSheetByName(APP_TAB);
+  lap("sheet");
   const last = sh.getLastRow();
+  lap("lastRow");
   if (last < 2) return { hits: [] };
   const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
+  lap("head");
   const C = appCols_(sh, head);
   // 調べるのは応募日が3ヶ月以内の行だけ（下から見て、3ヶ月より古い日付が続いたらそこで止める）
   const from = appRecentStart_(sh, C.date, last, 92);
+  lap("dates");
   // 照合に使う列（名前・カナ・電話）だけを生の値で読む＝速い。表示用の行と文字色は当たった行だけあとで読む
   const c0 = Math.min(C.name, C.kana, C.phone), c1 = Math.max(C.name, C.kana, C.phone);
   const keys = sh.getRange(from, c0, last - from + 1, c1 - c0 + 1).getValues();
+  lap("keys");
 
   const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
   const age = String(d.age || ""), res = appName_(d.residence);
@@ -170,7 +179,8 @@ function appCheck_(d) {
     });
   });
   hits.sort((a, b) => b.matches.length - a.matches.length);
-  return { hits: hits.slice(0, 20), ms: Date.now() - t0 };
+  lap("hits");
+  return { hits: hits.slice(0, 20), ms: Date.now() - t0, rows: last - from + 1, t: T };
 }
 
 function appAppend_(d) {
