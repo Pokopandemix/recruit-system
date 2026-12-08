@@ -175,3 +175,24 @@ export function Collapsible({ title, open, onToggle, children }: { title: string
     </section>
   );
 }
+
+// 名前の右に（年齢）と性別マーク（女=赤 ♀ / 男=青 ♂）
+export function AgeGender({ age, gender }: { age?: string | null; gender?: string | null }) {
+  const g = /女/.test(gender ?? "") ? "f" : /男/.test(gender ?? "") ? "m" : null;
+  if (!age && !g) return null;
+  return (
+    <span className="ml-1 inline-flex items-center gap-1 align-[1px] font-normal">
+      {age && <span className="text-[13px] text-label2">({age})</span>}
+      {g && (
+        <span
+          aria-label={g === "f" ? "女性" : "男性"}
+          className={`inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[13px] font-bold leading-none text-white ${
+            g === "f" ? "bg-ios-red" : "bg-accent"
+          }`}
+        >
+          {g === "f" ? "♀" : "♂"}
+        </span>
+      )}
+    </span>
+  );
+}
