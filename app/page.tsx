@@ -33,30 +33,56 @@ export default function HomePage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    let query = supabase
-      .from("applicants")
-      .select("*", { count: "exact" })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-    const f = searchFilter(q);
-    if (f) query = query.or(f);
-    query = query.eq("pass_first", true);
-    if (stage !== "all") query = query.eq("stage", stage);
     const cutoff = new Date(Date.now() - HOLD_DAYS * 86400000).toISOString();
-    if (state === "active") query = query.eq("active", true);
-    if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
-    if (state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
-    if (state === "ended") query = query.eq("active", false);
-    // 一次通過（まだ来社前）の人を一番上に
-    query = query.order("visited", { ascending: true, nullsFirst: true });
-    // 要確認（保留が長い人）を上に
-    if (state === "active" || state === "hold")
-      query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
-    query = query.order("updated_at", { ascending: false });
-    const { data, error, count } = await query;
-    if (error) setError(`読み込みエラー: ${error.message}`);
+    // 絞り込み条件と並び順（group: first=一次通過だけ / rest=それ以外 / all=指定ステータス）
+    const make = (group: "first" | "rest" | "all", head = false) => {
+      let query = supabase.from("applicants").select("*", { count: "exact", head });
+      const f = searchFilter(q);
+      if (f) query = query.or(f);
+      query = query.eq("pass_first", true);
+      if (group === "all" && stage !== "all") query = query.eq("stage", stage);
+      if (group === "first") query = query.eq("stage", "一次通過");
+      if (group === "rest") query = query.or("stage.is.null,stage.neq.一次通過");
+      if (state === "active") query = query.eq("active", true);
+      if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
+      if (state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
+      if (state === "ended") query = query.eq("active", false);
+      // 要確認（保留が長い人）を上に
+      if (state === "active" || state === "hold")
+        query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
+      return query.order("updated_at", { ascending: false });
+    };
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE; // exclusive
+    let rows: Applicant[] = [];
+    let count = 0;
+    let err: string | null = null;
+    if (stage !== "all") {
+      const r = await make("all").range(from, to - 1);
+      if (r.error) err = r.error.message;
+      rows = (r.data ?? []) as Applicant[];
+      count = r.count ?? 0;
+    } else {
+      // 一次通過を一番上、そのあとに他のステータス
+      const c = await make("first", true);
+      if (c.error) err = c.error.message;
+      const n1 = c.count ?? 0;
+      if (!err && from < n1) {
+        const r = await make("first").range(from, Math.min(to, n1) - 1);
+        if (r.error) err = r.error.message;
+        rows = (r.data ?? []) as Applicant[];
+      }
+      const r2From = Math.max(0, from - n1);
+      const r2To = to - n1; // exclusive
+      const r2 = !err && r2To > 0 ? await make("rest").range(r2From, r2To - 1) : await make("rest", true);
+      if (r2.error) err = r2.error.message;
+      if (r2To > 0) rows = rows.concat((r2.data ?? []) as Applicant[]);
+      count = n1 + (r2.count ?? 0);
+    }
+    if (err) setError(`読み込みエラー: ${err}`);
     else {
-      setList((data ?? []) as Applicant[]);
-      setTotal(count ?? 0);
+      setList(rows);
+      setTotal(count);
       setError(null);
     }
     setLoading(false);
