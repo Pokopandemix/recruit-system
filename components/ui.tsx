@@ -184,14 +184,22 @@ export function AgeGender({ age, gender }: { age?: string | null; gender?: strin
     <span className="ml-1 inline-flex items-center gap-1 align-[1px] font-normal">
       {age && <span className="text-[13px] text-label2">({age})</span>}
       {g && (
-        <span
+        // トイレ表示のような人型（頭の丸＋三角。男=青の逆三角、女=赤の三角）
+        <svg
+          viewBox="0 0 12 18"
+          className={`h-[16px] w-[11px] ${g === "f" ? "text-[#e5323b]" : "text-[#0a93e8]"}`}
+          role="img"
           aria-label={g === "f" ? "女性" : "男性"}
-          className={`inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[13px] font-bold leading-none text-white ${
-            g === "f" ? "bg-ios-red" : "bg-accent"
-          }`}
         >
-          {g === "f" ? "♀" : "♂"}
-        </span>
+          <circle cx="6" cy="3.2" r="3" fill="currentColor" />
+          <path
+            d={g === "f" ? "M6 8.2 L10.8 16.8 L1.2 16.8 Z" : "M1.2 7.9 L10.8 7.9 L6 16.6 Z"}
+            fill="currentColor"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+        </svg>
       )}
     </span>
   );
