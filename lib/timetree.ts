@@ -141,6 +141,11 @@ function pickLabel(labels: Label[], color: TTColor, gray: Label | null): Label |
   );
 }
 type Label = { id: number | string; name?: string; color?: string };
+// 二次面接のラベル（東京＝黄色・大阪＝紫）
+export function ttObLabels(labels: Label[]): { tokyo: number | null; osaka: number | null } {
+  const id = (l: Label | null) => (l ? Number(l.id) : null);
+  return { tokyo: id(pickLabel(labels, "yellow", null)), osaka: id(pickLabel(labels, "purple", null)) };
+}
 // 配列・{labels:[...]}・{id: {...}} のどの形でも配列にする
 function toLabels(x: unknown): Label[] {
   if (Array.isArray(x)) return x.filter((l) => l && typeof l === "object" && "id" in l) as Label[];
