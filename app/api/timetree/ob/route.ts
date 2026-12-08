@@ -56,6 +56,17 @@ export async function GET(req: Request) {
         const act = byAge.filter((h) => h.active); // 同名なら進行中の人
         hit = byAge.length === 1 ? byAge : act.length === 1 ? act : [];
       }
+      // 見つからなければ「名字の頭3文字＋年齢」で探す（スガワラ/スガハラのような表記ゆれ）
+      if (hit.length !== 1) {
+        const age = /[(（](\d{2})[)）]/.exec((e.title ?? "").normalize("NFKC"))?.[1];
+        const kana = text.match(/[ァ-ヶー]{4,}/g)?.sort((x, y) => y.length - x.length)[0];
+        if (age && kana) {
+          const near = data.filter((p) => p.age === age && normKana(p.name_kana).startsWith(kana.slice(0, 3)));
+          const act = near.filter((p) => p.active);
+          const one = near.length === 1 ? near : act.length === 1 ? act : [];
+          if (one.length === 1) hit = [{ id: one[0].id, age: one[0].age, active: one[0].active }];
+        }
+      }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null };
     });
     return Response.json({ events: out });
