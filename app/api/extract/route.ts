@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { normKana } from "@/lib/supabase";
+import { normKana, normPhone } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -16,7 +16,7 @@ const Entry = z.object({
   gender: z.string().describe("「男」か「女」。書かれていなければ名前から予測して必ずどちらかにする"),
   age: z.string().describe("年齢・数字のみ（書かれていれば）"),
   birth_date: z.string().describe("生年月日を西暦の YYYY-MM-DD で（平成・昭和などは西暦に直す）。書かれていなければ空"),
-  phone: z.string().describe("数字のみ"),
+  phone: z.string().describe("数字のみ。+81 などの国番号は外して0から始まる国内の番号に（例: +81 90-1234-5678 → 09012345678）"),
   email: z.string(),
   address: z.string().describe("住所。書かれている情報をできるだけ詳しく（郵便番号・都道府県・市区町村・番地・建物名まで、わかる範囲すべて）"),
   source: z
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     // 生年月日があれば今日時点の年齢を計算して入れる
     const people = res.parsed_output.people.map(({ birth_date, ...p }) => {
       const age = ageFrom(birth_date);
-      const q = { ...p, name_kana: normKana(p.name_kana) }; // ひらがな→カタカナ・スペースなし
+      const q = { ...p, name_kana: normKana(p.name_kana), phone: normPhone(p.phone) }; // ひらがな→カタカナ・スペースなし
       return age === null ? q : { ...q, age: String(age) };
     });
     return Response.json({ people });

@@ -167,7 +167,9 @@ export const normName = (s?: string | null) => (s ?? "").replace(/[\s\u3000]/g, 
 export const normKana = (s?: string | null) =>
   normName(s).replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 export const normPhone = (s?: string | null) => {
-  const d = (s ?? "").replace(/\D/g, "");
+  let d = (s ?? "").replace(/\D/g, "");
+  // 国番号つき（+81 90-…, 81-70-…）→ 0から始まる国内の番号に
+  if (/^81[1-9]/.test(d) && (d.length === 11 || d.length === 12)) d = "0" + d.slice(2);
   return d.length === 10 && /^[789]/.test(d) ? "0" + d : d;
 };
 
