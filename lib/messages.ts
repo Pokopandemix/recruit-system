@@ -52,10 +52,15 @@ export function obRemindText(p: P & { ob_person?: string | null; meet_type?: str
   const iso = toIsoDateTime(p.second_interview_at);
   const time = iso ? `${Number(iso.slice(11, 13))}:${iso.slice(14, 16)}~` : "〇:〇〇~";
   const zoom = /zoom/i.test(p.meet_type ?? "");
-  return `${name}様、お世話になっております、株式会社${company(p)}の${p.ob_person?.trim() || "〇〇"}です。
+  return `${name}様
+
+お世話になっております、株式会社${company(p)}の${p.ob_person?.trim() || "〇〇"}です。
+
 本日${time}最終面接についてのご連絡です。
+
 ${zoom ? "会場：Zoom（URLは別途お送りします）" : `会場：${VENUE[p.location ?? ""] ?? VENUE["東京"]}`}
-お手数ですが本日のご予定に相違がなければご返信お願いいたします。`;
+
+本日のご予定に相違がなければこちらにご返信お願いいたします。`;
 }
 
 // iPhone は sms:番号&body= 、Android は sms:番号?body=
