@@ -114,8 +114,9 @@ export function PageHeader({ title, back, right }: { title: string; back?: { hre
     io.observe(el);
     return () => io.disconnect();
   }, []);
+  // ひとつの箱にまとめる（ページ側の space-y の余白が中の行ごとに付いて、タブごとに高さがずれるのを防ぐ）
   return (
-    <>
+    <div>
       <div
         className={`glass fixed inset-x-0 top-0 z-20 flex h-12 items-center justify-center rounded-none border-x-0 border-t-0 px-4 pt-[env(safe-area-inset-top)] transition-opacity duration-300 ${
           small ? "opacity-100" : "pointer-events-none opacity-0"
@@ -143,7 +144,7 @@ export function PageHeader({ title, back, right }: { title: string; back?: { hre
       <h1 ref={ref} className="truncate pb-1 text-[32px] font-bold leading-tight tracking-tight">
         {title}
       </h1>
-    </>
+    </div>
   );
 }
 
