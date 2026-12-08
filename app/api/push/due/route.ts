@@ -1,13 +1,18 @@
 import webpush from "web-push";
 import { supabase } from "@/lib/supabase";
 import { fmt } from "@/lib/calls";
+import { waitUntil } from "@vercel/functions";
+import { obCached } from "@/lib/ob-events";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 // 1分おきにスプシのApps Scriptから呼ばれる：時節の10分前になった人を通知
 export async function POST(req: Request) {
   const { token } = (await req.json().catch(() => ({}))) as { token?: string };
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
+  // ついでに5分ごとに面接スケジュール（TimeTree）を温めて、開いたときにすぐ出るように
+  if (new Date().getMinutes() % 5 === 0) waitUntil(obCached().catch(() => {}));
   const { VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY } = process.env;
   if (!VAPID_PRIVATE_KEY || !NEXT_PUBLIC_VAPID_PUBLIC_KEY) return Response.json({ error: "VAPIDキーがありません" }, { status: 500 });
   webpush.setVapidDetails("mailto:noreply@example.com", NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
