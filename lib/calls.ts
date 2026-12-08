@@ -4,6 +4,26 @@ import { supabase, toIsoDate, type Applicant } from "@/lib/supabase";
 export type CallResult = "留守" | "時節" | "繋がった" | "SMS" | "対象外" | "外す" | "メモ";
 export type Call = { id: string; applicant_id: string; at: string; result: CallResult; memo: string | null };
 
+// 応募管理にいる人（一次通過前・一次の日時なし・アーカイブしていない）は、対応中にも入れる
+// 応募管理の一覧と同じ条件（新しい順50人）で見て、対応中に入っていない人だけ入れる。入れた人数を返す
+export async function syncEntryToCalls(): Promise<number> {
+  const { data, error } = await supabase
+    .from("applicants")
+    .select("id,in_call,first_at")
+    .eq("pass_first", false)
+    .eq("active", true)
+    .not("apply_date", "is", null)
+    .neq("apply_date", "")
+    .is("archived_at", null)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) return 0;
+  const ids = (data ?? []).filter((a) => !a.in_call && !a.first_at).map((a) => a.id as string);
+  if (!ids.length) return 0;
+  const { error: e2 } = await supabase.from("applicants").update({ in_call: true }).in("id", ids);
+  return e2 ? 0 : ids.length;
+}
+
 export async function logCall(applicant_id: string, result: CallResult, memo?: string) {
   return supabase.from("calls").insert({ applicant_id, result, memo: memo?.trim() || null });
 }

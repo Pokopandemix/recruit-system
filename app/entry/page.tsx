@@ -557,7 +557,11 @@ function RecentEntries({ reload }: { reload: number }) {
   const archive = async (a: Applicant, on: boolean) => {
     const prev = rows;
     if (on && !q.trim()) setRows(rows.filter((r) => r.id !== a.id));
-    const { error } = await supabase.from("applicants").update({ archived_at: on ? new Date().toISOString() : null }).eq("id", a.id);
+    // 対応中と連動：アーカイブ→対応中からも外す／戻す→対応中にも戻す（一次の日時が入っている人は対応中には戻さない）
+    const { error } = await supabase
+      .from("applicants")
+      .update(on ? { archived_at: new Date().toISOString(), in_call: false, next_call_at: null } : { archived_at: null, in_call: !a.first_at })
+      .eq("id", a.id);
     if (error) {
       setRows(prev);
       alert(/archived_at/.test(error.message) ? "先にSupabaseで 014_archive.sql を実行してください" : error.message);
@@ -566,7 +570,7 @@ function RecentEntries({ reload }: { reload: number }) {
     setTick((t) => t + 1);
     if (on)
       undo.show(`${a.name_kanji || a.name_kana || ""}をアーカイブ`, async () => {
-        await supabase.from("applicants").update({ archived_at: null }).eq("id", a.id);
+        await supabase.from("applicants").update({ archived_at: null, in_call: a.in_call, next_call_at: a.next_call_at }).eq("id", a.id);
         setTick((t) => t + 1);
       });
   };

@@ -9,7 +9,7 @@ import { ImeInput } from "@/components/ImeInput";
 import TimePick from "@/components/TimePick";
 import { supabase, type Applicant } from "@/lib/supabase";
 import { ttNote, ttTitle } from "@/lib/messages";
-import { TEMP_STYLE, fmt, logCall, tempOf, type Call, type Temp } from "@/lib/calls";
+import { TEMP_STYLE, fmt, logCall, syncEntryToCalls, tempOf, type Call, type Temp } from "@/lib/calls";
 import { enablePush, pushState } from "@/lib/push-client";
 
 const COLS =
@@ -31,6 +31,7 @@ export default function CallsPage() {
       .select(COLS)
       .eq("in_call", true)
       .eq("active", true)
+      .is("archived_at", null) // 応募管理でアーカイブした人は出さない（連動）
       .or("pass_first.is.null,pass_first.eq.false") // 一次通過・辞退の人は出さない
       .order("created_at", { ascending: false })
       .limit(300);
@@ -54,6 +55,10 @@ export default function CallsPage() {
 
   useEffect(() => {
     load();
+    // 応募管理にいて対応中にいない人を入れる（入れた人がいたら読み直す）
+    syncEntryToCalls().then((n) => {
+      if (n) load();
+    });
     setPush(pushState());
     // 電話から戻ってきたら結果を聞く
     const back = () => {
@@ -77,14 +82,15 @@ export default function CallsPage() {
   const archive = async (r: Row) => {
     const { a } = r;
     setRows((rs) => rs?.filter((x) => x.a.id !== a.id) ?? rs);
-    const { error } = await supabase.from("applicants").update({ in_call: false, next_call_at: null }).eq("id", a.id);
+    // 応募管理からも消す（アーカイブと連動）
+    const { error } = await supabase.from("applicants").update({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }).eq("id", a.id);
     if (error) {
       alert(error.message);
       return load();
     }
     await logCall(a.id, "外す");
     undo.show(`${a.name_kanji || a.name_kana || ""}を外しました`, async () => {
-      await supabase.from("applicants").update({ in_call: true, next_call_at: a.next_call_at }).eq("id", a.id);
+      await supabase.from("applicants").update({ in_call: true, next_call_at: a.next_call_at, archived_at: null }).eq("id", a.id);
       load();
     });
   };
@@ -305,7 +311,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
   }, "対象外");
   // 状態は変えずに一覧から外すだけ
   const off = () => run(async () => {
-    await upd({ in_call: false, next_call_at: null });
+    await upd({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }); // 応募管理からも消す（連動）
     await logCall(a.id, "外す", memo);
   }, "外す");
   // 繋がった：一次の日時をTimeTreeに入れて、採用管理へ
