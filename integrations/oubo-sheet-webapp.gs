@@ -77,7 +77,8 @@ function appHira_(s) {
   return String(s || "").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 function appPhone_(s) {
-  const d = String(s || "").replace(/\D/g, "");
+  let d = String(s || "").replace(/\D/g, "");
+  if (/^81[1-9]/.test(d) && (d.length === 11 || d.length === 12)) d = "0" + d.slice(2); // +81 → 0始まり
   return d.length === 10 && /^[789]/.test(d) ? "0" + d : d;
 }
 function appIsRed_(hex) {
@@ -128,43 +129,72 @@ function appRecentStart_(sh, col, last, days) {
   return Math.max(2, start);
 }
 
+// 照合用の一覧（3ヶ月以内の行の 行番号・氏名・カナ・電話）を10分だけ覚えておく。スプシを毎回読むと遅いため
+const APP_CACHE_SEC = 600;
+const APP_CACHE_CHUNK = 400;
+function appKeysLoad_(sh) {
+  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
+  const C = appCols_(sh, head);
+  const last = sh.getLastRow();
+  const list = [];
+  if (last >= 2) {
+    // 調べるのは応募日が3ヶ月以内の行だけ
+    const from = appRecentStart_(sh, C.date, last, 92);
+    const c0 = Math.min(C.name, C.kana, C.phone), c1 = Math.max(C.name, C.kana, C.phone);
+    sh.getRange(from, c0, last - from + 1, c1 - c0 + 1).getValues().forEach((k, i) => {
+      const n = appName_(k[C.name - c0]), ka = appKata_(k[C.kana - c0]), ph = appPhone_(k[C.phone - c0]);
+      if (n || ka || ph) list.push([i + from, n, ka, ph]);
+    });
+  }
+  appKeysSave_({ head: head, C: C, list: list });
+  return { head: head, C: C, list: list };
+}
+function appKeysSave_(o) {
+  const cache = CacheService.getScriptCache();
+  const put = { app_meta: JSON.stringify({ head: o.head, C: o.C, n: Math.ceil(o.list.length / APP_CACHE_CHUNK) }) };
+  for (let i = 0; i * APP_CACHE_CHUNK < o.list.length; i++)
+    put["app_keys_" + i] = JSON.stringify(o.list.slice(i * APP_CACHE_CHUNK, (i + 1) * APP_CACHE_CHUNK));
+  cache.putAll(put, APP_CACHE_SEC);
+}
+function appKeysCached_() {
+  const cache = CacheService.getScriptCache();
+  const meta = cache.get("app_meta");
+  if (!meta) return null;
+  const m = JSON.parse(meta);
+  const names = [];
+  for (let i = 0; i < m.n; i++) names.push("app_keys_" + i);
+  const got = cache.getAll(names);
+  let list = [];
+  for (const k of names) {
+    if (!got[k]) return null;
+    list = list.concat(JSON.parse(got[k]));
+  }
+  return { head: m.head, C: m.C, list: list };
+}
+
 function appCheck_(d) {
   const t0 = Date.now();
-  const T = {}; // どこに時間がかかっているか（ミリ秒）
-  const lap = (k) => (T[k] = Date.now() - t0);
-  const ss = SpreadsheetApp.getActive();
-  lap("open");
-  const sh = ss.getSheetByName(APP_TAB);
-  lap("sheet");
-  const last = sh.getLastRow();
-  lap("lastRow");
-  if (last < 2) return { hits: [] };
-  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
-  lap("head");
-  const C = appCols_(sh, head);
-  // 調べるのは応募日が3ヶ月以内の行だけ（下から見て、3ヶ月より古い日付が続いたらそこで止める）
-  const from = appRecentStart_(sh, C.date, last, 92);
-  lap("dates");
-  // 照合に使う列（名前・カナ・電話）だけを生の値で読む＝速い。表示用の行と文字色は当たった行だけあとで読む
-  const c0 = Math.min(C.name, C.kana, C.phone), c1 = Math.max(C.name, C.kana, C.phone);
-  const keys = sh.getRange(from, c0, last - from + 1, c1 - c0 + 1).getValues();
-  lap("keys");
+  let sh = null;
+  const sheet = () => sh || (sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB));
+  const K = appKeysCached_() || appKeysLoad_(sheet());
+  const head = K.head, C = K.C;
 
   const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
   const age = String(d.age || ""), res = appName_(d.residence);
   const hits = [];
-  keys.forEach((k, i) => {
+  K.list.forEach((k) => {
     const m = [];
-    if (phone && appPhone_(k[C.phone - c0]) === phone) m.push("電話");
-    if (name && appName_(k[C.name - c0]) === name) m.push("名前");
-    if (kana && appKata_(k[C.kana - c0]) === kana) m.push("カナ");
+    if (phone && k[3] === phone) m.push("電話");
+    if (name && k[1] === name) m.push("名前");
+    if (kana && k[2] === kana) m.push("カナ");
     if (!m.length || hits.length >= 20) return; // 詳細を読むのは20件まで
-    const rowNo = i + from;
-    const r = sh.getRange(rowNo, 1, 1, APP_WIDTH).getDisplayValues()[0];
+    const rowNo = k[0];
+    const rg = sheet().getRange(rowNo, 1, 1, APP_WIDTH);
+    const r = rg.getDisplayValues()[0];
     if (age && String(r[C.age - 1]) === age) m.push("年齢");
     if (res && r[C.residence - 1] && appName_(r[C.residence - 1]) === res) m.push("住まい");
     const reds = [];
-    sh.getRange(rowNo, 1, 1, APP_WIDTH).getFontColors()[0].forEach((c, j) => {
+    rg.getFontColors()[0].forEach((c, j) => {
       if (appIsRed_(c) && r[j] !== "") reds.push(head[j] || "列" + (j + 1));
     });
     hits.push({
@@ -179,8 +209,7 @@ function appCheck_(d) {
     });
   });
   hits.sort((a, b) => b.matches.length - a.matches.length);
-  lap("hits");
-  return { hits: hits.slice(0, 20), ms: Date.now() - t0, rows: last - from + 1, t: T };
+  return { hits: hits.slice(0, 20), ms: Date.now() - t0, cached: !sh || undefined };
 }
 
 function appAppend_(d) {
@@ -257,6 +286,16 @@ function appAppend_(d) {
 
     // 右側の重複チェック列（Z〜AE）の数式を上の行からコピー
     if (f.some(Boolean)) sh.getRange(row, 26, 1, 6).setFormulasR1C1([f]);
+
+    // 覚えている照合用の一覧にも足す（行を挿入したときは行番号がずれるので作り直し）
+    const K = appKeysCached_();
+    if (K) {
+      if (nextVals.some((x) => x !== "")) CacheService.getScriptCache().remove("app_meta");
+      else {
+        K.list.push([row, appName_(d.name_kanji), appKata_(d.name_kana), appPhone_(d.phone)]);
+        appKeysSave_(K);
+      }
+    }
     return { row: row, ms: Date.now() - t0 };
   } finally {
     lock.releaseLock();
