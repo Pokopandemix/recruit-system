@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { supabase } from "@/lib/supabase";
 
 // ===== アイコン（SF Symbols 風の線画） =====
 const I = ({ d, className = "h-5 w-5" }: { d: string; className?: string }) => (
@@ -20,6 +21,8 @@ export const Icon = {
   plus: (c?: string) => <I d="M12 5v14M5 12h14" className={c ?? "h-4 w-4"} />,
   tray: (c?: string) => <I d="M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5" className={c} />,
   people: (c?: string) => <I d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7.5M22 21c0-3-1.5-5-4-5.7" className={c} />,
+  phone: (c?: string) => <I d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" className={c} />,
+  bell: (c?: string) => <I d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4" className={c} />,
   check: (c?: string) => <I d="M5 12l5 5 9-10" className={c} />,
   xmark: (c?: string) => <I d="M6 6l12 12M18 6L6 18" className={c} />,
   pause: (c?: string) => <I d="M9 5v14M15 5v14" className={c} />,
@@ -46,9 +49,24 @@ export function TabBar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   useEffect(() => setHidden(false), [path]);
+  // 対応中：時節の時刻（10分前から）になった人の数
+  const [due, setDue] = useState(0);
+  useEffect(() => {
+    const load = () =>
+      supabase
+        .from("applicants")
+        .select("id", { count: "exact", head: true })
+        .eq("in_call", true)
+        .lte("next_call_at", new Date(Date.now() + 10 * 60000).toISOString())
+        .then(({ count }) => setDue(count ?? 0));
+    load();
+    const t = setInterval(load, 60000);
+    return () => clearInterval(t);
+  }, [path]);
   const tabs = [
     { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
-    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") },
+    { href: "/calls", label: "対応中", icon: Icon.phone, on: path.startsWith("/calls"), badge: due },
+    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") && !path.startsWith("/calls") },
   ];
   return (
     <nav
@@ -61,12 +79,17 @@ export function TabBar() {
           <Link
             key={t.href}
             href={t.href}
-            className={`press flex min-w-[6.5rem] flex-col items-center rounded-full px-5 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
+            className={`press flex relative min-w-[5.5rem] flex-col items-center rounded-full px-4 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
               t.on ? "bg-fill/[0.16] text-accent" : "text-label2"
             }`}
           >
             {t.icon("h-[22px] w-[22px]")}
             {t.label}
+            {"badge" in t && t.badge ? (
+              <span className="absolute right-3 top-0.5 min-w-[18px] rounded-full bg-ios-red px-1 text-center text-[11px] font-semibold leading-[18px] text-white">
+                {t.badge}
+              </span>
+            ) : null}
           </Link>
         ))}
       </div>

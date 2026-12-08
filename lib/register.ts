@@ -55,7 +55,7 @@ export async function registerEntry(
   const inApp = hits.some((h) => h.where === "アプリ" && sameHit(h));
   const inSheet = hits.some((h) => h.where === "応募管理スプシ" && sameHit(h));
   if (inApp && inSheet) return { done: `${who} はアプリ・スプシとも登録済みです（登録しませんでした）`, hits, sheetErr };
-  const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true };
+  const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true, in_call: true }; // 対応中タブへ
 
   if (!inApp) {
     const payload = Object.fromEntries(

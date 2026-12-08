@@ -118,6 +118,11 @@ export type Applicant = {
   current_status: string | null; // 現在（営業事務・無職・大学3年など）
   sources: string | null;
   created_at: string;
+  in_call: boolean | null; // 対応中タブに出す
+  next_call_at: string | null; // 時節
+  call_notified_at: string | null;
+  sms_talked: boolean | null;
+  first_at: string | null; // 一次の日時
   updated_at: string;
 };
 

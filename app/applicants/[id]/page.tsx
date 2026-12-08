@@ -30,6 +30,7 @@ import {
 import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
+import CallHistory from "@/components/CallHistory";
 import FirstInterviewTT from "@/components/FirstInterviewTT";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
@@ -295,6 +296,8 @@ export default function ApplicantDetailPage() {
       )}
 
       {/* 進捗 */}
+      <CallHistory id={a.id} />
+
       <section>
         <h2 className="section-title">進捗</h2>
         <div className="card p-4">

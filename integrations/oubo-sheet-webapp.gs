@@ -375,3 +375,24 @@ function appPasserAuth() {
   const sh = appPasserSheet_();
   Logger.log("OK: " + sh.getName() + " " + sh.getLastRow() + "行");
 }
+
+// ===== 対応中：時節の10分前通知（1分おきにアプリへ知らせる） =====
+const APP_URL = "https://recruit-system-two.vercel.app";
+
+// 最初に1回だけ実行（1分おきのトリガーを作る）
+function installCallTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === "callPushTick")
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("callPushTick").timeBased().everyMinutes(1).create();
+}
+
+function callPushTick() {
+  const token = PropertiesService.getScriptProperties().getProperty("APP_TOKEN");
+  UrlFetchApp.fetch(APP_URL + "/api/push/due", {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({ token: token }),
+    muteHttpExceptions: true,
+  });
+}
