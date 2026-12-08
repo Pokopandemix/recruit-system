@@ -58,6 +58,8 @@ export function TabBar() {
         .from("applicants")
         .select("id", { count: "exact", head: true })
         .eq("in_call", true)
+        .eq("active", true)
+        .or("pass_first.is.null,pass_first.eq.false") // 一覧と同じ条件
         .lte("next_call_at", new Date(Date.now() + 10 * 60000).toISOString())
         .then(({ count }) => setDue(count ?? 0));
     load();
