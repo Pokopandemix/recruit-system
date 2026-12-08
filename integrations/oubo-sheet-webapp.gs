@@ -11,8 +11,8 @@ const APP_TAB = "Antrace";
 const APP_WIDTH = 14; // 読み取る列数（A〜N）
 
 // 1行目の見出しから列を探す（見つからなければ既定の列）
-function appCols_(sh) {
-  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0].map((h) => String(h).trim());
+function appCols_(sh, headRow) {
+  const head = (headRow || sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0]).map((h) => String(h).trim());
   const find = (names, def) => {
     for (const n of names) {
       const i = head.findIndex((h) => h === n || h.indexOf(n) === 0);
@@ -98,14 +98,15 @@ function appOptions_(rule) {
 }
 
 function appCheck_(d) {
+  const t0 = Date.now();
   const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
-  const C = appCols_(sh);
-  const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
-  const n = sh.getLastRow() - 1;
-  if (n < 1) return { hits: [] };
-  const range = sh.getRange(2, 1, n, APP_WIDTH);
-  const vals = range.getDisplayValues();
-  const colors = range.getFontColors();
+  const last = sh.getLastRow();
+  if (last < 2) return { hits: [] };
+  // 見出し＋全行を1回で読む（文字色は当たった行だけあとで読む＝速い）
+  const all = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+  const head = all[0];
+  const C = appCols_(sh, head);
+  const vals = all.slice(1);
 
   const name = appName_(d.name_kanji), kana = appKata_(d.name_kana), phone = appPhone_(d.phone);
   const age = String(d.age || ""), res = appName_(d.residence);
@@ -119,7 +120,7 @@ function appCheck_(d) {
     if (age && String(r[C.age - 1]) === age) m.push("年齢");
     if (res && r[C.residence - 1] && appName_(r[C.residence - 1]) === res) m.push("住まい");
     const reds = [];
-    colors[i].forEach((c, j) => {
+    sh.getRange(i + 2, 1, 1, APP_WIDTH).getFontColors()[0].forEach((c, j) => {
       if (appIsRed_(c) && r[j] !== "") reds.push(head[j] || "列" + (j + 1));
     });
     hits.push({
@@ -134,16 +135,17 @@ function appCheck_(d) {
     });
   });
   hits.sort((a, b) => b.matches.length - a.matches.length);
-  return { hits: hits.slice(0, 20) };
+  return { hits: hits.slice(0, 20), ms: Date.now() - t0 };
 }
 
 function appAppend_(d) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    const t0 = Date.now();
     const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
-    const C = appCols_(sh);
     const LABELS_ = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
+    const C = appCols_(sh, LABELS_);
     // 最後の「応募日が入っている行」の次に書く（下のメモ欄は動かさない）
     const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getDisplayValues();
     let last = 1;
@@ -153,6 +155,9 @@ function appAppend_(d) {
     const row = last + 1;
     const nextVals = sh.getRange(row, 1, 1, APP_WIDTH).getDisplayValues()[0];
     if (nextVals.some((v) => v !== "")) sh.insertRowAfter(last);
+
+    // 右側の重複チェック列（Z〜AE）の数式は書き込む前に読む（書いた後に読むと再計算待ちで遅い）
+    const f = sh.getRange(last, 26, 1, 6).getFormulasR1C1()[0];
 
     const extra = [];
     const v = new Array(APP_WIDTH).fill("");
@@ -206,9 +211,8 @@ function appAppend_(d) {
     sh.getRange(row, 1, 1, APP_WIDTH).setValues([v]);
 
     // 右側の重複チェック列（Z〜AE）の数式を上の行からコピー
-    const f = sh.getRange(last, 26, 1, 6).getFormulasR1C1()[0];
     if (f.some(Boolean)) sh.getRange(row, 26, 1, 6).setFormulasR1C1([f]);
-    return { row: row };
+    return { row: row, ms: Date.now() - t0 };
   } finally {
     lock.releaseLock();
   }
