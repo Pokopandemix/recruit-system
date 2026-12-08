@@ -36,7 +36,13 @@ async function addTT(f: EntryData, start: number): Promise<{ ok: boolean; text: 
   }
 }
 
-export async function registerEntry(f: EntryData, start: number, known?: { hits: Hit[]; sheetErr: string | null }): Promise<RegisterResult> {
+// exclude：対象外の理由（あればアプリは不採用・スプシのSTは対象外・TimeTreeなし）
+export async function registerEntry(
+  f: EntryData,
+  start: number,
+  known?: { hits: Hit[]; sheetErr: string | null },
+  exclude?: string | null
+): Promise<RegisterResult> {
   const who = f.name_kanji || f.name_kana || "";
   // 画面で確認済みならその結果を使う（スプシの確認は遅いので）
   let hits: Hit[], sheetErr: string | null;
@@ -49,16 +55,17 @@ export async function registerEntry(f: EntryData, start: number, known?: { hits:
   const inApp = hits.some((h) => h.where === "アプリ" && sameHit(h));
   const inSheet = hits.some((h) => h.where === "応募管理スプシ" && sameHit(h));
   if (inApp && inSheet) return { done: `${who} はアプリ・スプシとも登録済みです（登録しませんでした）`, hits, sheetErr };
+  const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true };
 
   if (!inApp) {
     const payload = Object.fromEntries(
       Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
     );
-    const { error } = await supabase.from("applicants").insert({ ...payload, stage: "応募", active: true, sources: "応募管理アプリ" });
+    const { error } = await supabase.from("applicants").insert({ ...payload, stage: "応募", ...ng, sources: "応募管理アプリ" });
     if (error) return { done: "", error: error.message, hits, sheetErr };
   }
-  const appNote = inApp ? "アプリは登録済み" : "アプリに登録しました";
-  const isNew = !inApp && !inSheet; // TimeTreeは、アプリにもスプシにも無かった新しい人だけ
+  const appNote = inApp ? "アプリは登録済み" : exclude ? `対象外（${exclude}）でアプリに不採用登録` : "アプリに登録しました";
+  const isNew = !inApp && !inSheet && !exclude; // TimeTreeは、アプリにもスプシにも無かった新しい人だけ
 
   const sheetJob = (async () => {
     if (inSheet) return "・スプシは登録済み";
@@ -78,6 +85,7 @@ export async function registerEntry(f: EntryData, start: number, known?: { hits:
           start_available: "",
           visit_at: "",
           impression: "",
+          st: exclude ? "対象外" : "",
         },
       });
       return j.error ? `・スプシ追記失敗: ${j.error}` : `・スプシ${j.row}行目に追記`;

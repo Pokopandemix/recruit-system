@@ -248,6 +248,7 @@ function appAppend_(d) {
     set(C.phone, d.phone);
     set(C.area, d.location);
     set(C.residence, d.residence);
+    set(C.st, d.st); // 対象外など
 
     // プルダウン（入力規則）のある列は、選択肢に合う値に寄せる。合わなければ空にしてメモへ
     const rules = sh.getRange(row, 1, 1, APP_WIDTH).getDataValidations()[0];

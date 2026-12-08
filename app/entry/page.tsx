@@ -8,7 +8,7 @@ import FieldList from "@/components/FieldList";
 import { AgeGender, Icon, PageHeader } from "@/components/ui";
 import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
-import { findInApp, sameHit, type Hit } from "@/lib/dup";
+import { autoExclude, findInApp, sameHit, type Hit } from "@/lib/dup";
 import {
   supabase,
   ENTRY_FIELDS,
@@ -206,7 +206,8 @@ export default function EntryPage() {
   }
 
   // 登録ボタン：サーバーに頼んで最後まで進めてもらう（アプリを閉じても・別サイトを開いても止まらない）
-  async function register(card: Card, slot = 0) {
+  async function register(card: Card, slot = 0, manualExclude = false) {
+    const exclude = autoExclude(card.f) ?? (manualExclude ? "手動" : null);
     const f = card.f;
     if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
       patch(card.key, { error: "名前（漢字かカナ）は必須です" });
@@ -221,6 +222,7 @@ export default function EntryPage() {
         body: JSON.stringify({
           f,
           start: slotStart(slot),
+          exclude,
           known: card.checked ? { hits: card.hits, sheetErr: card.sheetErr ?? null } : undefined,
         }),
       });
@@ -336,6 +338,7 @@ export default function EntryPage() {
           onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false })}
           onCheck={() => check(c)}
           onRegister={() => register(c)}
+          onExclude={() => register(c, 0, true)}
           onMerge={(to) => mergeInto(c, to)}
           onRemove={() => setCards((cs) => cs.filter((o) => o.key !== c.key))}
           onRetryTT={async () => {
@@ -366,6 +369,7 @@ function EntryCard({
   onChange,
   onCheck,
   onRegister,
+  onExclude,
   onMerge,
   onRemove,
   onRetryTT,
@@ -376,11 +380,13 @@ function EntryCard({
   onChange: (k: keyof EntryData, v: string) => void;
   onCheck: () => void;
   onRegister: () => void;
+  onExclude: () => void;
   onMerge: (to: number) => void;
   onRemove: () => void;
   onRetryTT: () => void;
 }) {
   const dup = c.hits.length > 0;
+  const auto = autoExclude(c.f);
   if (c.done)
     return (
       <div className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
@@ -493,9 +499,21 @@ function EntryCard({
       {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 
       <div className="flex justify-end gap-2">
-        <button onClick={onRegister} disabled={c.saving} className="btn bg-accent px-6 text-white">
-          {c.saving ? "登録中…" : c.checking ? "確認中…" : "登録"}
-        </button>
+        {auto ? (
+          // 36歳以上・英語の名前は無条件で対象外
+          <button onClick={onRegister} disabled={c.saving} className="btn bg-ios-red px-6 text-white">
+            {c.saving ? "登録中…" : `対象外（${auto}）で登録`}
+          </button>
+        ) : (
+          <>
+            <button onClick={onExclude} disabled={c.saving} className="btn bg-fill/[0.15] px-5 text-ios-red">
+              対象外
+            </button>
+            <button onClick={onRegister} disabled={c.saving} className="btn bg-accent px-6 text-white">
+              {c.saving ? "登録中…" : c.checking ? "確認中…" : "登録"}
+            </button>
+          </>
+        )}
       </div>
     </section>
   );

@@ -51,4 +51,13 @@ export async function findInApp(f: EntryData): Promise<Hit[]> {
 }
 
 // 同じ人とみなす：電話一致、または2項目以上一致（名前だけ一致は別人かもしれないので登録する）
+// 無条件で対象外：36歳以上・英語の名前
+export function autoExclude(f: EntryData): string | null {
+  const age = Number((f.age ?? "").normalize("NFKC").match(/\d+/)?.[0] ?? 0);
+  if (age >= 36) return "36歳以上";
+  const n = (f.name_kanji || f.name_kana || "").normalize("NFKC");
+  if (/[A-Za-z]/.test(n) && !/[ぁ-んァ-ヶ一-龠々]/.test(n)) return "英語の名前";
+  return null;
+}
+
 export const sameHit = (h: Hit) => h.matches.includes("電話") || h.matches.length >= 2;
