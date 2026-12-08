@@ -8,6 +8,7 @@ import FieldList from "@/components/FieldList";
 import { AgeGender, Icon, PageHeader } from "@/components/ui";
 import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
+import { findInApp, sameHit, type Hit } from "@/lib/dup";
 import {
   supabase,
   ENTRY_FIELDS,
@@ -19,9 +20,6 @@ import {
   COMPANIES,
   ENTRY_AREAS,
   fitOption,
-  normName,
-  normKana,
-  normPhone,
   searchFilter,
   type Applicant,
   type EntryData,
@@ -30,16 +28,7 @@ import {
   areaDot,
 } from "@/lib/supabase";
 
-type Hit = {
-  where: "アプリ" | "応募管理スプシ";
-  id?: string;
-  row?: number;
-  name: string;
-  phone?: string;
-  info?: string;
-  matches: string[];
-  reds?: string[];
-};
+
 
 // 画像を長辺1568px（AI側の上限）のJPEGに縮小してbase64化（送信を軽く・速く）
 async function toJpeg(file: File): Promise<{ media_type: "image/jpeg"; data: string; url: string }> {
@@ -58,43 +47,6 @@ function today() {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-async function findInApp(f: EntryData): Promise<Hit[]> {
-  const ors: string[] = [];
-  const phone = normPhone(f.phone);
-  if (phone) ors.push(`phone.eq.${phone}`);
-  const n = normName(f.name_kanji);
-  if (n) ors.push(`name_kanji.ilike.*${[...n].join("*")}*`);
-  const k = normKana(f.name_kana);
-  if (k) {
-    ors.push(`name_kana.ilike.*${[...k].join("*")}*`);
-    const hira = k.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-    ors.push(`name_kana.ilike.*${[...hira].join("*")}*`);
-  }
-  if (!ors.length) return [];
-  const { data } = await supabase
-    .from("applicants")
-    .select("id,name_kanji,name_kana,phone,age,residence,stage,active,end_type,source,apply_date")
-    .or(ors.join(","))
-    .limit(30);
-  return ((data ?? []) as Applicant[])
-    .map((a) => {
-      const m: string[] = [];
-      if (phone && normPhone(a.phone) === phone) m.push("電話");
-      if (n && normName(a.name_kanji) === n) m.push("名前");
-      if (k && normKana(a.name_kana) === k) m.push("カナ");
-      if (m.length && f.age && a.age === f.age) m.push("年齢");
-      if (m.length && f.residence && a.residence && normName(a.residence) === normName(f.residence)) m.push("住まい");
-      return {
-        where: "アプリ" as const,
-        id: a.id,
-        name: a.name_kanji,
-        phone: a.phone ?? "",
-        info: [a.stage, a.active ? "" : endLabel(a), a.source].filter(Boolean).join(" / "),
-        matches: m,
-      };
-    })
-    .filter((h) => h.matches.length);
-}
 
 type Card = {
   key: number;
@@ -130,6 +82,7 @@ async function addToTimeTree(f: EntryData, slot: number): Promise<{ ok: boolean;
   }
 }
 
+const STORE = "entry-cards-v1";
 let seq = 1;
 const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
   key: seq++,
@@ -147,6 +100,39 @@ export default function EntryPage() {
   const [bulk, setBulk] = useState(false);
   const [reload, setReload] = useState(0);
   const [hint, setHint] = useState(""); // 読み取りへのひとこと指示（例：全部スポジョバ）
+
+  // 入力中・登録中のカードを端末に保存（タブ移動・ブラウザバック・アプリを閉じても戻せる）
+  const restored = useRef(false);
+  useEffect(() => {
+    restored.current = true;
+    let saved: Card[] = [];
+    try {
+      saved = JSON.parse(localStorage.getItem(STORE) ?? "[]");
+    } catch {}
+    if (!saved.length) return;
+    seq = Math.max(seq, ...saved.map((c) => c.key + 1));
+    setCards(saved.map((c) => ({ ...c, thumbs: c.thumbs ?? [], checking: false })));
+    // 登録中のまま閉じたカード：アプリに入ったか確かめる
+    for (const c of saved.filter((c) => c.saving))
+      findInApp(c.f).then((hits) => {
+        const ok = hits.some(sameHit);
+        patch(c.key, ok
+          ? { saving: false, done: `${c.f.name_kanji || c.f.name_kana}：登録済み（閉じている間に完了）` }
+          : { saving: false, error: "登録が完了していない可能性があります。もう一度「登録」を押してください" });
+        setReload((r) => r + 1);
+      });
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    const keep = cards.filter((c) => !c.done && (!isBlank(c) || c.thumbs.length)); // 登録済みは下の一覧にあるので残さない
+    try {
+      localStorage.setItem(STORE, JSON.stringify(keep));
+    } catch {
+      try {
+        localStorage.setItem(STORE, JSON.stringify(keep.map((c) => ({ ...c, thumbs: [] })))); // 容量オーバーなら画像なしで
+      } catch {}
+    }
+  }, [cards]);
 
   const patch = (key: number, p: Partial<Card>) =>
     setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...p } : c)));
@@ -220,87 +206,46 @@ export default function EntryPage() {
     return { hits, sheetErr };
   }
 
-  const sheetQueue = useRef<Promise<void>>(Promise.resolve());
-
-  // 登録ボタン：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録する
+  // 登録ボタン：サーバーに頼んで最後まで進めてもらう（アプリを閉じても・別サイトを開いても止まらない）
   async function register(card: Card, slot = 0) {
     const f = card.f;
     if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
       patch(card.key, { error: "名前（漢字かカナ）は必須です" });
       return;
     }
-    patch(card.key, { saving: true, error: undefined });
-    const { hits, sheetErr } = card.checked ? { hits: card.hits, sheetErr: card.sheetErr ?? null } : await check(card);
-    // 同じ人とみなす：電話一致、または2項目以上一致（名前だけ一致は別人かもしれないので登録する）
-    const same = (h: Hit) => h.matches.includes("電話") || h.matches.length >= 2;
-    const inApp = hits.some((h) => h.where === "アプリ" && same(h));
-    const inSheet = hits.some((h) => h.where === "応募管理スプシ" && same(h));
-    const who = f.name_kanji || f.name_kana;
-    if (inApp && inSheet) {
-      patch(card.key, { saving: false, done: `${who} はアプリ・スプシとも登録済みです（登録しませんでした）` });
-      return;
-    }
-    if (!inApp) {
-      const payload = Object.fromEntries(
-        Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
-      );
-      const { error } = await supabase
-        .from("applicants")
-        .insert({ ...payload, stage: "応募", active: true, sources: "応募管理アプリ" });
-      if (error) {
-        patch(card.key, { saving: false, error: error.message });
-        return;
-      }
-      setReload((r) => r + 1);
-    }
-    const appNote = inApp ? "アプリは登録済み" : "アプリに登録しました";
-    // TimeTreeは、アプリにもスプシにも無かった新しい人だけ
-    const isNew = !inApp && !inSheet;
-    if (isNew) addToTimeTree(f, slot).then((tt) => patch(card.key, { tt: tt.text, ttFailed: !tt.ok }));
-    if (inSheet || sheetErr) {
-      const sheetNote = inSheet ? "・スプシは登録済み" : `・スプシ未確認のため追記していません（${sheetErr}）`;
-      patch(card.key, { saving: false, done: `${who}：${appNote}${sheetNote}`, tt: isNew ? "TimeTree登録中…" : undefined });
-      return;
-    }
-    // スプシ・TimeTreeは裏で続ける（待たない）
-    patch(card.key, { saving: false, done: `${who}：${appNote}（スプシ追記中…）`, tt: isNew ? "TimeTree登録中…" : undefined, ttFailed: false });
-    sheetQueue.current = sheetQueue.current.then(async () => {
-      let sheetNote = "";
-      try {
-        const res = await fetch("/api/sheet", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          // スプシのメモ欄には書かない（メモになる項目は送らない）
-          body: JSON.stringify({
-            action: "append",
-            data: {
-              ...f,
-              phone: normPhone(f.phone),
-              name_kana: normKana(f.name_kana),
-              memo: "",
-              days_per_week: "",
-              job: "",
-              other_applications: "",
-              start_available: "",
-              visit_at: "",
-              impression: "",
-            },
-          }),
+    patch(card.key, { saving: true, error: undefined, done: undefined });
+    try {
+      const res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: JSON.stringify(f).length < 50000, // ページを離れても送信を続ける
+        body: JSON.stringify({
+          f,
+          start: slotStart(slot),
+          known: card.checked ? { hits: card.hits, sheetErr: card.sheetErr ?? null } : undefined,
+        }),
+      });
+      const j = await res.json();
+      if (j.error) patch(card.key, { saving: false, error: j.error });
+      else
+        patch(card.key, {
+          saving: false,
+          done: j.done,
+          tt: j.tt,
+          ttFailed: j.ttFailed,
+          ...(j.hits ? { hits: j.hits, checked: true, sheetErr: j.sheetErr } : {}),
         });
-        const j = await res.json();
-        sheetNote = j.error ? `（スプシ追記失敗: ${j.error}）` : `・スプシ${j.row}行目に追記`;
-      } catch {
-        sheetNote = "（スプシ追記失敗）";
-      }
-      patch(card.key, { done: `${who}：${appNote}${sheetNote.replace(/^・?/, "・")}` });
-    });
+    } catch {
+      // 画面を離れて通信が切れただけなら、サーバー側では続いている
+      patch(card.key, { saving: false, error: "結果を受け取れませんでした（登録は裏で進んでいる可能性があります。下の一覧で確認してください）" });
+    }
+    setReload((r) => r + 1);
   }
 
-  // まとめて登録（スプシの行がずれないよう1人ずつ順番に）
+  // まとめて登録（同時に送る。TimeTreeは10分ずつずらす）
   async function registerAll() {
     setBulk(true);
-    let i = 0;
-    for (const c of cards.filter((c) => !c.done)) await register(c, i++);
+    await Promise.all(cards.filter((c) => !c.done && !c.saving).map((c, i) => register(c, i)));
     setBulk(false);
   }
 
