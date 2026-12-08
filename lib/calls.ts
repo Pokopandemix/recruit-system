@@ -28,6 +28,8 @@ export function daysSinceApply(a: Pick<Applicant, "apply_date" | "created_at">, 
 
 // 上から見て最初に当てはまったもの
 export function tempOf(a: Applicant, calls: Call[], now = Date.now()): { temp: Temp; why: string } {
+  // 手で選んだ温度感が最優先
+  if (a.temp_manual === "熱い" || a.temp_manual === "普通" || a.temp_manual === "微妙") return { temp: a.temp_manual, why: "手動で設定" };
   const days = daysSinceApply(a, now);
   const rusu = calls.filter((c) => c.result === "留守");
   if (a.sms_talked || calls.some((c) => c.result === "SMS")) return { temp: "熱い", why: "SMSでやり取りあり" };

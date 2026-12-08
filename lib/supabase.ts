@@ -123,6 +123,7 @@ export type Applicant = {
   call_notified_at: string | null;
   sms_talked: boolean | null;
   first_at: string | null; // 一次の日時
+  temp_manual: string | null; // 手で選んだ温度感
   updated_at: string;
 };
 

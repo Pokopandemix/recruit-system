@@ -11,7 +11,7 @@ import { TEMP_STYLE, fmt, logCall, tempOf, type Call, type Temp } from "@/lib/ca
 import { enablePush, pushState } from "@/lib/push-client";
 
 const COLS =
-  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active";
+  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual";
 const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたら結果を聞く）
 
 type Row = { a: Applicant; calls: Call[]; temp: Temp; why: string; rusu: number };
@@ -127,7 +127,7 @@ export default function CallsPage() {
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
 
       {scheduled.length > 0 && <Section title="時節" rows={scheduled} onOpen={setSheet} />}
-      {toCall.length > 0 && <Section title="かける" rows={toCall} onOpen={setSheet} />}
+      {toCall.length > 0 && <Section title="時節なし" rows={toCall} onOpen={setSheet} />}
       {rows && !scheduled.length && !toCall.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
 
       {sheetRow &&
@@ -135,6 +135,7 @@ export default function CallsPage() {
           <ResultSheet
             r={sheetRow}
             onClose={() => setSheet(null)}
+            onSaved={load}
             onDone={() => {
               setSheet(null);
               load();
@@ -167,8 +168,11 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const last = r.calls[0];
   return (
     <li className="row flex items-center gap-3 py-2.5 pl-3 pr-3">
-      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>{r.temp}</span>
+      {/* 温度感を押すと結果・温度の記録、名前を押すと詳細 */}
+      <button onClick={onOpen} aria-label="記録" className={`press shrink-0 rounded-md px-1.5 py-1 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>
+        {r.temp}
+      </button>
+      <Link href={`/applicants/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-medium">
             {a.name_kanji || a.name_kana}
@@ -187,6 +191,9 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
             {last && ` · 最終 ${fmt(last.at)}`}
           </span>
         </span>
+      </Link>
+      <button onClick={onOpen} className="press shrink-0 rounded-full bg-fill/[0.12] px-3 py-2 text-[13px] font-semibold text-accent">
+        記録
       </button>
       <a
         href={`tel:${(a.phone ?? "").replace(/[^\d+]/g, "")}`}
@@ -232,7 +239,7 @@ function TimePick({ value, onChange }: { value: string; onChange: (v: string) =>
   );
 }
 
-function ResultSheet({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
+function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => void; onDone: () => void; onSaved: () => Promise<unknown> }) {
   const { a } = r;
   const [mode, setMode] = useState<"" | "時節" | "繋がった">("");
   const [at, setAt] = useState(() => localIso(new Date(Math.ceil((Date.now() + 3600000) / 600000) * 600000)));
@@ -307,6 +314,29 @@ function ResultSheet({ r, onClose, onDone }: { r: Row; onClose: () => void; onDo
           {r.rusu > 0 && ` · 留守${r.rusu}回`}
           {r.calls[0] && ` · 最終 ${fmt(r.calls[0].at)} ${r.calls[0].result}`}
         </p>
+
+        {/* 温度感を手で選ぶ（もう一度押すと自動に戻す） */}
+        <div className="flex items-center gap-2">
+          <span className="text-[12px] text-label2">温度感</span>
+          {(["熱い", "普通", "微妙"] as const).map((t) => (
+            <button
+              key={t}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await upd({ temp_manual: a.temp_manual === t ? null : t }).catch((e) => setErr(e.message));
+                await onSaved();
+                setBusy(false);
+              }}
+              className={`press rounded-full px-3 py-1 text-[13px] font-semibold ${
+                a.temp_manual === t ? TEMP_STYLE[t].chip : r.temp === t ? "bg-fill/[0.2] text-label" : "bg-fill/[0.08] text-label2"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+          <span className="text-[11px] text-label3">{a.temp_manual ? "手動" : "自動"}</span>
+        </div>
 
         {mode === "" && (
           <div className="grid grid-cols-2 gap-2">
