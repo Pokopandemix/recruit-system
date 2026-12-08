@@ -1,7 +1,7 @@
 // 対応中（コール管理）：履歴・温度感
 import { supabase, toIsoDate, type Applicant } from "@/lib/supabase";
 
-export type CallResult = "留守" | "時節" | "繋がった" | "SMS" | "対象外" | "外す";
+export type CallResult = "留守" | "時節" | "繋がった" | "SMS" | "対象外" | "外す" | "メモ";
 export type Call = { id: string; applicant_id: string; at: string; result: CallResult; memo: string | null };
 
 export async function logCall(applicant_id: string, result: CallResult, memo?: string) {

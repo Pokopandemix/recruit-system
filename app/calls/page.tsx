@@ -263,6 +263,18 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
     const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
     if (error) throw new Error(error.message);
   };
+  // メモだけ残す（閉じたときも、書きかけがあれば自動で保存）
+  const saveMemo = async () => {
+    if (!memo.trim()) return;
+    const { error } = await logCall(a.id, "メモ", memo);
+    if (error) return setErr(error.message);
+    setMemo("");
+    await onSaved();
+  };
+  const close = async () => {
+    if (memo.trim()) await saveMemo();
+    onClose();
+  };
 
   const rusu = () => run(async () => {
     await logCall(a.id, "留守", memo);
@@ -303,7 +315,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
   const big = "press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-3 text-[15px] font-semibold text-white disabled:opacity-50";
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <button aria-label="閉じる" onClick={onClose} className="animate-fade-in absolute inset-0 bg-black/30" />
+      <button aria-label="閉じる" onClick={close} className="animate-fade-in absolute inset-0 bg-black/30" />
       <div className="glass animate-sheet-up relative w-full max-w-md space-y-3 rounded-2.5xl p-4">
         <div className="flex items-center gap-2">
           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>{r.temp}</span>
@@ -312,7 +324,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
             <AgeGender age={a.age} gender={a.gender} />
             <Co a={a} />
           </Link>
-          <button onClick={onClose} className="text-[15px] text-accent">
+          <button onClick={close} className="text-[15px] text-accent">
             閉じる
           </button>
         </div>
@@ -395,12 +407,19 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
           </div>
         )}
 
-        <ImeInput
-          value={memo}
-          onValue={setMemo}
-          placeholder="メモ（任意）"
-          className="w-full rounded-xl bg-fill/[0.12] px-3 py-2 text-[15px] outline-none placeholder:text-label3"
-        />
+        <div className="flex gap-2">
+          <ImeInput
+            value={memo}
+            onValue={setMemo}
+            placeholder="メモ（任意）"
+            className="min-w-0 flex-1 rounded-xl bg-fill/[0.12] px-3 py-2 text-[15px] outline-none placeholder:text-label3"
+          />
+          {memo.trim() && (
+            <button disabled={busy} onClick={saveMemo} className="btn-primary shrink-0 px-4 py-2">
+              保存
+            </button>
+          )}
+        </div>
         {mode && (
           <button onClick={() => setMode("")} className="w-full text-center text-[14px] text-accent">
             戻る
