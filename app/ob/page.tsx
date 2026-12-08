@@ -125,8 +125,8 @@ export default function ObPage() {
   today0.setHours(0, 0, 0, 0);
   const t0 = today0.getTime();
   const groups: [string, Row[]][] = [
-    ["今日", shown.filter((r) => r.t >= t0 && r.t < t0 + 86400000)],
-    ["これから", shown.filter((r) => r.t >= t0 + 86400000)],
+    ["本日", shown.filter((r) => r.t >= t0 && r.t < t0 + 86400000)],
+    ["明日以降", shown.filter((r) => r.t >= t0 + 86400000)],
     ["結果待ち", shown.filter((r) => r.t < t0)],
   ];
   const editRow = rows?.find((r) => r.a.id === edit && !r.ext) ?? null;
