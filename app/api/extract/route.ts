@@ -13,7 +13,8 @@ const Entry = z.object({
   name_kanji: z.string().describe("漢字の氏名。漢字表記がなければ空"),
   name_kana: z.string().describe("カタカナの氏名"),
   gender: z.string(),
-  age: z.string().describe("数字のみ"),
+  age: z.string().describe("年齢・数字のみ（書かれていれば）"),
+  birth_date: z.string().describe("生年月日を西暦の YYYY-MM-DD で（平成・昭和などは西暦に直す）。書かれていなければ空"),
   phone: z.string().describe("数字のみ"),
   email: z.string(),
   address: z.string().describe("住所。書かれている情報をできるだけ詳しく（郵便番号・都道府県・市区町村・番地・建物名まで、わかる範囲すべて）"),
@@ -39,6 +40,18 @@ const Result = z.object({
     })
   ),
 });
+
+// "YYYY-MM-DD" → 日本時間の今日時点の満年齢
+function ageFrom(birth: string): number | null {
+  const m = /^(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(birth.trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const now = new Date(Date.now() + 9 * 3600000);
+  const [ty, tm, td] = [now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate()];
+  let age = ty - y;
+  if (tm < mo || (tm === mo && td < d)) age--;
+  return age >= 10 && age <= 100 ? age : null;
+}
 
 type Img = { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
 
@@ -83,7 +96,12 @@ export async function POST(req: Request) {
     if (res.stop_reason === "refusal" || !res.parsed_output) {
       return Response.json({ error: "読み取れませんでした" }, { status: 422 });
     }
-    return Response.json({ people: res.parsed_output.people });
+    // 生年月日があれば今日時点の年齢を計算して入れる
+    const people = res.parsed_output.people.map(({ birth_date, ...p }) => {
+      const age = ageFrom(birth_date);
+      return age === null ? p : { ...p, age: String(age) };
+    });
+    return Response.json({ people });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) {
       return Response.json({ error: "APIキーが正しくありません" }, { status: 500 });
