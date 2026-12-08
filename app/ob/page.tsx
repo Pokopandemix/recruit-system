@@ -50,13 +50,23 @@ export default function ObPage() {
   });
 
   // 二次面接の予定はTimeTreeから（アプリの人とつないで）
+  // 前回の結果を端末に保存しておき、開いた瞬間に表示 → 裏で最新に更新
   const [events, setEvents] = useState<Ev[] | null>(null);
-  const loadTT = useCallback(async () => {
+  useEffect(() => {
     try {
-      const res = await fetch("/api/timetree/ob");
+      const c = JSON.parse(localStorage.getItem("ob-events") ?? "null");
+      if (c) setEvents((cur) => cur ?? c);
+    } catch {}
+  }, []);
+  const loadTT = useCallback(async (fresh = false) => {
+    try {
+      const res = await fetch(fresh ? `/api/timetree/ob?fresh=${Date.now()}` : "/api/timetree/ob");
       const j = await res.json();
       if (j.error) throw new Error(j.error);
       setEvents(j.events);
+      try {
+        localStorage.setItem("ob-events", JSON.stringify(j.events));
+      } catch {}
     } catch (e) {
       setErr(`TimeTreeを読めませんでした: ${(e as Error).message}`);
     }
@@ -83,7 +93,7 @@ export default function ObPage() {
 
   useEffect(() => {
     loadTT();
-    const t = setInterval(loadTT, 5 * 60000); // TimeTreeは5分ごと
+    const t = setInterval(() => loadTT(), 5 * 60000); // TimeTreeは5分ごと
     return () => clearInterval(t);
   }, [loadTT]);
 
@@ -145,7 +155,7 @@ export default function ObPage() {
         active: true,
         sources: "TimeTree",
       })
-      .then(({ error }) => (error ? alert(error.message) : loadTT()));
+      .then(({ error }) => (error ? alert(error.message) : loadTT(true)));
   }, [edit, rows, loadTT]);
 
   return (

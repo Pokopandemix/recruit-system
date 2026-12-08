@@ -69,7 +69,8 @@ export async function GET(req: Request) {
       }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null };
     });
-    return Response.json({ events: out });
+    // CDNに置いておき、すぐ返す（裏で最新を取り直す）
+    return Response.json({ events: out }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=3600" } });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
