@@ -19,13 +19,16 @@ const VISIT = ["来社", "来社なし", "辞退", "リスケ"];
 const DONE_OF: Record<string, string> = { 来社: "実施", 来社なし: "未実施", 辞退: "辞退", リスケ: "リスケ" };
 const PASS = ["〇", "✕"];
 
-type Row = { a: Applicant; t: number; ext?: boolean }; // ext: アプリに見つからないTimeTreeの予定
-type Ev = { uuid: string; title: string; start: number; applicant_id: string | null };
+type Row = { a: Applicant; t: number; ext?: boolean; area?: string }; // ext: アプリに見つからないTimeTreeの予定
+type Ev = { uuid: string; title: string; start: number; area?: string; applicant_id: string | null };
 
 const GOOD = ["クローズ", "○", "来社", "返信あり"];
 const BAD = ["アンクロ", "×", "来社なし", "辞退"];
 const resColor = (v?: string | null) =>
   !v ? "" : GOOD.includes(v) ? "bg-ios-green text-white" : BAD.includes(v) ? "bg-ios-red text-white" : "bg-ios-orange text-white";
+// TimeTreeと同じ色：東京＝黄色・大阪＝紫
+const AREA_COLOR: Record<string, string> = { 東京: "#e6a700", 大阪: "#8e44ec" };
+const areaOf = (r: Row) => r.area || r.a.location || "";
 const closeLabel = (v?: string | null) => (v === "クローズ" ? "採用" : v === "アンクロ" ? "不採用" : v);
 
 function when(t: number) {
@@ -72,7 +75,7 @@ export default function ObPage() {
     for (const e of events) {
       const a = e.applicant_id ? map.get(e.applicant_id) : undefined;
       if (a && (a.pass_notified || a.pass_contact === "〇")) continue; // 合格連絡済みは採用管理へ
-      out.push(a ? { a, t: e.start } : { a: { id: `tt-${e.uuid}`, name_kanji: e.title } as Applicant, t: e.start, ext: true });
+      out.push(a ? { a, t: e.start, area: e.area } : { a: { id: `tt-${e.uuid}`, name_kanji: e.title } as Applicant, t: e.start, ext: true, area: e.area });
     }
     setRows(out.sort((x, y) => x.t - y.t));
     setErr(null);
@@ -237,9 +240,12 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
                   {new Date(t).getDate()}
                 </span>
                 <span className="flex h-1.5 gap-0.5">
-                  {Array.from({ length: Math.min(n, 3) }).map((_, k) => (
-                    <span key={k} className="h-1.5 w-1.5 rounded-full bg-accent" />
-                  ))}
+                  {rows
+                    .filter((r) => r.t >= t && r.t < t + DAY)
+                    .slice(0, 4)
+                    .map((r, k) => (
+                      <span key={k} className="h-1.5 w-1.5 rounded-full" style={{ background: AREA_COLOR[areaOf(r)] ?? "#8e8e93" }} />
+                    ))}
                 </span>
               </button>
             );
@@ -253,15 +259,15 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
       </div>
 
       {/* 1日のタイムライン */}
-      <div className="card relative overflow-hidden" style={{ height: (H1 - H0) * PX + 12 }}>
+      <div className="card relative overflow-hidden" style={{ height: (H1 - H0) * PX + 28 }}>
         {Array.from({ length: H1 - H0 }, (_, i) => (
-          <div key={i} className="absolute inset-x-0 flex items-start" style={{ top: i * PX + 6 }}>
+          <div key={i} className="absolute inset-x-0 flex items-start" style={{ top: i * PX + 16 }}>
             <span className="w-11 shrink-0 -translate-y-1/2 pr-1 text-right text-[11px] text-label3">{H0 + i}:00</span>
             <span className="h-px flex-1 bg-[rgb(var(--sep)/0.2)]" />
           </div>
         ))}
         {day === today && nowTop > 0 && nowTop < (H1 - H0) * PX && (
-          <div className="absolute inset-x-0 z-10 flex items-center" style={{ top: nowTop + 6 }}>
+          <div className="absolute inset-x-0 z-10 flex items-center" style={{ top: nowTop + 16 }}>
             <span className="ml-9 h-2 w-2 -translate-y-px rounded-full bg-ios-red" />
             <span className="h-[1.5px] flex-1 bg-ios-red" />
           </div>
@@ -272,23 +278,29 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
           const a = r.a;
           const res = closeLabel(a.close_result) || a.ob_result;
           const v = a.ob_visit;
-          const tone = r.ext
-            ? "border-label3 border-dashed bg-transparent"
-            : v === "来社" ? "border-ios-green bg-ios-green/15" : v === "辞退" || v === "来社なし" ? "border-ios-red bg-ios-red/12" : v === "リスケ" ? "border-ios-orange bg-ios-orange/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
+          const c = AREA_COLOR[areaOf(r)] ?? "#8e8e93";
+          const faded = r.ext || v === "辞退" || v === "来社なし";
           return (
             <button
               key={a.id}
               onClick={() => !r.ext && onEdit(a.id)}
-              className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left ${tone}`}
-              style={{ top: top + 7, height: PX - 3, left: `calc(2.9rem + (100% - 3.2rem) * ${col / cols})`, width: `calc((100% - 3.2rem) / ${cols} - 3px)` }}
+              className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left ${r.ext ? "border-dashed" : ""} ${faded ? "opacity-50" : ""}`}
+              style={{ borderLeftColor: c, background: `${c}22`, top: top + 17, height: PX - 3, left: `calc(2.9rem + (100% - 3.2rem) * ${col / cols})`, width: `calc((100% - 3.2rem) / ${cols} - 3px)` }}
             >
-              <span className="block truncate text-[13px] font-semibold leading-tight">
-                {a.name_kanji || a.name_kana}
-                <AgeGender age={a.age} gender={a.gender} />
+              <span className="flex items-center gap-1 truncate text-[13px] font-semibold leading-tight">
+                <span className="shrink-0 rounded px-1 text-[10px] font-bold text-white" style={{ background: c }}>
+                  {areaOf(r) || "?"}
+                </span>
+                <span className="truncate">
+                  {a.name_kanji || a.name_kana}
+                  <AgeGender age={a.age} gender={a.gender} />
+                </span>
+                {badge(v)}
               </span>
               <span className="block truncate text-[11px] leading-tight text-label2">
                 {`${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`}
-                {` ${statusText(a)}`}
+                {a.ob_remind_at ? " リマインド済" : ""}
+                {a.ob_reply ? ` ${a.ob_reply}` : ""}
                 {a.ob_person && ` OB:${a.ob_person}`}
                 {a.close_person && ` クロ:${a.close_person}`}
                 {res && ` ${res}`}
@@ -326,7 +338,10 @@ function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
           {when(r.t)}
           {a.meet_type && <span className="ml-1.5 font-normal text-label2">{a.meet_type}</span>}
         </span>
-        <span className="block truncate text-[16px] font-medium">
+        <span className="flex items-center gap-1.5 truncate text-[16px] font-medium">
+          <span className="shrink-0 rounded px-1 text-[11px] font-bold text-white" style={{ background: AREA_COLOR[areaOf(r)] ?? "#8e8e93" }}>
+            {areaOf(r) || "?"}
+          </span>
           {a.name_kanji || a.name_kana}
           <AgeGender age={a.age} gender={a.gender} />
         </span>
