@@ -261,7 +261,7 @@ const F = {
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
-  F.location, F.name_kanji, F.name_kana, F.age, F.phone, F.email, F.address, F.source, F.job_title,
+  F.location, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.email, F.address, F.source, F.job_title,
   F.days_per_week, F.job, F.other_applications, F.start_available, F.second_interview_at, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング

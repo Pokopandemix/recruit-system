@@ -389,7 +389,7 @@ export default function ApplicantDetailPage() {
       {/* ヒアリング */}
       {sections.map(([title, fields], i) => (
         <Collapsible key={title} title={title} open={!!open[i]} onToggle={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}>
-          <FieldList fields={fields} get={(k) => getField(a, k)} set={setText} />
+          <FieldList compact fields={fields} get={(k) => getField(a, k)} set={setText} />
         </Collapsible>
       ))}
 
