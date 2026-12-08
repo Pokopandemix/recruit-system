@@ -42,9 +42,12 @@ export default function FieldList({
             col = wide ? 0 : (col + 1) % 2;
             return { f, wide };
           });
-        })().map(({ f, wide }) => (
+        })().map(({ f, wide }) => {
+          // 日付は×を押しても選択画面が開かないよう label にしない
+          const Box = f.kind === "date" || f.kind === "datetime" ? "div" : "label";
+          return (
           // ラベルを上に、その下に入力ボックス
-          <label key={f.key} className={`block min-w-0 ${wide ? "col-span-2" : ""}`}>
+          <Box key={f.key} className={`block min-w-0 ${wide ? "col-span-2" : ""}`}>
             <span className="mb-0.5 block text-[12px] font-semibold leading-tight text-label2">
               {f.label}
               {required.includes(f.key) && <span className="ml-0.5 text-ios-red">*</span>}
@@ -58,8 +61,9 @@ export default function FieldList({
                 <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} left />
               </span>
             )}
-          </label>
-        ))}
+          </Box>
+          );
+        })}
       </div>
     );
   return (
@@ -119,7 +123,17 @@ function Field({ f, v, on, left = false }: { f: FieldSpec; v: string; on: (v: st
               className={`${dt ? "min-w-[10.5rem]" : "min-w-[7.5rem]"} min-h-[32px] max-w-[200px] rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
             />
             {v && (
-              <button type="button" onClick={() => on("")} className="text-label3" aria-label="クリア">
+              <button
+                type="button"
+                // ラベルの中なので、押したときに日時の選択画面が開いて今の時刻が入らないようにする
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  on("");
+                }}
+                className="text-label3"
+                aria-label="クリア"
+              >
                 ✕
               </button>
             )}
