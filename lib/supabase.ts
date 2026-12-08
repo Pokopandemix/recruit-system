@@ -219,7 +219,7 @@ const ALIASES: Record<string, string> = {
   コールセンター: "コルセン", webデザイン: "WEB", webデザイナー: "WEB",
 };
 export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
-export const OTHER_APPS = ["なし", "あり", "不明"];
+export const OTHER_APPS = [...Array.from({ length: 11 }, (_, i) => String(i)), "10以上"]; // 他社応募の数
 export const GENDERS = ["男", "女"];
 export const COMPANIES = ["Antrace", "universe"];
 export const ENTRY_AREAS = ["大阪", "東京"];
@@ -303,8 +303,10 @@ export function fitOption(v: string | null | undefined, options: readonly string
     if (/あり|有|ある|yes|〇|○/.test(x)) return "あり";
   }
   if (options === OTHER_APPS) {
-    if (/なし|無|ない|no/.test(x)) return "なし";
-    if (/あり|有|社|yes|\d/.test(x)) return "あり";
+    if (/以上|超|多数/.test(x) && /\d/.test(x) && Number(x.match(/\d+/)![0]) >= 10) return "10以上";
+    const d = x.match(/\d+/);
+    if (d) return Number(d[0]) > 10 ? "10以上" : String(Number(d[0]));
+    if (/なし|無|ない|no|ゼロ/.test(x)) return "0";
   }
   const alias = Object.entries(ALIASES).find(([k]) => x.startsWith(n(k)));
   if (alias && options.includes(alias[1])) return alias[1];
