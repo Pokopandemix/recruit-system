@@ -488,20 +488,6 @@ function EntryCard({
           </a>
         ))}
         <span className="ml-auto flex items-center gap-3 text-[13px]">
-          {others.length > 0 && (
-            <select
-              value=""
-              onChange={(e) => e.target.value && onMerge(Number(e.target.value))}
-              className="ios-select bg-transparent text-accent outline-none"
-            >
-              <option value="">別の人とまとめる</option>
-              {others.map((o) => (
-                <option key={o.key} value={o.key}>
-                  → {o.label}
-                </option>
-              ))}
-            </select>
-          )}
           <button onClick={onRemove} className="text-ios-red">
             削除
           </button>
