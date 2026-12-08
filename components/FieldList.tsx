@@ -21,12 +21,46 @@ export default function FieldList({
   get,
   set,
   required = ["name_kanji"],
+  compact = false,
 }: {
   fields: FieldSpec[];
   get: (k: TextKey) => string | null | undefined;
   set: (k: TextKey, v: string) => void;
   required?: TextKey[];
+  compact?: boolean; // 2列に詰めて並べる（ラベルは小さく上に）
 }) {
+  if (compact)
+    return (
+      <div className="card grid grid-cols-2 gap-px bg-[rgb(var(--sep)/0.15)]">
+        {(() => {
+          // 2列の左側で1つだけ余る項目は横いっぱいにする（空きマスを作らない）
+          const isWide = (f: FieldSpec) => f.kind === "textarea" || f.kind === "email" || f.kind === "datetime";
+          let col = 0;
+          return fields.map((f, i) => {
+            let wide = isWide(f);
+            if (!wide && col === 0 && (i === fields.length - 1 || isWide(fields[i + 1]))) wide = true;
+            col = wide ? 0 : (col + 1) % 2;
+            return { f, wide };
+          });
+        })().map(({ f, wide }) => {
+          return (
+            <label key={f.key} className={`block bg-surface px-3 pb-1 pt-1.5 ${wide ? "col-span-2" : ""}`}>
+              <span className="block text-[11px] leading-tight text-label2">
+                {f.label}
+                {required.includes(f.key) && <span className="text-ios-red">*</span>}
+              </span>
+              {f.kind === "textarea" ? (
+                <AutoTextarea value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} />
+              ) : (
+                <span className="flex min-h-[28px] items-center [&_input]:py-0.5 [&_input]:text-left [&_select]:py-0.5 [&_select]:text-left [&_select]:[text-align-last:left]">
+                  <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} left />
+                </span>
+              )}
+            </label>
+          );
+        })}
+      </div>
+    );
   return (
     <div className="card">
       {fields.map((f) =>
@@ -49,7 +83,7 @@ export default function FieldList({
   );
 }
 
-function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void }) {
+function Field({ f, v, on, left = false }: { f: FieldSpec; v: string; on: (v: string) => void; left?: boolean }) {
   switch (f.kind) {
     case "select": {
       const opts = f.options ?? [];
@@ -75,7 +109,7 @@ function Field({ f, v, on }: { f: FieldSpec; v: string; on: (v: string) => void 
       const dt = f.kind === "datetime";
       const iso = dt ? toIsoDateTime(v) : toIsoDate(v);
       return (
-        <span className="flex min-w-0 flex-1 flex-col items-end py-1">
+        <span className={`flex min-w-0 flex-1 flex-col py-1 ${left ? "items-start" : "items-end"}`}>
           <span className="flex min-w-0 max-w-full items-center gap-1.5">
             <input
               type={dt ? "datetime-local" : "date"}

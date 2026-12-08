@@ -508,7 +508,7 @@ function EntryCard({
         </span>
       </div>
 
-      <FieldList fields={ENTRY_FIELDS} get={(k) => getField(c.f, k)} set={onChange} required={["name_kanji", "source"]} />
+      <FieldList compact fields={ENTRY_FIELDS} get={(k) => getField(c.f, k)} set={onChange} required={["name_kanji", "source"]} />
 
       {c.checked && (
         <div className={`animate-fade-up rounded-2xl p-3 text-[14px] ${dup ? "bg-ios-orange/10" : "bg-ios-green/10"}`}>

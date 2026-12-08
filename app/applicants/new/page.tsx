@@ -40,7 +40,7 @@ export default function NewApplicantPage() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} className="space-y-4">
       <PageHeader
         title="求職者を追加"
         back={{ href: "/", label: "採用管理" }}
@@ -53,11 +53,11 @@ export default function NewApplicantPage() {
       {error && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{error}</p>}
       <section>
         <h2 className="section-title">① 一次面談ヒアリング</h2>
-        <FieldList fields={MAIN_FIELDS} get={(k) => f[k]} set={upd} />
+        <FieldList compact fields={MAIN_FIELDS} get={(k) => f[k]} set={upd} />
       </section>
       <section>
         <h2 className="section-title">その他</h2>
-        <FieldList fields={OTHER_FIELDS} get={(k) => f[k]} set={upd} />
+        <FieldList compact fields={OTHER_FIELDS} get={(k) => f[k]} set={upd} />
       </section>
       <button type="submit" disabled={saving} className="btn-primary w-full py-3 text-[17px]">
         {saving ? "保存中…" : "追加する"}
