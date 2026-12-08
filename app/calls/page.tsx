@@ -259,6 +259,11 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
     await upd({ active: false, end_type: "不採用", dropout_reason: "対象外", in_call: false, next_call_at: null });
     await logCall(a.id, "対象外", memo);
   });
+  // 状態は変えずに一覧から外すだけ
+  const off = () => run(async () => {
+    await upd({ in_call: false, next_call_at: null });
+    await logCall(a.id, "外す", memo);
+  });
   // 繋がった：一次の日時をTimeTreeに入れて、採用管理へ
   const first = () => run(async () => {
     const start = new Date(at).getTime();
@@ -335,8 +340,11 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
               SMSやり取り
               <span className="text-[11px] font-normal opacity-90">{a.sms_talked ? "記録済み" : "返信があった"}</span>
             </button>
-            <button disabled={busy} onClick={ng} className="press col-span-2 rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-ios-red">
+            <button disabled={busy} onClick={ng} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-ios-red">
               対象外
+            </button>
+            <button disabled={busy} onClick={off} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-label">
+              対応中から外す
             </button>
           </div>
         )}
