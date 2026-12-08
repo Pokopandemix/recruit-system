@@ -5,9 +5,8 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, PageHeader } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, toIsoDateTime, fromIsoDateTime, type Applicant } from "@/lib/supabase";
+import { supabase, type Applicant } from "@/lib/supabase";
 import { obRemindText, smsLink } from "@/lib/messages";
-import TimePick from "@/components/TimePick";
 
 const COLS =
   "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_remind_at,ob_reply,ob_visit,company,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,active";
@@ -19,9 +18,9 @@ const VISIT = ["来社", "来社なし", "辞退", "リスケ"];
 // 来社の状況 → スプシの「実施/未実施」
 const DONE_OF: Record<string, string> = { 来社: "実施", 来社なし: "未実施", 辞退: "辞退", リスケ: "リスケ" };
 const PASS = ["〇", "✕"];
-const WINDOW_DAYS = 14; // 二次がこれより前の人は出さない（対応中・対応予定だけ）
 
-type Row = { a: Applicant; t: number };
+type Row = { a: Applicant; t: number; ext?: boolean }; // ext: アプリに見つからないTimeTreeの予定
+type Ev = { uuid: string; title: string; start: number; applicant_id: string | null };
 
 const GOOD = ["クローズ", "○", "来社", "返信あり"];
 const BAD = ["アンクロ", "×", "来社なし", "辞退"];
@@ -47,29 +46,43 @@ export default function ObPage() {
     return d.getTime();
   });
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("applicants")
-      .select(COLS)
-      .eq("active", true)
-      .not("second_interview_at", "is", null)
-      .neq("second_interview_at", "")
-      .or("pass_contact.is.null,pass_contact.neq.〇")
-      .limit(500);
-    if (error) return setErr(error.message);
-    const from = new Date();
-    from.setHours(0, 0, 0, 0);
-    from.setDate(from.getDate() - WINDOW_DAYS);
-    setRows(
-      ((data ?? []) as unknown as Applicant[])
-        // 合格連絡済み・昔の取り込みデータ（時刻も応募日もない）は除く
-        .filter((a) => !a.pass_notified && (/\d:\d/.test(a.second_interview_at ?? "") || a.apply_date))
-        .map((a) => ({ a, t: new Date(toIsoDateTime(a.second_interview_at)).getTime() }))
-        .filter((r) => r.t && r.t >= from.getTime())
-        .sort((x, y) => x.t - y.t)
-    );
-    setErr(null);
+  // 二次面接の予定はTimeTreeから（アプリの人とつないで）
+  const [events, setEvents] = useState<Ev[] | null>(null);
+  const loadTT = useCallback(async () => {
+    try {
+      const res = await fetch("/api/timetree/ob");
+      const j = await res.json();
+      if (j.error) throw new Error(j.error);
+      setEvents(j.events);
+    } catch (e) {
+      setErr(`TimeTreeを読めませんでした: ${(e as Error).message}`);
+    }
   }, []);
+
+  const load = useCallback(async () => {
+    if (!events) return;
+    const ids = [...new Set(events.map((e) => e.applicant_id).filter(Boolean))] as string[];
+    const map = new Map<string, Applicant>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await supabase.from("applicants").select(COLS).in("id", ids.slice(i, i + 100));
+      if (error) return setErr(error.message);
+      for (const a of (data ?? []) as unknown as Applicant[]) map.set(a.id, a);
+    }
+    const out: Row[] = [];
+    for (const e of events) {
+      const a = e.applicant_id ? map.get(e.applicant_id) : undefined;
+      if (a && (a.pass_notified || a.pass_contact === "〇")) continue; // 合格連絡済みは採用管理へ
+      out.push(a ? { a, t: e.start } : { a: { id: `tt-${e.uuid}`, name_kanji: e.title } as Applicant, t: e.start, ext: true });
+    }
+    setRows(out.sort((x, y) => x.t - y.t));
+    setErr(null);
+  }, [events]);
+
+  useEffect(() => {
+    loadTT();
+    const t = setInterval(loadTT, 5 * 60000); // TimeTreeは5分ごと
+    return () => clearInterval(t);
+  }, [loadTT]);
 
   // リアルタイム：誰かが更新したらすぐ反映（念のため30秒ごと・画面に戻ったときも）
   useEffect(() => {
@@ -259,12 +272,13 @@ function Calendar({ rows, day, setDay, onEdit }: { rows: Row[]; day: number; set
           const a = r.a;
           const res = closeLabel(a.close_result) || a.ob_result;
           const v = a.ob_visit;
-          const tone =
-            v === "来社" ? "border-ios-green bg-ios-green/15" : v === "辞退" || v === "来社なし" ? "border-ios-red bg-ios-red/12" : v === "リスケ" ? "border-ios-orange bg-ios-orange/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
+          const tone = r.ext
+            ? "border-label3 border-dashed bg-transparent"
+            : v === "来社" ? "border-ios-green bg-ios-green/15" : v === "辞退" || v === "来社なし" ? "border-ios-red bg-ios-red/12" : v === "リスケ" ? "border-ios-orange bg-ios-orange/12" : r.t < Date.now() ? "border-label3 bg-fill/[0.14]" : "border-accent bg-accent/12";
           return (
             <button
               key={a.id}
-              onClick={() => onEdit(a.id)}
+              onClick={() => !r.ext && onEdit(a.id)}
               className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left ${tone}`}
               style={{ top: top + 7, height: PX - 3, left: `calc(2.9rem + (100% - 3.2rem) * ${col / cols})`, width: `calc((100% - 3.2rem) / ${cols} - 3px)` }}
             >
@@ -297,6 +311,14 @@ const badge = (v: string | null | undefined, label = v) =>
 
 function ObRow({ r, onEdit }: { r: Row; onEdit: () => void }) {
   const { a } = r;
+  if (r.ext)
+    return (
+      <li className="row px-4 py-2.5">
+        <span className="block text-[12px] font-semibold text-label2">{when(r.t)}</span>
+        <span className="block truncate text-[15px] text-label2">{a.name_kanji}</span>
+        <span className="text-[11px] text-ios-orange">アプリに同じ名前の人が見つかりません</span>
+      </li>
+    );
   return (
     <li className="row flex items-center gap-3 py-2.5 pl-4 pr-3">
       <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1">
@@ -362,8 +384,6 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [resched, setResched] = useState(false);
-  const [at, setAt] = useState(() => toIsoDateTime(a.second_interview_at) || `${new Date().toISOString().slice(0, 10)}T10:00`);
   const set = (k: keyof Form, v: string | null) => setF((o) => ({ ...o, [k]: v }));
 
   async function run(fn: () => Promise<unknown>, close = false) {
@@ -386,16 +406,9 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
   const status = (k: "ob_reply" | "ob_visit", v: string) =>
     run(async () => {
       const next = a[k] === v ? null : v;
-      if (k === "ob_visit" && next === "リスケ") return setResched(true);
       await upd({ [k]: next, ...(k === "ob_visit" && next === "来社" ? { visited: true } : {}) });
       if (k === "ob_visit") await toSheet(a, { interview_done: next ? DONE_OF[next] : "" });
     });
-  const reschedule = () =>
-    run(async () => {
-      await upd({ second_interview_at: fromIsoDateTime(at), ob_visit: null, ob_reply: null, ob_remind_at: null });
-      await toSheet(a, { interview_done: "リスケ" });
-      setResched(false);
-    }, true);
   const remind = () => upd({ ob_remind_at: new Date().toISOString() }).catch(() => {});
 
   const save = () =>
@@ -477,17 +490,7 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
               </button>
             ))}
           </div>
-          {resched && (
-            <div className="space-y-1.5">
-              {lab("リスケ後の日時")}
-              <div className="flex items-center gap-2">
-                <TimePick value={at} onChange={setAt} />
-                <button disabled={busy || !at} onClick={reschedule} className="btn-primary px-4 py-2">
-                  決定
-                </button>
-              </div>
-            </div>
-          )}
+          {a.ob_visit === "リスケ" && <p className="text-[12px] text-ios-orange">新しい日時はTimeTreeの予定を動かしてください（OBタブに反映されます）</p>}
         </div>
 
         {/* 担当と結果（保存で記録） */}
