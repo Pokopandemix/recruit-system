@@ -93,7 +93,7 @@ export default function UsersPage() {
         <input
           value={f.id}
           onChange={(e) => setF({ ...f, id: e.target.value })}
-          placeholder="ID（英数字。例：nakamura）"
+          placeholder="ID（記号もOK。例：nakamura）"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

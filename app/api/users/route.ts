@@ -1,5 +1,5 @@
 import { admin, currentUser } from "@/lib/admin";
-import { emailToId, idToEmail, ID_RE, PW_MIN } from "@/lib/auth";
+import { emailToId, idToEmail, idError, PW_MIN } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -26,7 +26,8 @@ export async function POST(req: Request) {
   try {
     const { id, password, name } = (await req.json()) as { id?: string; password?: string; name?: string };
     const uid = (id ?? "").trim().toLowerCase();
-    if (!ID_RE.test(uid)) return fail("IDは英数字3〜30文字で（. _ - も可）");
+    const bad = idError(uid);
+    if (bad) return Response.json({ error: bad }, { status: 400 });
     if ((password ?? "").length < PW_MIN) return fail(`パスワードは${PW_MIN}文字以上で`);
     const { error } = await admin().auth.admin.createUser({ email: idToEmail(uid), password, email_confirm: true, user_metadata: { name: name?.trim() || uid } });
     if (error) return fail(/already|exists|registered/i.test(error.message) ? "そのIDはもう使われています" : error.message);
