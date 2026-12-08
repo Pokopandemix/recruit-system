@@ -2,7 +2,7 @@
 
 import { ImeInput } from "@/components/ImeInput";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import {
   supabase,
   STEPS,
@@ -46,6 +46,13 @@ function defaultOpen(a: Applicant): number {
 
 export default function ApplicantDetailPage() {
   const { id } = useParams<{ id: string }>();
+  // どのタブから開いたか（一次通過前の人は応募管理/対応中の中で見る）
+  const path = usePathname();
+  const home = path.startsWith("/entry")
+    ? { href: "/entry", label: "応募管理" }
+    : path.startsWith("/calls")
+      ? { href: "/calls", label: "対応中" }
+      : { href: "/applicants", label: "採用管理" };
   const router = useRouter();
   const toast = useToast();
 
@@ -188,7 +195,7 @@ export default function ApplicantDetailPage() {
   async function remove() {
     if (!a || !confirm("この求職者を削除しますか？")) return;
     await supabase.from("applicants").delete().eq("id", a.id);
-    router.push("/applicants");
+    router.push(home.href);
   }
 
   if (loading)
@@ -225,7 +232,7 @@ export default function ApplicantDetailPage() {
     <div className="space-y-6">
       {toast.node}
       <div>
-        <PageHeader title={a.name_kanji || "（無題）"} back={{ href: "/applicants", label: "採用管理" }} right={
+        <PageHeader title={a.name_kanji || "（無題）"} back={home} right={
             <>
               <StatusBadge a={a} />
               <SmsButton p={a as never} />

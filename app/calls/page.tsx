@@ -195,7 +195,7 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
       <button onClick={onOpen} aria-label="記録" className={`press shrink-0 rounded-md px-1.5 py-1 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>
         {r.temp}
       </button>
-      <Link href={`/applicants/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+      <Link href={`/calls/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-medium">
             {a.name_kanji || a.name_kana}
@@ -329,7 +329,7 @@ function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => v
       <div className="glass animate-sheet-up relative w-full max-w-md space-y-3 rounded-2.5xl p-4">
         <div className="flex items-center gap-2">
           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${TEMP_STYLE[r.temp].chip}`}>{r.temp}</span>
-          <Link href={`/applicants/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
+          <Link href={`/calls/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
             <Co a={a} />

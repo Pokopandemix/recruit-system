@@ -463,7 +463,7 @@ function EntryCard({
                         {h.row ? ` ${h.row}行目` : ""}
                       </span>
                       {h.id ? (
-                        <Link href={`/applicants/${h.id}`} className="font-medium text-accent">
+                        <Link href={`/entry/${h.id}`} className="font-medium text-accent">
                           {h.name}
                         </Link>
                       ) : (
@@ -594,7 +594,7 @@ function RecentEntries({ reload }: { reload: number }) {
               label={a.archived_at ? "戻す" : "アーカイブ"}
               color={a.archived_at ? "#34c759" : "#ff9500"}
             >
-              <Link href={`/applicants/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 hl ${areaRow(a.location)}`}>
+              <Link href={`/entry/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 hl ${areaRow(a.location)}`}>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-medium">
