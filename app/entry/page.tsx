@@ -116,9 +116,8 @@ export default function EntryPage() {
     for (const c of saved.filter((c) => c.saving))
       findInApp(c.f).then((hits) => {
         const ok = hits.some(sameHit);
-        patch(c.key, ok
-          ? { saving: false, done: `${c.f.name_kanji || c.f.name_kana}：登録済み（閉じている間に完了）` }
-          : { saving: false, error: "登録が完了していない可能性があります。もう一度「登録」を押してください" });
+        if (ok) setCards((cs) => cs.filter((o) => o.key !== c.key)); // 完了済みなら何も出さずに消す
+        else patch(c.key, { saving: false, error: "登録が完了していない可能性があります。もう一度「登録」を押してください" });
         setReload((r) => r + 1);
       });
   }, []);
