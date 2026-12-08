@@ -187,7 +187,7 @@ export default function ApplicantDetailPage() {
   async function remove() {
     if (!a || !confirm("この求職者を削除しますか？")) return;
     await supabase.from("applicants").delete().eq("id", a.id);
-    router.push("/");
+    router.push("/applicants");
   }
 
   if (loading)
@@ -224,7 +224,7 @@ export default function ApplicantDetailPage() {
     <div className="space-y-6">
       {toast.node}
       <div>
-        <PageHeader title={a.name_kanji || "（無題）"} back={{ href: "/", label: "採用管理" }} right={
+        <PageHeader title={a.name_kanji || "（無題）"} back={{ href: "/applicants", label: "採用管理" }} right={
             <>
               <StatusBadge a={a} />
               <SmsButton p={a as never} />

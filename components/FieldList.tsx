@@ -31,7 +31,7 @@ export default function FieldList({
 }) {
   if (compact)
     return (
-      <div className="card grid grid-cols-2 gap-px bg-[rgb(var(--sep)/0.15)]">
+      <div className="card grid grid-cols-2 gap-x-2.5 gap-y-2 p-3">
         {(() => {
           // 2列の左側で1つだけ余る項目は横いっぱいにする（空きマスを作らない）
           const isWide = (f: FieldSpec) => f.kind === "textarea" || f.kind === "email" || f.kind === "datetime";
@@ -42,23 +42,24 @@ export default function FieldList({
             col = wide ? 0 : (col + 1) % 2;
             return { f, wide };
           });
-        })().map(({ f, wide }) => {
-          return (
-            <label key={f.key} className={`block bg-surface px-3 pb-1 pt-1.5 ${wide ? "col-span-2" : ""}`}>
-              <span className="block text-[11px] leading-tight text-label2">
-                {f.label}
-                {required.includes(f.key) && <span className="text-ios-red">*</span>}
-              </span>
-              {f.kind === "textarea" ? (
+        })().map(({ f, wide }) => (
+          // ラベルを上に、その下に入力ボックス
+          <label key={f.key} className={`block min-w-0 ${wide ? "col-span-2" : ""}`}>
+            <span className="mb-0.5 block text-[12px] font-semibold leading-tight text-label2">
+              {f.label}
+              {required.includes(f.key) && <span className="ml-0.5 text-ios-red">*</span>}
+            </span>
+            {f.kind === "textarea" ? (
+              <span className="block rounded-lg bg-fill/[0.1] px-2.5 py-1.5 [&_textarea]:mt-0">
                 <AutoTextarea value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} />
-              ) : (
-                <span className="flex min-h-[28px] items-center [&_input]:py-0.5 [&_input]:text-left [&_select]:py-0.5 [&_select]:text-left [&_select]:[text-align-last:left]">
-                  <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} left />
-                </span>
-              )}
-            </label>
-          );
-        })}
+              </span>
+            ) : (
+              <span className="flex min-h-[36px] items-center rounded-lg bg-fill/[0.1] px-2.5 [&_input]:bg-transparent [&_input]:px-0 [&_input]:py-1 [&_input]:text-left [&_select]:py-1 [&_select]:text-left [&_select]:[text-align-last:left]">
+                <Field f={f} v={get(f.key) ?? ""} on={(v) => set(f.key, v)} left />
+              </span>
+            )}
+          </label>
+        ))}
       </div>
     );
   return (

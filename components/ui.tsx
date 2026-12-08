@@ -48,7 +48,7 @@ export function TabBar() {
   useEffect(() => setHidden(false), [path]);
   const tabs = [
     { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
-    { href: "/", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") },
+    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !path.startsWith("/entry") },
   ];
   return (
     <nav

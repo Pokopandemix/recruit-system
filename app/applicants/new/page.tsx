@@ -43,7 +43,7 @@ export default function NewApplicantPage() {
     <form onSubmit={submit} className="space-y-4">
       <PageHeader
         title="求職者を追加"
-        back={{ href: "/", label: "採用管理" }}
+        back={{ href: "/applicants", label: "採用管理" }}
         right={
           <button type="submit" disabled={saving} className="btn-primary">
             {saving ? "保存中…" : "追加"}

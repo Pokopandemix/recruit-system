@@ -299,7 +299,7 @@ export default function EntryPage() {
         <ImeInput
           value={hint}
           onValue={setHint}
-          placeholder="読み取りへの指示（例：全部スポジョバ）"
+          placeholder="読み取りへの指示"
           className="w-full bg-transparent text-[16px] text-label outline-none placeholder:text-label3"
         />
         {hint && (
@@ -549,9 +549,6 @@ function RecentEntries({ reload }: { reload: number }) {
                   <p className="truncate text-[16px] font-medium">
                     {a.name_kanji || a.name_kana}
                     <AgeGender age={a.age} gender={a.gender} />
-                  </p>
-                  <p className="truncate text-[13px] text-label2">
-                    {[a.apply_date, a.location, a.source, a.job_title || a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}
