@@ -17,11 +17,6 @@ const COLS =
 const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたら結果を聞く）
 
 type Row = { a: Applicant; calls: Call[]; rusu: number };
-// 絞り込み：すべて／時節／留守の回数（3は3回以上）
-type Filter = "all" | "時節" | 1 | 2 | 3;
-const FILTERS: Filter[] = ["all", "時節", 1, 2, 3];
-const hit = (r: Row, f: Filter) => (f === "all" ? true : f === "時節" ? !!r.a.next_call_at : f === 3 ? r.rusu >= 3 : r.rusu === f);
-const fLabel = (f: Filter) => (f === "all" ? "すべて" : f === "時節" ? "時節" : f === 3 ? "留守3〜" : `留守${f}`);
 
 // 左の小さな札：時節 ／ 留守N（どちらでもなければ空き）
 function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
@@ -40,7 +35,6 @@ function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
 export default function CallsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [sheet, setSheet] = useState<Row | null>(null);
   const [push, setPush] = useState<string>("");
 
@@ -116,18 +110,15 @@ export default function CallsPage() {
   // 「発信」で戻ってきたときはidだけなので、読み込んだ行に差し替える
   const sheetRow = sheet && rows ? rows.find((r) => r.a.id === sheet.a.id) ?? null : null;
 
-  const { scheduled, toCall, counts } = useMemo(() => {
-    const all = rows ?? [];
-    const counts = new Map(FILTERS.map((f) => [f, all.filter((r) => hit(r, f)).length]));
-    const shown = all.filter((r) => hit(r, filter));
+  const { scheduled, toCall } = useMemo(() => {
+    const shown = rows ?? [];
     return {
-      counts,
       scheduled: shown.filter((r) => r.a.next_call_at).sort((x, y) => +new Date(x.a.next_call_at!) - +new Date(y.a.next_call_at!)),
       toCall: shown
         .filter((r) => !r.a.next_call_at)
         .sort((x, y) => x.rusu - y.rusu || +new Date(y.a.created_at) - +new Date(x.a.created_at)), // 留守が少ない順、同じなら新しい順
     };
-  }, [rows, filter]);
+  }, [rows]);
 
   return (
     <div className="space-y-5">
@@ -150,22 +141,6 @@ export default function CallsPage() {
         <p className="text-[13px] text-label2">通知を使うには、Safariの共有ボタン →「ホーム画面に追加」から開いてください</p>
       )}
 
-      {/* 時節・留守の回数で絞り込み */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`press flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium ${
-              filter === f ? "bg-label text-bg" : "bg-fill/[0.12] text-label"
-            }`}
-          >
-            {f === "時節" && <span className="h-2 w-2 rounded-full bg-accent" />}
-            {typeof f === "number" && <span className="h-2 w-2 rounded-full bg-ios-orange" />}
-            {fLabel(f)} {counts.get(f) ?? ""}
-          </button>
-        ))}
-      </div>
 
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
