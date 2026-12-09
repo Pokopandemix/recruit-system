@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
 import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
-import { obRemindText, smsLink } from "@/lib/messages";
+import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
   "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_remind_at,ob_reply,ob_visit,company,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,active";
@@ -511,7 +511,8 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
     />
   );
   const lab = (t: string) => <p className="mb-1 text-[12px] font-semibold text-label2">{t}</p>;
-  const sms = obRemindText({ ...(a as unknown as Record<string, string>), ob_person: f.ob_person ?? undefined, meet_type: f.meet_type ?? undefined });
+  const passed = f.close_result === "クローズ";
+  const sms = passed ? passThanksText(a as unknown as Parameters<typeof passThanksText>[0]) : obRemindText({ ...(a as unknown as Record<string, string>), ob_person: f.ob_person ?? undefined, meet_type: f.meet_type ?? undefined });
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -539,10 +540,10 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
           <div className="flex gap-2">
             <a
               href={smsLink(a.phone, sms)}
-              onClick={remind}
+              onClick={passed ? undefined : remind}
               className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
             >
-              SMS
+              {passed ? "SMS（採用のお礼）" : "SMS"}
             </a>
             <button
               onClick={() => upd({ ob_remind_at: a.ob_remind_at ? null : new Date().toISOString() }).catch(() => {})}

@@ -63,6 +63,18 @@ ${zoom ? "会場：Zoom（URLは別途お送りします）" : `会場：${VENUE
 本日のご予定に相違がなければこちらにご返信お願いいたします。`;
 }
 
+// 面接で採用（クロ面結果＝クローズ）になった人へのお礼
+export const PASS_SMS_NUMBER = "〇〇〇-〇〇〇〇-〇〇〇〇";
+export function passThanksText(p: P): string {
+  return `${displayName(p) || "〇〇"}様
+
+本日は面接にご参加いただき、ありがとうございました。
+
+今後、採用に関するご連絡は【${PASS_SMS_NUMBER}】より差し上げますので、電話番号のご登録をお願いいたします。
+
+引き続きよろしくお願いいたします。`;
+}
+
 // iPhone は sms:番号&body= 、Android は sms:番号?body=
 export function smsLink(phone: string | null | undefined, body: string): string {
   const ios = typeof navigator !== "undefined" && /iPhone|iPad|Mac/.test(navigator.userAgent);
