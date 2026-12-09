@@ -1,55 +1,86 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CompositionEvent,
+  type FocusEvent,
+  type ForwardedRef,
+  type InputHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 
-// 日本語入力（変換中）を親の再描画で壊さない入力欄。
-// 変換中は手元の値だけを更新し、確定したときに親へ渡す。親の値は入力中でないときだけ反映する。
-function useImeValue(value: string, onValue: (v: string) => void) {
-  const [local, setLocal] = useState(value);
+// 日本語入力（変換）を壊さない入力欄。
+// 打っている間は、アプリから入力欄に一切さわらない（iPhoneは入力欄が書き換わると変換候補が消えて漢字にできなくなるため）。
+// 変換中は親へ渡さず、確定したとき・入力欄を離れたときに渡す。親の値は、入力中でなければ入力欄へ反映する。
+function useIme<T extends HTMLInputElement | HTMLTextAreaElement>(
+  value: string,
+  onValue: (v: string) => void,
+  fwd: ForwardedRef<T>,
+  user: { onBlur?: (e: FocusEvent<T>) => void; onCompositionStart?: (e: CompositionEvent<T>) => void; onCompositionEnd?: (e: CompositionEvent<T>) => void }
+) {
+  const el = useRef<T>(null);
+  useImperativeHandle(fwd, () => el.current as T);
+  const [initial] = useState(value); // 最初の値だけ渡す（以降Reactは入力欄を書き換えない）
   const composing = useRef(false);
-  const focused = useRef(false);
+  const last = useRef(value); // 最後に親とやり取りした値
+  const cb = useRef(onValue);
+  cb.current = onValue;
+
+  // 親の値が（自分の入力以外で）変わったら入力欄へ反映。入力中（カーソルがある間）は触らない
   useEffect(() => {
-    if (!focused.current && !composing.current) setLocal(value);
+    const n = el.current;
+    if (!n || composing.current || value === last.current || document.activeElement === n) return;
+    last.current = value;
+    if (n.value !== value) n.value = value;
   }, [value]);
+
+  const emit = (v: string) => {
+    if (v === last.current) return;
+    last.current = v;
+    cb.current(v);
+  };
   return {
-    value: local,
-    onChange: (e: { target: { value: string } }) => {
-      setLocal(e.target.value);
-      if (!composing.current) onValue(e.target.value);
+    ref: el,
+    defaultValue: initial,
+    onChange: (e: ChangeEvent<T>) => {
+      if (!composing.current && !(e.nativeEvent as InputEvent).isComposing) emit(e.currentTarget.value);
     },
-    onCompositionStart: () => {
+    onCompositionStart: (e: CompositionEvent<T>) => {
       composing.current = true;
+      user.onCompositionStart?.(e);
     },
-    onCompositionEnd: (e: { currentTarget: { value: string } }) => {
+    onCompositionEnd: (e: CompositionEvent<T>) => {
       composing.current = false;
-      setLocal(e.currentTarget.value);
-      onValue(e.currentTarget.value);
+      emit(e.currentTarget.value);
+      user.onCompositionEnd?.(e);
     },
-    onFocus: () => {
-      focused.current = true;
-    },
-    onBlur: (e: { target: { value: string } }) => {
-      focused.current = false;
+    onBlur: (e: FocusEvent<T>) => {
       composing.current = false;
-      if (e.target.value !== value) onValue(e.target.value);
+      emit(e.currentTarget.value);
+      user.onBlur?.(e);
     },
   };
 }
 
-type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange"> & {
   value: string;
   onValue: (v: string) => void;
 };
 export const ImeInput = forwardRef<HTMLInputElement, InputProps>(function ImeInput({ value, onValue, ...rest }, ref) {
-  const h = useImeValue(value, onValue);
-  return <input ref={ref} {...rest} {...h} />;
+  const h = useIme<HTMLInputElement>(value, onValue, ref, rest);
+  return <input {...rest} {...h} />;
 });
 
-type AreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+type AreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "defaultValue" | "onChange"> & {
   value: string;
   onValue: (v: string) => void;
 };
 export const ImeTextarea = forwardRef<HTMLTextAreaElement, AreaProps>(function ImeTextarea({ value, onValue, ...rest }, ref) {
-  const h = useImeValue(value, onValue);
-  return <textarea ref={ref} {...rest} {...h} />;
+  const h = useIme<HTMLTextAreaElement>(value, onValue, ref, rest);
+  return <textarea {...rest} {...h} />;
 });
