@@ -16,7 +16,12 @@ const Entry = z.object({
   gender: z.string().describe("「男」か「女」。書かれていなければ名前から予測して必ずどちらかにする"),
   age: z.string().describe("年齢・数字のみ（書かれていれば）"),
   birth_date: z.string().describe("生年月日を西暦の YYYY-MM-DD で（平成・昭和などは西暦に直す）。書かれていなければ空"),
-  phone: z.string().describe("数字のみ。+81 などの国番号は外して0から始まる国内の番号に（例: +81 90-1234-5678 → 09012345678）"),
+  phone: z
+    .string()
+    .describe(
+      "数字のみ。+81 などの国番号は外して0から始まる国内の番号に（例: +81 90-1234-5678 → 09012345678）。" +
+        "1桁ずつ画像と見比べて書き写す。携帯（070/080/090）は11桁。6と8、1と7、3と8、0と9 の見間違いに注意"
+    ),
   email: z.string(),
   address: z.string().describe("住所。書かれている情報をできるだけ詳しく（郵便番号・都道府県・市区町村・番地・建物名まで、わかる範囲すべて）"),
   source: z
@@ -54,7 +59,19 @@ function ageFrom(birth: string): number | null {
   return age >= 10 && age <= 100 ? age : null;
 }
 
-type Img = { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
+type Img = { media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string; label?: string };
+
+// 電話番号だけをもう一度、別に読む（2回の読み取りが合わなければ確認をお願いする）
+const Phones = z.object({
+  people: z.array(
+    z.object({
+      name: z.string().describe("氏名（漢字またはカナ、画像のまま）"),
+      phone_digits: z.string().describe("電話番号を画像から1桁ずつ書き写し、数字だけを並べる（ハイフン・空白なし）。+81は0に直す"),
+    })
+  ),
+});
+const key = (s: string) => normKana(s).replace(/\s/g, "");
+const validPhone = (p: string) => (/^0[789]0/.test(p) ? p.length === 11 : /^0\d{9,10}$/.test(p));
 
 export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -65,26 +82,46 @@ export async function POST(req: Request) {
   if (!images?.length) return Response.json({ error: "画像がありません" }, { status: 400 });
 
   const client = new Anthropic();
+  const imageBlocks = images.flatMap((im, i) => [
+    { type: "text" as const, text: `画像${i}${im.label ? `（${im.label}）` : ""}` },
+    { type: "image" as const, source: { type: "base64" as const, media_type: im.media_type, data: im.data } },
+  ]);
   try {
+    // 電話番号の確認用の読み取り（本体と同時に走らせる）
+    const phoneCheck = client.messages
+      .parse({
+        model: "claude-sonnet-5-5",
+        max_tokens: 4000,
+        output_config: { effort: "low", format: zodOutputFormat(Phones) },
+        messages: [
+          {
+            role: "user",
+            content: [
+              ...imageBlocks,
+              {
+                type: "text",
+                text: "求職者の応募画面のスクリーンショットです。写っている人ごとに、氏名と電話番号だけを書き写してください。電話番号は1桁ずつ画像と見比べて正確に。推測はしないでください。",
+              },
+            ],
+          },
+        ],
+      })
+      .then((r) => r.parsed_output?.people ?? [])
+      .catch(() => null);
     const res = await client.messages.parse({
-      model: "claude-haiku-5-5",
+      model: "claude-sonnet-5-5",
       max_tokens: 16000,
       output_config: { effort: "low", format: zodOutputFormat(Result) },
       messages: [
         {
           role: "user",
           content: [
-            ...images.flatMap((im, i) => [
-              { type: "text" as const, text: `画像${i}` },
-              {
-                type: "image" as const,
-                source: { type: "base64" as const, media_type: im.media_type, data: im.data },
-              },
-            ]),
+            ...imageBlocks,
             {
               type: "text",
               text:
                 "求人への応募画面（または一次面談メモ）のスクリーンショットです。写っている求職者ごとに情報を読み取ってください。" +
+                "縦長の画面は上から順に分割して送っています（ラベルに「写真N の M/K」とあるものは同じ写真の続き。つなぎ目は少し重なっています）。" +
                 "1人の情報が複数の画像に分かれていることがあります（名前が写っていない続きの画像もある）。名前・電話・カナ・年齢・画面のつながりから同じ人と判断できるものは1人にまとめてください。" +
                 "1枚に複数人が写っている場合は人ごとに分けてください。画像の順番はばらばらです。" +
                 "画像に書かれていない項目は推測せず空文字にしてください（性別だけは例外で、書かれていなければ名前から予測する）。" +
@@ -98,9 +135,20 @@ export async function POST(req: Request) {
       return Response.json({ error: "読み取れませんでした" }, { status: 422 });
     }
     // 生年月日があれば今日時点の年齢を計算して入れる
+    const checks = await phoneCheck;
     const people = res.parsed_output.people.map(({ birth_date, ...p }) => {
       const age = ageFrom(birth_date);
-      const q = { ...p, name_kana: normKana(p.name_kana), phone: normPhone(p.phone) }; // ひらがな→カタカナ・スペースなし
+      const phone = normPhone(p.phone);
+      // 2回目の読み取りと照合。合わない・桁数がおかしいときは確認をお願いする
+      let phone_warn = "";
+      if (phone) {
+        const names = [key(p.name_kanji), key(p.name_kana)].filter(Boolean);
+        const other = checks?.find((c) => names.includes(key(c.name)) || names.some((n) => n && key(c.name).includes(n)));
+        const second = other ? normPhone(other.phone_digits) : "";
+        if (!validPhone(phone)) phone_warn = `電話番号の桁数がおかしいです（${phone}）。画像で確認してください`;
+        else if (second && second !== phone) phone_warn = `電話番号の読み取りが2回で違いました（${phone} / ${second}）。画像で確認してください`;
+      }
+      const q = { ...p, name_kana: normKana(p.name_kana), phone, phone_warn }; // ひらがな→カタカナ・スペースなし
       return age === null ? q : { ...q, age: String(age) };
     });
     return Response.json({ people });

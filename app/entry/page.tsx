@@ -31,16 +31,33 @@ import {
 
 
 
-// 画像を長辺1568px（AI側の上限）のJPEGに縮小してbase64化（送信を軽く・速く）
-async function toJpeg(file: File): Promise<{ media_type: "image/jpeg"; data: string; url: string }> {
+type Tile = { media_type: "image/jpeg"; data: string; label?: string };
+// 画像をAIに送る形にする。縦長のスクショは縮めると数字がつぶれて読み間違えるので、
+// 幅はそのまま（最大1568px）で上から順に分割する（つなぎ目は少し重ねる）。表示用の小さい画像も作る
+async function toJpeg(file: File, n: number, quality = 0.85): Promise<{ url: string; tiles: Tile[] }> {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale);
-  c.height = Math.round(bmp.height * scale);
-  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL("image/jpeg", 0.8);
-  return { media_type: "image/jpeg", data: url.split(",")[1], url };
+  const draw = (sx: number, sy: number, sw: number, sh: number, w: number, h: number, q: number) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c.getContext("2d")!.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", q);
+  };
+  const ts = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const url = draw(0, 0, bmp.width, bmp.height, Math.round(bmp.width * ts), Math.round(bmp.height * ts), 0.7);
+  const scale = Math.min(1, 1568 / bmp.width);
+  const W = Math.round(bmp.width * scale);
+  const H = Math.round(bmp.height * scale);
+  const step = 1568 - 160; // 160pxずつ重ねる
+  const count = H <= 1568 ? 1 : Math.ceil((H - 1568) / step) + 1;
+  const tiles: Tile[] = [];
+  for (let i = 0; i < count; i++) {
+    const y = Math.min(i * step, Math.max(0, H - 1568));
+    const h = Math.min(1568, H);
+    const d = draw(0, y / scale, bmp.width, h / scale, W, h, quality);
+    tiles.push({ media_type: "image/jpeg", data: d.split(",")[1], label: count > 1 ? `写真${n} の ${i + 1}/${count}` : `写真${n}` });
+  }
+  return { url, tiles };
 }
 
 function today() {
@@ -62,6 +79,7 @@ type Card = {
   tt?: string; // TimeTreeの結果
   ttFailed?: boolean;
   error?: string;
+  warn?: string; // 読み取りの確認（電話番号が2回の読み取りで違った など）
 };
 
 // TimeTreeに予定（10分単位で切り上げ・まとめて登録なら10分ずつずらす）
@@ -150,17 +168,24 @@ export default function EntryPage() {
     setMsg(null);
     const t0 = Date.now();
     try {
-      const images = await Promise.all([...files].map(toJpeg));
+      // 送れる大きさ（約4MB）に収まるまで画質を下げる
+      let images: { url: string; tiles: Tile[] }[] = [];
+      for (const q of [0.85, 0.7, 0.55]) {
+        images = await Promise.all([...files].map((f, i) => toJpeg(f, i + 1, q)));
+        if (images.reduce((n, im) => n + im.tiles.reduce((m, t) => m + t.data.length, 0), 0) < 3.6e6) break;
+      }
+      const tiles = images.flatMap((im) => im.tiles);
+      const owner = images.flatMap((im, i) => im.tiles.map(() => i)); // 分割した画像 → 元の写真
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ images: images.map(({ media_type, data }) => ({ media_type, data })), hint }),
+        body: JSON.stringify({ images: tiles, hint }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "読み取り失敗");
       const people = j.people as (Record<string, string> & { images: number[] })[];
       if (!people.length) throw new Error("人の情報が見つかりませんでした");
-      const added = people.map(({ images: idx, ...d }) => {
+      const added = people.map(({ images: idx, phone_warn, ...d }) => {
         const f: EntryData = {};
         for (const [k, v] of Object.entries(d)) {
           if (!v) continue;
@@ -171,7 +196,8 @@ export default function EntryPage() {
         f.company = fitOption(f.company, COMPANIES) || "Antrace";
         if (f.job_title) f.desired_job = fitOption(f.job_title, JOBS); // スプシ用の短い表記
         if (f.address) f.residence = prefOf(f.address) || f.address; // スプシ「住まい」用の都道府県
-        return newCard(f, (idx ?? []).map((i) => images[i]?.url).filter(Boolean));
+        const thumbs = [...new Set((idx ?? []).map((i) => owner[i]).filter((i) => i !== undefined))].map((i) => images[i].url);
+        return { ...newCard(f, thumbs), warn: phone_warn || undefined };
       });
       setCards((cs) => [...cs.filter((c) => !isBlank(c)), ...added]);
       setHint(""); // 指示は1回ごと
@@ -336,7 +362,7 @@ export default function EntryPage() {
           others={cards
             .filter((o) => o.key !== c.key && !o.done)
             .map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
-          onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false })}
+          onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false, ...(k === "phone" ? { warn: undefined } : {}) })}
           onCheck={() => check(c)}
           onRegister={() => register(c)}
           onExclude={() => register(c, 0, true)}
@@ -497,6 +523,7 @@ function EntryCard({
           {c.sheetErr && <p className="mt-1 text-[12px] text-ios-red">スプシ確認できず: {c.sheetErr}</p>}
         </div>
       )}
+      {c.warn && <p className="px-4 text-[14px] font-semibold text-ios-orange">⚠ {c.warn}</p>}
       {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 
       <div className="flex justify-end gap-2">
