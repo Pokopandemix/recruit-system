@@ -83,17 +83,17 @@ function appTtResults_(items) {
       const i = Number(row) - 1;
       const notes = [];
       if (!String(vals[i][cDone - 1]).trim() && J[it.result]) {
-        sh.getRange(Number(row), cDone).setValue(J[it.result]);
-        notes.push("実施/未実施=" + J[it.result]);
+        if (appTtSet_(sh, Number(row), cDone, J[it.result]))
+          notes.push("実施/未実施=" + J[it.result]);
       }
       const curO = String(vals[i][cClose - 1]).trim();
       if (it.result !== "来ず" && it.result !== "辞退" && (!curO || (PENDING.indexOf(curO) >= 0 && curO !== it.result))) {
-        sh.getRange(Number(row), cClose).setValue(it.result);
-        notes.push("クロ面結果=" + it.result);
+        if (appTtSet_(sh, Number(row), cClose, it.result))
+          notes.push("クロ面結果=" + it.result);
       }
       if (cMeet && it.meet && !String(vals[i][cMeet - 1]).trim()) {
-        sh.getRange(Number(row), cMeet).setValue(it.meet);
-        notes.push("対面/zoom=" + it.meet);
+        if (appTtSet_(sh, Number(row), cMeet, it.meet))
+          notes.push("対面/zoom=" + it.meet);
       }
       if (notes.length) updated.push(row + "行目 " + vals[i][cKana - 1] + "：" + notes.join(" / ") + "（" + it.title + "）");
     });
@@ -157,7 +157,7 @@ function appTtExtra_(extra) {
       const key = r.row + ":" + colN;
       if (done[key] || String(vals[r.i][colN - 1]).trim()) return;
       const v = it.kind === "pass" ? "〇" : it.kind === "orite" ? it.date : "スタート";
-      sh.getRange(r.row, colN).setValue(v);
+      if (!appTtSet_(sh, r.row, colN, v)) return;
       done[key] = true;
       updated.push(r.row + "行目 " + vals[r.i][c.kana - 1] + "：" + label[it.kind] + "=" + v + "（" + it.title + "）");
     });
@@ -175,4 +175,16 @@ function appApplyMs_(v) {
 // 予定が応募日の前日〜1年後に入っているか（同じ名前の別の時期の人を拾わないため）。応募日が読めない行は対象外
 function appTtInWindow_(apply, start) {
   return apply !== null && start >= apply - 864e5 && start <= apply + 365 * 864e5;
+}
+
+// 1セル書く。入力規則などで書けなければ飛ばして続ける（1件のせいで全体が止まらないように）
+function appTtSet_(sh, row, col, v) {
+  try {
+    sh.getRange(row, col).setValue(v);
+    SpreadsheetApp.flush();
+    return true;
+  } catch (e) {
+    Logger.log(row + "行目 " + col + "列目に「" + v + "」を書けませんでした：" + e.message);
+    return false;
+  }
 }
