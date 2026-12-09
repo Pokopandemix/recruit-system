@@ -2,7 +2,7 @@ import { compute } from "@/lib/ob-events";
 import { supabase, type Applicant } from "@/lib/supabase";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 type Result = "アンクロ" | "クローズ" | "来ず" | "辞退";
 // タイトルから二次面接の結果を読む
@@ -53,16 +53,19 @@ export async function POST(req: Request) {
   const ids = [...latest.keys()];
   for (let i = 0; i < ids.length; i += 200) {
     const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited,meet_type").in("id", ids.slice(i, i + 200));
-    for (const a of (data ?? []) as Applicant[]) {
-      const want = APP[latest.get(a.id)!];
-      const patch: Partial<Applicant> = {};
-      for (const [k, v] of Object.entries(want) as [keyof Applicant, string][]) if (!a[k]) (patch as Record<string, unknown>)[k] = v;
-      if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
-      if (!a.meet_type && meet.has(a.id)) patch.meet_type = meet.get(a.id)!;
-      if (!Object.keys(patch).length) continue;
-      const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
-      if (!error) app.push(`${a.name_kanji}：${Object.entries(patch).map(([k, v]) => `${k}=${v}`).join(" ")}`);
-    }
+    // 1件ずつ待つと時間切れになるので、まとめて並べて更新する
+    await Promise.all(
+      ((data ?? []) as Applicant[]).map(async (a) => {
+        const want = APP[latest.get(a.id)!];
+        const patch: Partial<Applicant> = {};
+        for (const [k, v] of Object.entries(want) as [keyof Applicant, string][]) if (!a[k]) (patch as Record<string, unknown>)[k] = v;
+        if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
+        if (!a.meet_type && meet.has(a.id)) patch.meet_type = meet.get(a.id)!;
+        if (!Object.keys(patch).length) return;
+        const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
+        if (!error) app.push(`${a.name_kanji}：${Object.entries(patch).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+      })
+    );
   }
   return Response.json({ extra: j.extra ?? [], items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: result === "アンクロ" || result === "クローズ" ? (zoom ? "zoom" : "対面") : "" })), app });
 }
