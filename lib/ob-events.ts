@@ -66,7 +66,7 @@ export async function compute(req: Request): Promise<Response> {
           if (one.length === 1) hit = [{ id: one[0].id, age: one[0].age, active: one[0].active }];
         }
       }
-      return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null };
+      return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null, zoom: /zoom|ズーム/i.test(`${e.title ?? ""} ${e.note ?? ""}`.normalize("NFKC")) };
     });
     return Response.json({ events: out });
   } catch (e) {

@@ -30,33 +30,38 @@ export async function POST(req: Request) {
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
   const j = (await (await compute(new Request("http://local/api/timetree/ob?all&since=0"))).json()) as {
     error?: string;
-    events?: { title: string; start: number; applicant_id: string | null }[];
+    events?: { title: string; start: number; applicant_id: string | null; zoom?: boolean }[];
   };
   if (j.error || !j.events) return Response.json({ error: j.error ?? "TimeTreeを読めませんでした" }, { status: 502 });
 
   const now = Date.now();
   const items = j.events
     .filter((e) => e.start < now)
-    .map((e) => ({ title: e.title ?? "", start: e.start, result: resultOf(e.title ?? ""), applicant_id: e.applicant_id }))
+    .map((e) => ({ title: e.title ?? "", start: e.start, result: resultOf(e.title ?? ""), applicant_id: e.applicant_id, zoom: !!e.zoom }))
     .filter((x): x is typeof x & { result: Result } => !!x.result)
     .sort((a, b) => a.start - b.start);
 
   // アプリ：人ごとに一番新しい予定の結果で、空欄だけ埋める
   const latest = new Map<string, Result>();
-  for (const it of items) if (it.applicant_id) latest.set(it.applicant_id, it.result);
+  const meet = new Map<string, string>(); // 面接をした予定（アンクロ/クローズ）の形式：タイトル・メモにZoomがあれば zoom、なければ対面
+  for (const it of items) if (it.applicant_id) {
+    latest.set(it.applicant_id, it.result);
+    if (it.result === "アンクロ" || it.result === "クローズ") meet.set(it.applicant_id, it.zoom ? "zoom" : "対面");
+  }
   const app: string[] = [];
   const ids = [...latest.keys()];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited").in("id", ids.slice(i, i + 200));
+    const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited,meet_type").in("id", ids.slice(i, i + 200));
     for (const a of (data ?? []) as Applicant[]) {
       const want = APP[latest.get(a.id)!];
       const patch: Partial<Applicant> = {};
       for (const [k, v] of Object.entries(want) as [keyof Applicant, string][]) if (!a[k]) (patch as Record<string, unknown>)[k] = v;
       if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
+      if (!a.meet_type && meet.has(a.id)) patch.meet_type = meet.get(a.id)!;
       if (!Object.keys(patch).length) continue;
       const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
       if (!error) app.push(`${a.name_kanji}：${Object.entries(patch).map(([k, v]) => `${k}=${v}`).join(" ")}`);
     }
   }
-  return Response.json({ items: items.map(({ title, start, result }) => ({ title, start, result })), app });
+  return Response.json({ items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: result === "アンクロ" || result === "クローズ" ? (zoom ? "zoom" : "対面") : "" })), app });
 }

@@ -513,7 +513,7 @@ function appTtResults_(items) {
     const width = Math.min(sh.getLastColumn(), 40);
     const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
     const col = (n) => head.indexOf(n) + 1;
-    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果");
+    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom");
     if (!cKana || !cDone || !cClose) throw new Error("見出しが見つかりません（名前(カタカナ)・実施/未実施・クロ面結果）");
     const vals = sh.getRange(1, 1, last, width).getDisplayValues();
     // スプシのカタカナ名（4文字以上）
@@ -551,6 +551,10 @@ function appTtResults_(items) {
       if ((it.result === "アンクロ" || it.result === "クローズ") && !String(vals[i][cClose - 1]).trim()) {
         sh.getRange(Number(row), cClose).setValue(it.result);
         notes.push("クロ面結果=" + it.result);
+      }
+      if (cMeet && it.meet && !String(vals[i][cMeet - 1]).trim()) {
+        sh.getRange(Number(row), cMeet).setValue(it.meet);
+        notes.push("対面/zoom=" + it.meet);
       }
       if (notes.length) updated.push(row + "行目 " + vals[i][cKana - 1] + "：" + notes.join(" / ") + "（" + it.title + "）");
     });

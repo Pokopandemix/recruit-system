@@ -1,6 +1,7 @@
 // ===== TimeTree → 合格者スプシ：二次面接の結果で「実施/未実施」「クロ面結果」を埋める =====
 // 1時間おきに自動。過去分もすべて見る。空欄のところだけ書く（手で入れた値は上書きしない）
 //   アンクロ/クローズ → 実施/未実施＝「実施」、クロ面結果＝アンクロ/クローズ
+//   面接した予定（アンクロ/クローズ）のタイトル・メモに Zoom があれば 対面/zoom＝「zoom」、なければ「対面」（空欄だけ）
 //   来ず → 「未実施」　辞退 → 「実施前辞退」
 // 最初に1回だけ「installTtSheetTrigger」を実行（すぐに1回目も走って過去分を埋めます）
 function installTtSheetTrigger() {
@@ -43,7 +44,7 @@ function appTtResults_(items) {
     const width = Math.min(sh.getLastColumn(), 40);
     const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
     const col = (n) => head.indexOf(n) + 1;
-    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果");
+    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom");
     if (!cKana || !cDone || !cClose) throw new Error("見出しが見つかりません（名前(カタカナ)・実施/未実施・クロ面結果）");
     const vals = sh.getRange(1, 1, last, width).getDisplayValues();
     // スプシのカタカナ名（4文字以上）
@@ -81,6 +82,10 @@ function appTtResults_(items) {
       if ((it.result === "アンクロ" || it.result === "クローズ") && !String(vals[i][cClose - 1]).trim()) {
         sh.getRange(Number(row), cClose).setValue(it.result);
         notes.push("クロ面結果=" + it.result);
+      }
+      if (cMeet && it.meet && !String(vals[i][cMeet - 1]).trim()) {
+        sh.getRange(Number(row), cMeet).setValue(it.meet);
+        notes.push("対面/zoom=" + it.meet);
       }
       if (notes.length) updated.push(row + "行目 " + vals[i][cKana - 1] + "：" + notes.join(" / ") + "（" + it.title + "）");
     });
