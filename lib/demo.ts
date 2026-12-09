@@ -1,7 +1,8 @@
 // デモ版（NEXT_PUBLIC_DEMO=1）：Supabase・スプシ・TimeTreeにはつながず、ブラウザの中だけで動く
 // データは端末のlocalStorageに保存。架空の応募者で始まり、「デモをリセット」で初期状態に戻せる
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
+// Supabaseの設定がない環境（デモ用のVercelプロジェクト）も自動でデモになる
+export const DEMO = process.env.NEXT_PUBLIC_DEMO === "1" || !process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 type Row = Record<string, any>;
 const KEY = "demo-db-v1";

@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { TabBar } from "@/components/ui";
 import DemoBar from "@/components/DemoBar";
+import { DEMO } from "@/lib/demo";
 
 export const metadata: Metadata = {
-  title: process.env.NEXT_PUBLIC_DEMO === "1" ? "採用管理（デモ）" : "採用管理",
+  title: DEMO ? "採用管理（デモ）" : "採用管理",
   description: "応募から入社後までを一元管理",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "採用管理" },
 };
