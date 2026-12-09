@@ -12,10 +12,11 @@ export async function callGas(body: Record<string, unknown>): Promise<{ status: 
     body: JSON.stringify({ ...body, token }),
     redirect: "manual",
     cache: "no-store",
+    signal: AbortSignal.timeout(90000), // スプシが混んでいても待ち続けない
   });
   const firstStatus = res.status;
   const loc = res.headers.get("location");
-  if (res.status >= 300 && res.status < 400 && loc) res = await fetch(loc, { method: "GET", cache: "no-store" });
+  if (res.status >= 300 && res.status < 400 && loc) res = await fetch(loc, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(30000) });
   const text = await res.text();
   try {
     return { status: 200, json: JSON.parse(text) };

@@ -241,6 +241,11 @@ export default function EntryPage() {
       return;
     }
     patch(card.key, { saving: true, error: undefined, done: undefined });
+    // 40秒たっても返事がなければ待つのをやめる（サーバー側は最後まで続く）
+    const slow = setTimeout(() => {
+      patch(card.key, { saving: false, done: `${f.name_kanji || f.name_kana}：登録を受け付けました（スプシ・TimeTreeは裏で進めています）` });
+      setReload((r) => r + 1);
+    }, 40000);
     try {
       const res = await fetch("/api/register", {
         method: "POST",
@@ -267,6 +272,7 @@ export default function EntryPage() {
       // 画面を離れて通信が切れただけなら、サーバー側では続いている
       patch(card.key, { saving: false, error: "結果を受け取れませんでした（登録は裏で進んでいる可能性があります。下の一覧で確認してください）" });
     }
+    clearTimeout(slow);
     setReload((r) => r + 1);
   }
 
