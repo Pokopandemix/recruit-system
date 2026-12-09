@@ -23,6 +23,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ja">
       <body className="min-h-screen antialiased">
+        {/* 時計・電池の帯を無地で塗る。iPhone（iOS 26）は上端に固定の帯がないと、その下に来た文字やボタンを自動でぼかすため */}
+        <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-bg" />
         <main className="mx-auto max-w-2xl px-4 pb-32 pt-3">{children}</main>
         <TabBar />
       </body>
