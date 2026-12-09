@@ -391,8 +391,15 @@ export function demoClient(): any {
     },
     removeChannel: async () => "ok",
     auth: {
-      signInWithPassword: async () => ({ data: {}, error: null }),
-      signOut: async () => ({ error: null }),
+      signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
+        const id = String(email ?? "").split("@")[0];
+        const r = await fetch("/api/demo-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, password }) });
+        return r.ok ? { data: {}, error: null } : { data: {}, error: { message: "Invalid login credentials" } };
+      },
+      signOut: async () => {
+        await fetch("/api/demo-login", { method: "DELETE" });
+        return { error: null };
+      },
       getUser: async () => ({ data: { user: { id: "demo", email: "demo" } }, error: null }),
       getSession: async () => ({ data: { session: { user: { id: "demo" } } }, error: null }),
     },
@@ -457,7 +464,7 @@ export function installDemoFetch() {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(u, location.origin);
-    if (path.origin === location.origin && path.pathname.startsWith("/api/")) return api(path.pathname + path.search, init);
+    if (path.origin === location.origin && path.pathname.startsWith("/api/") && path.pathname !== "/api/demo-login") return api(path.pathname + path.search, init);
     return orig(input, init);
   };
 }
