@@ -18,7 +18,8 @@ export async function compute(req: Request): Promise<Response> {
     const ob = ttObLabels(labels.all as never);
     const now = Date.now();
     const every = new URL(req.url).searchParams.has("all"); // 過去分もすべて（スプシ整備用）
-    const win = all.filter((e) => !e.all_day && (every || (ms(e.start_at) > now - 20 * 864e5 && ms(e.start_at) < now + 20 * 864e5)));
+    const win = all.filter((e) => (every || !e.all_day) && (every || // スプシ整備用は終日の予定も見る
+       (ms(e.start_at) > now - 20 * 864e5 && ms(e.start_at) < now + 20 * 864e5)));
     if (debug)
       return Response.json(
         win
