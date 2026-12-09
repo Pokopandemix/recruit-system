@@ -511,8 +511,22 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
     />
   );
   const lab = (t: string) => <p className="mb-1 text-[12px] font-semibold text-label2">{t}</p>;
+  // 番号提示SMSに入れる自分の電話番号（端末ごとに覚える）
+  const [tel, setTel] = useState(() => {
+    try {
+      return localStorage.getItem("ob-tel") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const saveTel = (v: string) => {
+    setTel(v);
+    try {
+      localStorage.setItem("ob-tel", v);
+    } catch {}
+  };
   const passed = f.close_result === "クローズ";
-  const sms = passed ? passThanksText(a as unknown as Parameters<typeof passThanksText>[0]) : obRemindText({ ...(a as unknown as Record<string, string>), ob_person: f.ob_person ?? undefined, meet_type: f.meet_type ?? undefined });
+  const sms = passed ? passThanksText(a as unknown as Parameters<typeof passThanksText>[0], tel) : obRemindText({ ...(a as unknown as Record<string, string>), ob_person: f.ob_person ?? undefined, meet_type: f.meet_type ?? undefined });
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -537,13 +551,23 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
 
         {/* 当日の状況（押すとすぐ保存） */}
         <div className="space-y-2 rounded-2xl bg-fill/[0.06] p-3">
+          {passed && (
+            <input
+              type="tel"
+              inputMode="tel"
+              value={tel}
+              onChange={(e) => saveTel(e.target.value)}
+              placeholder="提示する電話番号（自分の番号）"
+              className="w-full rounded-lg bg-fill/[0.1] px-2.5 py-2 text-[15px] outline-none placeholder:text-label3"
+            />
+          )}
           <div className="flex gap-2">
             <a
               href={smsLink(a.phone, sms)}
               onClick={passed ? undefined : remind}
               className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
             >
-              {passed ? "SMS（採用のお礼）" : "SMS"}
+              {passed ? "番号提示" : "SMS"}
             </a>
             <button
               onClick={() => upd({ ob_remind_at: a.ob_remind_at ? null : new Date().toISOString() }).catch(() => {})}

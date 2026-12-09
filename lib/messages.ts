@@ -64,13 +64,12 @@ ${zoom ? "会場：Zoom（URLは別途お送りします）" : `会場：${VENUE
 }
 
 // 面接で採用（クロ面結果＝クローズ）になった人へのお礼
-export const PASS_SMS_NUMBER = "〇〇〇-〇〇〇〇-〇〇〇〇";
-export function passThanksText(p: P): string {
+export function passThanksText(p: P, tel?: string | null): string {
   return `${displayName(p) || "〇〇"}様
 
 本日は面接にご参加いただき、ありがとうございました。
 
-今後、採用に関するご連絡は【${PASS_SMS_NUMBER}】より差し上げますので、電話番号のご登録をお願いいたします。
+今後、採用に関するご連絡は【${tel?.trim() || "〇〇〇-〇〇〇〇-〇〇〇〇"}】より差し上げますので、電話番号のご登録をお願いいたします。
 
 引き続きよろしくお願いいたします。`;
 }
