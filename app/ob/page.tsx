@@ -511,18 +511,20 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
     />
   );
   const lab = (t: string) => <p className="mb-1 text-[12px] font-semibold text-label2">{t}</p>;
-  // 番号提示SMSに入れる自分の電話番号（端末ごとに覚える）
-  const [tel, setTel] = useState(() => {
+  // 番号提示SMSの番号：合格連絡する人が毎回違うので空から入力。使った番号は候補に出す（端末ごと）
+  const [tel, setTel] = useState("");
+  const [tels] = useState<string[]>(() => {
     try {
-      return localStorage.getItem("ob-tel") ?? "";
+      return JSON.parse(localStorage.getItem("ob-tels") ?? "[]");
     } catch {
-      return "";
+      return [];
     }
   });
-  const saveTel = (v: string) => {
-    setTel(v);
+  const rememberTel = () => {
+    const v = tel.trim();
+    if (!v) return;
     try {
-      localStorage.setItem("ob-tel", v);
+      localStorage.setItem("ob-tels", JSON.stringify([v, ...tels.filter((x) => x !== v)].slice(0, 8)));
     } catch {}
   };
   const passed = f.close_result === "クローズ";
@@ -556,16 +558,22 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
               type="tel"
               inputMode="tel"
               value={tel}
-              onChange={(e) => saveTel(e.target.value)}
-              placeholder="提示する電話番号（自分の番号）"
+              onChange={(e) => setTel(e.target.value)}
+              list="ob-tels"
+              placeholder="提示する電話番号（合格連絡する人の番号）"
               className="w-full rounded-lg bg-fill/[0.1] px-2.5 py-2 text-[15px] outline-none placeholder:text-label3"
             />
           )}
+          <datalist id="ob-tels">
+            {tels.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
           <div className="flex gap-2">
             <a
               href={smsLink(a.phone, sms)}
-              onClick={passed ? undefined : remind}
-              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
+              onClick={passed ? rememberTel : remind}
+              className={`press flex flex-1 items-center justify-center rounded-xl py-2.5 text-[15px] font-semibold text-white ${a.phone && (!passed || tel.trim()) ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
             >
               {passed ? "番号提示" : "SMS"}
             </a>
