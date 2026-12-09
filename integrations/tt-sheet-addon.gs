@@ -45,23 +45,27 @@ function appTtResults_(items) {
     const width = Math.min(sh.getLastColumn(), 40);
     const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
     const col = (n) => head.indexOf(n) + 1;
-    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom"), cApply = col("応募日");
+    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom"), cApply = col("応募日"), cKanji = col("名前（漢字）");
     if (!cKana || !cDone || !cClose) throw new Error("見出しが見つかりません（名前(カタカナ)・実施/未実施・クロ面結果）");
     const vals = sh.getRange(1, 1, last, width).getDisplayValues();
     // スプシのカタカナ名（4文字以上）
     const rows = [];
     for (let i = 1; i < last; i++) {
-      const k = appTtKey_(vals[i][cKana - 1]);
-      if (k.length >= 4 && /^[ァ-ヶー]+$/.test(k)) rows.push({ row: i + 1, k: k, age: cAge ? String(vals[i][cAge - 1]).trim() : "", apply: appApplyMs_(vals[i][cApply - 1]) });
+      const k0 = appTtKey_(vals[i][cKana - 1]);
+      const j0 = cKanji ? appTtKey_(vals[i][cKanji - 1]) : "";
+      const k = k0.length >= 4 && /^[ァ-ヶー]+$/.test(k0) ? k0 : "";
+      const j = j0.length >= 3 && !/^[ァ-ヶー]+$/.test(j0) ? j0 : ""; // 漢字の名前（タイトルが漢字のとき用）
+      if (k || j) rows.push({ row: i + 1, k: k, j: j, age: cAge ? String(vals[i][cAge - 1]).trim() : "", apply: appApplyMs_(vals[i][cApply - 1]) });
     }
     // 予定のタイトルに名前が入っている行を探す（一番長く一致した名前。同じなら年齢で絞る。決まらなければ飛ばす）
     const latest = {}; // 行 → 一番新しい予定の結果
     items.forEach((it) => {
       const t = appTtKey_(it.title);
-      let c = rows.filter((r) => t.indexOf(r.k) >= 0 && appTtInWindow_(r.apply, it.start));
+      const len = (r) => Math.max(r.k && t.indexOf(r.k) >= 0 ? r.k.length : 0, r.j && t.indexOf(r.j) >= 0 ? r.j.length : 0);
+      let c = rows.filter((r) => len(r) > 0 && appTtInWindow_(r.apply, it.start));
       if (!c.length) return;
-      const L = Math.max.apply(null, c.map((r) => r.k.length));
-      c = c.filter((r) => r.k.length === L);
+      const L = Math.max.apply(null, c.map(len));
+      c = c.filter((r) => len(r) === L);
       const m = String(it.title || "").normalize("NFKC").match(/(\d{2})/);
       if (c.length > 1 && m) {
         const byAge = c.filter((r) => r.age === m[1]);
