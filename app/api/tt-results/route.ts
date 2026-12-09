@@ -4,13 +4,17 @@ import { supabase, type Applicant } from "@/lib/supabase";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-type Result = "アンクロ" | "クローズ" | "来ず" | "辞退";
+type Result = "アンクロ" | "クローズ" | "来ず" | "辞退" | "検討" | "ステイ" | "保留";
+const PENDING = ["検討", "ステイ", "保留"]; // 面接はした・結果待ち（あとでクローズ/アンクロが来たら書き換える）
 // タイトルから二次面接の結果を読む
 function resultOf(title: string): Result | null {
   if (/アンクロ/.test(title)) return "アンクロ";
   if (/クローズ/.test(title)) return "クローズ";
   if (/来ず/.test(title)) return "来ず";
-  if (/辞退/.test(title)) return "辞退";
+  if (/辞退|返信待ち|返信な[しい]|返信無し/.test(title)) return "辞退";
+  if (/検討/.test(title)) return "検討";
+  if (/ステイ/.test(title)) return "ステイ";
+  if (/保留/.test(title)) return "保留";
   return null;
 }
 // 結果 → アプリの「来社」「実施/未実施」「クロ面結果」
@@ -19,7 +23,11 @@ const APP: Record<Result, Partial<Applicant>> = {
   アンクロ: { ob_visit: "来社", interview_done: "実施", close_result: "アンクロ" },
   来ず: { ob_visit: "来社なし", interview_done: "未実施" },
   辞退: { ob_visit: "辞退", interview_done: "実施前辞退" },
+  検討: { ob_visit: "来社", interview_done: "実施", close_result: "検討" },
+  ステイ: { ob_visit: "来社", interview_done: "実施", close_result: "ステイ" },
+  保留: { ob_visit: "来社", interview_done: "実施", close_result: "保留" },
 };
+const held = (r: Result) => r === "アンクロ" || r === "クローズ" || PENDING.includes(r); // 面接をした
 
 // Apps Script から1時間おきに呼ばれる。
 // TimeTreeの二次面接（東京=黄・大阪=紫）の予定を過去分もすべて読み、結果が書いてあるものを
@@ -47,7 +55,7 @@ export async function POST(req: Request) {
   const meet = new Map<string, string>(); // 面接をした予定（アンクロ/クローズ）の形式：タイトル・メモにZoomがあれば zoom、なければ対面
   for (const it of items) if (it.applicant_id) {
     latest.set(it.applicant_id, it.result);
-    if (it.result === "アンクロ" || it.result === "クローズ") meet.set(it.applicant_id, it.zoom ? "zoom" : "対面");
+    if (held(it.result)) meet.set(it.applicant_id, it.zoom ? "zoom" : "対面");
   }
   const app: string[] = [];
   const ids = [...latest.keys()];
@@ -58,7 +66,8 @@ export async function POST(req: Request) {
       ((data ?? []) as Applicant[]).map(async (a) => {
         const want = APP[latest.get(a.id)!];
         const patch: Partial<Applicant> = {};
-        for (const [k, v] of Object.entries(want) as [keyof Applicant, string][]) if (!a[k]) (patch as Record<string, unknown>)[k] = v;
+        for (const [k, v] of Object.entries(want) as [keyof Applicant, string][])
+          if (!a[k] || (k === "close_result" && PENDING.includes(String(a[k])) && a[k] !== v)) (patch as Record<string, unknown>)[k] = v; // 検討などは新しい結果で書き換える
         if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
         if (!a.meet_type && meet.has(a.id)) patch.meet_type = meet.get(a.id)!;
         if (!Object.keys(patch).length) return;
@@ -67,5 +76,5 @@ export async function POST(req: Request) {
       })
     );
   }
-  return Response.json({ extra: j.extra ?? [], items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: result === "アンクロ" || result === "クローズ" ? (zoom ? "zoom" : "対面") : "" })), app });
+  return Response.json({ extra: j.extra ?? [], items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: held(result) ? (zoom ? "zoom" : "対面") : "" })), app });
 }

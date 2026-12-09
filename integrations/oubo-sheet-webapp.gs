@@ -471,7 +471,8 @@ function callPushTick() {
 // ===== TimeTree → 合格者スプシ：二次面接の結果で「実施/未実施」「クロ面結果」を埋める =====
 // 1時間おきに自動。過去分もすべて見る。空欄のところだけ書く（手で入れた値は上書きしない）
 //   アンクロ/クローズ → 実施/未実施＝「実施」、クロ面結果＝アンクロ/クローズ
-//   来ず → 「未実施」　辞退 → 「実施前辞退」
+//   来ず → 「未実施」　辞退・返信待ち・返信なし → 「実施前辞退」
+//   検討・ステイ・保留 → 実施/未実施＝「実施」、クロ面結果＝その言葉（あとでクローズ/アンクロになったら書き換え）
 // 最初に1回だけ「installTtSheetTrigger」を実行（すぐに1回目も走って過去分を埋めます）
 function installTtSheetTrigger() {
   ScriptApp.getProjectTriggers()
@@ -543,7 +544,8 @@ function appTtResults_(items) {
       if (c.length !== 1) return;
       latest[c[0].row] = it; // 古い順に来るので、最後が一番新しい
     });
-    const J = { アンクロ: "実施", クローズ: "実施", 来ず: "未実施", 辞退: "実施前辞退" };
+    const J = { アンクロ: "実施", クローズ: "実施", 来ず: "未実施", 辞退: "実施前辞退", 検討: "実施", ステイ: "実施", 保留: "実施" };
+    const PENDING = ["検討", "ステイ", "保留"]; // 結果待ち。あとでクローズ/アンクロが来たら書き換える
     const updated = [];
     Object.keys(latest).forEach((row) => {
       const it = latest[row];
@@ -553,7 +555,8 @@ function appTtResults_(items) {
         sh.getRange(Number(row), cDone).setValue(J[it.result]);
         notes.push("実施/未実施=" + J[it.result]);
       }
-      if ((it.result === "アンクロ" || it.result === "クローズ") && !String(vals[i][cClose - 1]).trim()) {
+      const curO = String(vals[i][cClose - 1]).trim();
+      if (it.result !== "来ず" && it.result !== "辞退" && (!curO || (PENDING.indexOf(curO) >= 0 && curO !== it.result))) {
         sh.getRange(Number(row), cClose).setValue(it.result);
         notes.push("クロ面結果=" + it.result);
       }
