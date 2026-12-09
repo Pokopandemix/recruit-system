@@ -1,41 +1,62 @@
-import { ttLogin, ttCalendarId, ttEvents, ttGrayLabel, ttObLabels } from "@/lib/timetree";
+import { compute } from "@/lib/ob-events";
+import { supabase, type Applicant } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const ms = (t: number) => (t < 1e12 ? t * 1000 : t);
-
+type Result = "アンクロ" | "クローズ" | "来ず" | "辞退";
 // タイトルから二次面接の結果を読む
-// アンクロ/クローズ → 実施＋クロ面結果、来ず → 未実施、辞退 → 実施前辞退
-function resultOf(title: string): "アンクロ" | "クローズ" | "来ず" | "辞退" | null {
+function resultOf(title: string): Result | null {
   if (/アンクロ/.test(title)) return "アンクロ";
   if (/クローズ/.test(title)) return "クローズ";
   if (/来ず/.test(title)) return "来ず";
   if (/辞退/.test(title)) return "辞退";
   return null;
 }
+// 結果 → アプリの「来社」「実施/未実施」「クロ面結果」
+const APP: Record<Result, Partial<Applicant>> = {
+  クローズ: { ob_visit: "来社", interview_done: "実施", close_result: "クローズ" },
+  アンクロ: { ob_visit: "来社", interview_done: "実施", close_result: "アンクロ" },
+  来ず: { ob_visit: "来社なし", interview_done: "未実施" },
+  辞退: { ob_visit: "辞退", interview_done: "実施前辞退" },
+};
 
-// 合格者スプシ（J列 実施/未実施・O列 クロ面結果）を埋めるために、Apps Script から1時間おきに呼ばれる。
-// TimeTreeの二次面接（東京=黄・大阪=紫）の予定を過去分もすべて読み、結果が書いてあるものだけ返す。
-// スプシへの書き込みは Apps Script 側（空欄のときだけ書く）
+// Apps Script から1時間おきに呼ばれる。
+// TimeTreeの二次面接（東京=黄・大阪=紫）の予定を過去分もすべて読み、結果が書いてあるものを
+// ・アプリ：空欄の項目だけ埋める（手で入れた値は変えない）
+// ・スプシ：items を返し、Apps Script 側が空欄だけ書く
 export async function POST(req: Request) {
   const { token } = (await req.json().catch(() => ({}))) as { token?: string };
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
-  if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) return Response.json({ error: "TimeTreeの設定がありません" }, { status: 500 });
-  try {
-    const s = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
-    const cal = await ttCalendarId(s, TIMETREE_CALENDAR);
-    const [all, labels] = await Promise.all([ttEvents(s, cal, "0"), ttGrayLabel(s, cal)]);
-    const ob = ttObLabels(labels.all as never);
-    const now = Date.now();
-    const items = all
-      .filter((e) => !e.all_day && (e.label_id === ob.tokyo || e.label_id === ob.osaka) && ms(e.start_at) < now)
-      .map((e) => ({ title: e.title ?? "", start: ms(e.start_at), result: resultOf(e.title ?? "") }))
-      .filter((x) => x.result)
-      .sort((a, b) => a.start - b.start);
-    return Response.json({ items, total: all.length });
-  } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+  const j = (await (await compute(new Request("http://local/api/timetree/ob?all&since=0"))).json()) as {
+    error?: string;
+    events?: { title: string; start: number; applicant_id: string | null }[];
+  };
+  if (j.error || !j.events) return Response.json({ error: j.error ?? "TimeTreeを読めませんでした" }, { status: 502 });
+
+  const now = Date.now();
+  const items = j.events
+    .filter((e) => e.start < now)
+    .map((e) => ({ title: e.title ?? "", start: e.start, result: resultOf(e.title ?? ""), applicant_id: e.applicant_id }))
+    .filter((x): x is typeof x & { result: Result } => !!x.result)
+    .sort((a, b) => a.start - b.start);
+
+  // アプリ：人ごとに一番新しい予定の結果で、空欄だけ埋める
+  const latest = new Map<string, Result>();
+  for (const it of items) if (it.applicant_id) latest.set(it.applicant_id, it.result);
+  const app: string[] = [];
+  const ids = [...latest.keys()];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited").in("id", ids.slice(i, i + 200));
+    for (const a of (data ?? []) as Applicant[]) {
+      const want = APP[latest.get(a.id)!];
+      const patch: Partial<Applicant> = {};
+      for (const [k, v] of Object.entries(want) as [keyof Applicant, string][]) if (!a[k]) (patch as Record<string, unknown>)[k] = v;
+      if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
+      if (!Object.keys(patch).length) continue;
+      const { error } = await supabase.from("applicants").update(patch).eq("id", a.id);
+      if (!error) app.push(`${a.name_kanji}：${Object.entries(patch).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+    }
   }
+  return Response.json({ items: items.map(({ title, start, result }) => ({ title, start, result })), app });
 }
