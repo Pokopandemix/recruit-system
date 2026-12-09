@@ -10,6 +10,7 @@ export type TTEvent = {
   start_at: number;
   all_day: boolean;
   start_timezone?: string;
+  label_id?: number;
 };
 
 export async function ttLogin(email: string, password: string): Promise<string> {

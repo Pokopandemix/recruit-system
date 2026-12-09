@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // ログインしていない人は、画面はログインページへ、APIは401
-const OPEN = ["/login", "/api/auth/setup", "/api/push/due"]; // push/due はGASからトークン付きで呼ばれる
+const OPEN = ["/login", "/api/auth/setup", "/api/push/due", "/api/tt-results"]; // push/due・tt-results はGASからトークン付きで呼ばれる
 
 export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
