@@ -305,10 +305,10 @@ function appAppend_(d) {
 }
 
 
-// ===== 合格者スプシ（採用管理タブ）：TimeTreeのスタート予定日を反映 =====
+// ===== 合格者スプシ（2026~合格者記録タブ）：TimeTreeのスタート予定日を反映 =====
 // 開始可能日 = スタート予定日（M/D）。その日になったら「スタート」列を「スタート」に（空欄のときだけ）
-const APP_PASSER_ID = "1-okgtVhXBjBwhZ70gobQJfXjvyajqqiTwCbOtcte158";
-const APP_PASSER_TABS = ["採用管理１", "採用管理1", "採用管理"];
+const APP_PASSER_ID = "1NMWdNp5XgRwiQIFaS0A-Yn39ce4UnKdOB7oQtRBS6so";
+const APP_PASSER_TABS = ["2026~合格者記録"];
 function appPasserSheet_() {
   const ss = SpreadsheetApp.openById(APP_PASSER_ID);
   for (const n of APP_PASSER_TABS) {
