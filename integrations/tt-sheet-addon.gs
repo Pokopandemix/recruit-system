@@ -45,20 +45,20 @@ function appTtResults_(items) {
     const width = Math.min(sh.getLastColumn(), 40);
     const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
     const col = (n) => head.indexOf(n) + 1;
-    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom");
+    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cDone = col("実施/未実施"), cClose = col("クロ面結果"), cMeet = col("対面/zoom"), cApply = col("応募日");
     if (!cKana || !cDone || !cClose) throw new Error("見出しが見つかりません（名前(カタカナ)・実施/未実施・クロ面結果）");
     const vals = sh.getRange(1, 1, last, width).getDisplayValues();
     // スプシのカタカナ名（4文字以上）
     const rows = [];
     for (let i = 1; i < last; i++) {
       const k = appTtKey_(vals[i][cKana - 1]);
-      if (k.length >= 4 && /^[ァ-ヶー]+$/.test(k)) rows.push({ row: i + 1, k: k, age: cAge ? String(vals[i][cAge - 1]).trim() : "" });
+      if (k.length >= 4 && /^[ァ-ヶー]+$/.test(k)) rows.push({ row: i + 1, k: k, age: cAge ? String(vals[i][cAge - 1]).trim() : "", apply: appApplyMs_(vals[i][cApply - 1]) });
     }
     // 予定のタイトルに名前が入っている行を探す（一番長く一致した名前。同じなら年齢で絞る。決まらなければ飛ばす）
     const latest = {}; // 行 → 一番新しい予定の結果
     items.forEach((it) => {
       const t = appTtKey_(it.title);
-      let c = rows.filter((r) => t.indexOf(r.k) >= 0);
+      let c = rows.filter((r) => t.indexOf(r.k) >= 0 && appTtInWindow_(r.apply, it.start));
       if (!c.length) return;
       const L = Math.max.apply(null, c.map((r) => r.k.length));
       c = c.filter((r) => r.k.length === L);
@@ -117,8 +117,7 @@ function appTtExtra_(extra) {
     for (let i = 1; i < last; i++) {
       const k = appTtKey_(vals[i][c.kana - 1]);
       const j = c.kanji ? appTtKey_(vals[i][c.kanji - 1]) : "";
-      const m = c.apply ? String(vals[i][c.apply - 1]).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/) : null;
-      rows.push({ row: i + 1, i: i, k: /^[ァ-ヶー]{4,}$/.test(k) ? k : "", j: j.length >= 3 && !/^[ァ-ヶー]+$/.test(j) ? j : "", age: c.age ? String(vals[i][c.age - 1]).trim() : "", apply: m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null });
+      rows.push({ row: i + 1, i: i, k: /^[ァ-ヶー]{4,}$/.test(k) ? k : "", j: j.length >= 3 && !/^[ァ-ヶー]+$/.test(j) ? j : "", age: c.age ? String(vals[i][c.age - 1]).trim() : "", apply: c.apply ? appApplyMs_(vals[i][c.apply - 1]) : null });
     }
     const target = { pass: c.pass, orite: c.orite, start: c.start };
     const label = { pass: "合格連絡", orite: "オリテ", start: "スタート" };
@@ -127,7 +126,7 @@ function appTtExtra_(extra) {
     extra.forEach((it) => {
       const colN = target[it.kind];
       const t = appTtKey_(it.title + " " + (it.name || ""));
-      let cand = rows.filter((r) => (r.k && t.indexOf(r.k) >= 0) || (r.j && t.indexOf(r.j) >= 0));
+      let cand = rows.filter((r) => ((r.k && t.indexOf(r.k) >= 0) || (r.j && t.indexOf(r.j) >= 0)) && appTtInWindow_(r.apply, it.start));
       if (cand.length) {
         const len = (r) => Math.max(r.k && t.indexOf(r.k) >= 0 ? r.k.length : 0, r.j && t.indexOf(r.j) >= 0 ? r.j.length : 0);
         const L = Math.max.apply(null, cand.map(len));
@@ -159,4 +158,14 @@ function appTtExtra_(extra) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// 応募日（2026/01/26 の形）→ ミリ秒。年が無い・読めないときは null
+function appApplyMs_(v) {
+  const m = String(v || "").match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null;
+}
+// 予定が応募日の前日〜1年後に入っているか（同じ名前の別の時期の人を拾わないため）。応募日が読めない行は対象外
+function appTtInWindow_(apply, start) {
+  return apply !== null && start >= apply - 864e5 && start <= apply + 365 * 864e5;
 }
