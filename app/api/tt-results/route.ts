@@ -1,5 +1,6 @@
 import { compute } from "@/lib/ob-events";
 import { supabase, type Applicant } from "@/lib/supabase";
+import { obPersonOf } from "@/lib/ob-assign";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
   const j = (await (await compute(new Request("http://local/api/timetree/ob?all&since=0&extra"))).json()) as {
     error?: string;
-    events?: { title: string; start: number; applicant_id: string | null; zoom?: boolean }[];
+    events?: { title: string; start: number; area: string; applicant_id: string | null; zoom?: boolean }[];
     extra?: unknown[];
   };
   if (j.error || !j.events) return Response.json({ error: j.error ?? "TimeTreeを読めませんでした" }, { status: 502 });
@@ -50,6 +51,15 @@ export async function POST(req: Request) {
     .filter((x): x is typeof x & { result: Result } => !!x.result)
     .sort((a, b) => a.start - b.start);
 
+  // OB者：LINEの振り分け（日時・東京/大阪）から。アプリは空欄だけ埋め、スプシ用に obs を返す
+  const obs = j.events
+    .filter((e) => e.start < now)
+    .map((e) => ({ title: e.title ?? "", start: e.start, applicant_id: e.applicant_id, ob: obPersonOf(e.start, e.area) }))
+    .filter((x): x is typeof x & { ob: string } => !!x.ob)
+    .sort((a, b) => a.start - b.start);
+  const obBy = new Map<string, string>();
+  for (const o of obs) if (o.applicant_id) obBy.set(o.applicant_id, o.ob);
+
   // アプリ：人ごとに一番新しい予定の結果で、空欄だけ埋める
   const latest = new Map<string, Result>();
   const meet = new Map<string, string>(); // 面接をした予定（アンクロ/クローズ）の形式：タイトル・メモにZoomがあれば zoom、なければ対面
@@ -58,14 +68,15 @@ export async function POST(req: Request) {
     if (held(it.result)) meet.set(it.applicant_id, it.zoom ? "zoom" : "対面");
   }
   const app: string[] = [];
-  const ids = [...latest.keys()];
+  const ids = [...new Set([...latest.keys(), ...obBy.keys()])];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited,meet_type").in("id", ids.slice(i, i + 200));
+    const { data } = await supabase.from("applicants").select("id,name_kanji,ob_visit,interview_done,close_result,visited,meet_type,ob_person").in("id", ids.slice(i, i + 200));
     // 1件ずつ待つと時間切れになるので、まとめて並べて更新する
     await Promise.all(
       ((data ?? []) as Applicant[]).map(async (a) => {
-        const want = APP[latest.get(a.id)!];
+        const want: Partial<Applicant> = latest.has(a.id) ? APP[latest.get(a.id)!] : {};
         const patch: Partial<Applicant> = {};
+        if (!a.ob_person && obBy.has(a.id)) patch.ob_person = obBy.get(a.id)!;
         for (const [k, v] of Object.entries(want) as [keyof Applicant, string][])
           if (!a[k] || (k === "close_result" && PENDING.includes(String(a[k])) && a[k] !== v)) (patch as Record<string, unknown>)[k] = v; // 検討などは新しい結果で書き換える
         if (want.ob_visit === "来社" && !a.visited) patch.visited = true;
@@ -76,5 +87,5 @@ export async function POST(req: Request) {
       })
     );
   }
-  return Response.json({ extra: j.extra ?? [], items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: held(result) ? (zoom ? "zoom" : "対面") : "" })), app });
+  return Response.json({ extra: j.extra ?? [], obs: obs.map(({ title, start, ob }) => ({ title, start, ob })), items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: held(result) ? (zoom ? "zoom" : "対面") : "" })), app });
 }

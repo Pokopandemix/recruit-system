@@ -25,8 +25,9 @@ function ttSheetTick() {
   if (j.error) throw new Error("TimeTree読み込み失敗: " + j.error);
   const r = appTtResults_(j.items || []);
   const x = appTtExtra_(j.extra || []);
-  Logger.log("書き込み " + (r.updated.length + x.updated.length) + "件 / 対象の予定 " + ((j.items || []).length + (j.extra || []).length) + "件");
-  r.updated.concat(x.updated).forEach((u) => Logger.log(u));
+  const o = appTtObs_(j.obs || []);
+  Logger.log("書き込み " + (r.updated.length + x.updated.length + o.updated.length) + "件 / 対象の予定 " + ((j.items || []).length + (j.extra || []).length + (j.obs || []).length) + "件");
+  r.updated.concat(x.updated, o.updated).forEach((u) => Logger.log(u));
   return r;
 }
 
@@ -96,6 +97,57 @@ function appTtResults_(items) {
           notes.push("対面/zoom=" + it.meet);
       }
       if (notes.length) updated.push(row + "行目 " + vals[i][cKana - 1] + "：" + notes.join(" / ") + "（" + it.title + "）");
+    });
+    return { updated: updated };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== TimeTree → 合格者スプシ：OB者（LINEの振り分けから。空欄だけ） =====
+function appTtObs_(obs) {
+  if (!obs.length) return { updated: [] };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = appPasserSheet_();
+    const last = sh.getLastRow();
+    const width = Math.min(sh.getLastColumn(), 40);
+    const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
+    const col = (n) => head.indexOf(n) + 1;
+    const cKana = col("名前(カタカナ)"), cAge = col("年齢"), cOb = col("OB者"), cApply = col("応募日"), cKanji = col("名前（漢字）");
+    if (!cKana || !cOb) throw new Error("見出しが見つかりません（名前(カタカナ)・OB者）");
+    const vals = sh.getRange(1, 1, last, width).getDisplayValues();
+    const rows = [];
+    for (let i = 1; i < last; i++) {
+      const k0 = appTtKey_(vals[i][cKana - 1]);
+      const j0 = cKanji ? appTtKey_(vals[i][cKanji - 1]) : "";
+      const k = k0.length >= 4 && /^[ァ-ヶー]+$/.test(k0) ? k0 : "";
+      const j = j0.length >= 3 && !/^[ァ-ヶー]+$/.test(j0) ? j0 : "";
+      if (k || j) rows.push({ row: i + 1, k: k, j: j, age: cAge ? String(vals[i][cAge - 1]).trim() : "", apply: appApplyMs_(vals[i][cApply - 1]) });
+    }
+    const latest = {};
+    obs.forEach((it) => {
+      const t = appTtKey_(it.title);
+      const len = (r) => Math.max(r.k && t.indexOf(r.k) >= 0 ? r.k.length : 0, r.j && t.indexOf(r.j) >= 0 ? r.j.length : 0);
+      let c = rows.filter((r) => len(r) > 0 && appTtInWindow_(r.apply, it.start));
+      if (!c.length) return;
+      const L = Math.max.apply(null, c.map(len));
+      c = c.filter((r) => len(r) === L);
+      const m = String(it.title || "").normalize("NFKC").match(/(\d{2})/);
+      if (c.length > 1 && m) {
+        const byAge = c.filter((r) => r.age === m[1]);
+        if (byAge.length) c = byAge;
+      }
+      if (c.length !== 1) return;
+      latest[c[0].row] = it;
+    });
+    const updated = [];
+    Object.keys(latest).forEach((row) => {
+      const it = latest[row];
+      const i = Number(row) - 1;
+      if (String(vals[i][cOb - 1]).trim()) return;
+      if (appTtSet_(sh, Number(row), cOb, it.ob)) updated.push(row + "行目 " + vals[i][cKana - 1] + "：OB者=" + it.ob + "（" + it.title + "）");
     });
     return { updated: updated };
   } finally {
