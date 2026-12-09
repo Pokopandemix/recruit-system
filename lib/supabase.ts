@@ -266,13 +266,13 @@ const F = {
   address: { key: "address", label: "住所", kind: "textarea" },
   email: { key: "email", label: "メール", kind: "email" },
   job_title: { key: "job_title", label: "応募職種" },
-  current_status: { key: "current_status", label: "現在" },
+  current_status: { key: "current_status", label: "現職" },
 } satisfies Record<string, FieldSpec>;
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
   F.location, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.email, F.address, F.source, F.job_title,
-  F.days_per_week, F.job, F.other_applications, F.start_available, F.second_interview_at, { ...F.memo, label: "その他" },
+  F.days_per_week, F.job, F.current_status, F.other_applications, F.start_available, F.second_interview_at, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング
 export const H2_FIELDS: FieldSpec[] = [
