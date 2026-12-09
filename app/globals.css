@@ -119,9 +119,6 @@ body::before {
       filter 180ms ease,
       background-color 180ms ease,
       opacity 180ms ease;
-    -webkit-user-select: none;
-    user-select: none;
-    touch-action: manipulation;
   }
   .press:active:not(:disabled):not([aria-disabled="true"]),
   .btn:active:not(:disabled):not([aria-disabled="true"]) {

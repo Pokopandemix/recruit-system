@@ -92,13 +92,7 @@ export function TabBar() {
       last = y;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    // iPhoneのSafariは、これが無いと押した瞬間の見た目(:active)が出ない
-    const noop = () => {};
-    document.body.addEventListener("touchstart", noop, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      document.body.removeEventListener("touchstart", noop);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
   useEffect(() => setHidden(false), [path]);
   // 対応中：時節の時刻（10分前から）になった人の数
