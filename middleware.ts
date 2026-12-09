@@ -5,6 +5,8 @@ import { createServerClient } from "@supabase/ssr";
 const OPEN = ["/login", "/api/auth/setup", "/api/push/due", "/api/tt-results"]; // push/due・tt-results はGASからトークン付きで呼ばれる
 
 export async function middleware(req: NextRequest) {
+  // デモ版：ログインなし（データはブラウザの中だけ）
+  if (process.env.NEXT_PUBLIC_DEMO === "1") return req.nextUrl.pathname === "/login" ? NextResponse.redirect(new URL("/entry", req.url)) : NextResponse.next();
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {

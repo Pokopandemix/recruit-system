@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { TabBar } from "@/components/ui";
+import DemoBar from "@/components/DemoBar";
 
 export const metadata: Metadata = {
-  title: "採用管理",
+  title: process.env.NEXT_PUBLIC_DEMO === "1" ? "採用管理（デモ）" : "採用管理",
   description: "応募から入社後までを一元管理",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "採用管理" },
 };
@@ -25,7 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         {/* 時計・電池の帯を無地で塗る。iPhone（iOS 26）は上端に固定の帯がないと、その下に来た文字やボタンを自動でぼかすため */}
         <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-bg" />
-        <main className="mx-auto max-w-2xl px-4 pb-32 pt-3">{children}</main>
+        <main className="mx-auto max-w-2xl px-4 pb-32 pt-3">
+          <DemoBar />
+          {children}
+        </main>
         <TabBar />
       </body>
     </html>

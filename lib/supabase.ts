@@ -1,13 +1,17 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
+import { DEMO, demoClient, installDemoFetch } from "@/lib/demo";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 // 画面（ブラウザ）：ログインした人として読み書き（ログイン情報はクッキーに保存）
 // サーバー：管理用の鍵で読み書き（APIはmiddlewareでログイン確認済み）。鍵はブラウザには出ない
-export const supabase: SupabaseClient =
-  typeof window !== "undefined"
+// デモ版：ブラウザの中だけの偽のデータ（/api/ もブラウザの中で返す）
+if (DEMO) installDemoFetch();
+export const supabase: SupabaseClient = DEMO
+  ? demoClient()
+  : typeof window !== "undefined"
     ? createBrowserClient(url, anonKey)
     : createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY || anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
