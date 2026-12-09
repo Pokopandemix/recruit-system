@@ -23,8 +23,9 @@ function ttSheetTick() {
   const j = JSON.parse(res.getContentText() || "{}");
   if (j.error) throw new Error("TimeTree読み込み失敗: " + j.error);
   const r = appTtResults_(j.items || []);
-  Logger.log("書き込み " + r.updated.length + "件 / 対象の予定 " + (j.items || []).length + "件");
-  r.updated.forEach((u) => Logger.log(u));
+  const x = appTtExtra_(j.extra || []);
+  Logger.log("書き込み " + (r.updated.length + x.updated.length) + "件 / 対象の予定 " + ((j.items || []).length + (j.extra || []).length) + "件");
+  r.updated.concat(x.updated).forEach((u) => Logger.log(u));
   return r;
 }
 
@@ -88,6 +89,71 @@ function appTtResults_(items) {
         notes.push("対面/zoom=" + it.meet);
       }
       if (notes.length) updated.push(row + "行目 " + vals[i][cKana - 1] + "：" + notes.join(" / ") + "（" + it.title + "）");
+    });
+    return { updated: updated };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== TimeTree → 合格者スプシ：合格連絡・オリテ・スタート（空欄だけ） =====
+//   「合格連絡済 〇〇」→ 合格連絡＝〇　「オリテ 〇〇」→ オリテ＝日付（一番早いもの）　「〇〇スタート 〇〇」→ スタート＝スタート
+//   名前はタイトルとメモの「名前:」から探す。オリテの「スガさん」のように短い名前は、
+//   カナがその名字で始まり・クロ面結果がクローズ・オリテが空欄・応募日がオリテの120日前〜当日 の人が1人だけのときだけ書く
+function appTtExtra_(extra) {
+  if (!extra.length) return { updated: [] };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = appPasserSheet_();
+    const last = sh.getLastRow();
+    const width = Math.min(sh.getLastColumn(), 40);
+    const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
+    const col = (n) => head.indexOf(n) + 1;
+    const c = { kanji: col("名前（漢字）"), kana: col("名前(カタカナ)"), age: col("年齢"), apply: col("応募日"), close: col("クロ面結果"), pass: col("合格連絡"), orite: col("オリテ"), start: col("スタート") };
+    if (!c.kana || !c.pass || !c.orite || !c.start) throw new Error("見出しが見つかりません（名前(カタカナ)・合格連絡・オリテ・スタート）");
+    const vals = sh.getRange(1, 1, last, width).getDisplayValues();
+    const rows = [];
+    for (let i = 1; i < last; i++) {
+      const k = appTtKey_(vals[i][c.kana - 1]);
+      const j = c.kanji ? appTtKey_(vals[i][c.kanji - 1]) : "";
+      const m = c.apply ? String(vals[i][c.apply - 1]).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/) : null;
+      rows.push({ row: i + 1, i: i, k: /^[ァ-ヶー]{4,}$/.test(k) ? k : "", j: j.length >= 3 && !/^[ァ-ヶー]+$/.test(j) ? j : "", age: c.age ? String(vals[i][c.age - 1]).trim() : "", apply: m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null });
+    }
+    const target = { pass: c.pass, orite: c.orite, start: c.start };
+    const label = { pass: "合格連絡", orite: "オリテ", start: "スタート" };
+    const updated = [];
+    const done = {}; // 同じ実行で書いたセル
+    extra.forEach((it) => {
+      const colN = target[it.kind];
+      const t = appTtKey_(it.title + " " + (it.name || ""));
+      let cand = rows.filter((r) => (r.k && t.indexOf(r.k) >= 0) || (r.j && t.indexOf(r.j) >= 0));
+      if (cand.length) {
+        const len = (r) => Math.max(r.k && t.indexOf(r.k) >= 0 ? r.k.length : 0, r.j && t.indexOf(r.j) >= 0 ? r.j.length : 0);
+        const L = Math.max.apply(null, cand.map(len));
+        cand = cand.filter((r) => len(r) === L);
+        const m = String(it.title || "").normalize("NFKC").match(/[(（](\d{2})[)）]/);
+        if (cand.length > 1 && m) {
+          const byAge = cand.filter((r) => r.age === m[1]);
+          if (byAge.length) cand = byAge;
+        }
+        if (cand.length > 1) cand = cand.filter((r) => !String(vals[r.i][colN - 1]).trim() && !done[r.row + ":" + colN]);
+      } else if (it.kind === "orite" && c.close) {
+        // 短い名前（例：スガさん）
+        const tok = (appTtKey_(it.title).match(/[ァ-ヶー]+/g) || [])
+          .map((x) => x.replace(/^オリテ/, "").replace(/サン$/, ""))
+          .filter((x) => x.length >= 2)[0];
+        if (!tok) return;
+        cand = rows.filter((r) => r.k.indexOf(tok) === 0 && String(vals[r.i][c.close - 1]).trim() === "クローズ" && !String(vals[r.i][colN - 1]).trim() && !done[r.row + ":" + colN] && r.apply && r.apply <= it.start && r.apply >= it.start - 120 * 864e5);
+      }
+      if (cand.length !== 1) return;
+      const r = cand[0];
+      const key = r.row + ":" + colN;
+      if (done[key] || String(vals[r.i][colN - 1]).trim()) return;
+      const v = it.kind === "pass" ? "〇" : it.kind === "orite" ? it.date : "スタート";
+      sh.getRange(r.row, colN).setValue(v);
+      done[key] = true;
+      updated.push(r.row + "行目 " + vals[r.i][c.kana - 1] + "：" + label[it.kind] + "=" + v + "（" + it.title + "）");
     });
     return { updated: updated };
   } finally {

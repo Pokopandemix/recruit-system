@@ -28,9 +28,10 @@ const APP: Record<Result, Partial<Applicant>> = {
 export async function POST(req: Request) {
   const { token } = (await req.json().catch(() => ({}))) as { token?: string };
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const j = (await (await compute(new Request("http://local/api/timetree/ob?all&since=0"))).json()) as {
+  const j = (await (await compute(new Request("http://local/api/timetree/ob?all&since=0&extra"))).json()) as {
     error?: string;
     events?: { title: string; start: number; applicant_id: string | null; zoom?: boolean }[];
+    extra?: unknown[];
   };
   if (j.error || !j.events) return Response.json({ error: j.error ?? "TimeTreeを読めませんでした" }, { status: 502 });
 
@@ -63,5 +64,5 @@ export async function POST(req: Request) {
       if (!error) app.push(`${a.name_kanji}：${Object.entries(patch).map(([k, v]) => `${k}=${v}`).join(" ")}`);
     }
   }
-  return Response.json({ items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: result === "アンクロ" || result === "クローズ" ? (zoom ? "zoom" : "対面") : "" })), app });
+  return Response.json({ extra: j.extra ?? [], items: items.map(({ title, start, result, zoom }) => ({ title, start, result, meet: result === "アンクロ" || result === "クローズ" ? (zoom ? "zoom" : "対面") : "" })), app });
 }

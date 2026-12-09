@@ -68,7 +68,21 @@ export async function compute(req: Request): Promise<Response> {
       }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null, zoom: /zoom|ズーム/i.test(`${e.title ?? ""} ${e.note ?? ""}`.normalize("NFKC")) };
     });
-    return Response.json({ events: out });
+    // スプシ整備用：合格連絡・オリテ・スタートの予定（終日も含む）。名前の照合はApps Script側
+    const extra = new URL(req.url).searchParams.has("extra")
+      ? all
+          .map((e) => {
+            const t = (e.title ?? "").normalize("NFKC");
+            const kind = /合格連絡済/.test(t) ? "pass" : /オリテ/.test(t) && !/辞退|来ず|落ち/.test(t) ? "orite" : /スタート/.test(t) && !/辞退|落ち/.test(t) ? "start" : null;
+            if (!kind) return null;
+            const name = /名前[:：]\s*([^・\n]+)/.exec((e.note ?? "").normalize("NFKC"))?.[1] ?? ""; // メモの「名前:漢字/カナ」だけ使う
+            const d = new Date(ms(e.start_at) + 9 * 3600000);
+            return { kind, title: e.title ?? "", name: name.trim(), start: ms(e.start_at), date: `${d.getUTCMonth() + 1}/${d.getUTCDate()}` };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a!.start - b!.start)
+      : undefined;
+    return Response.json({ events: out, extra });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
