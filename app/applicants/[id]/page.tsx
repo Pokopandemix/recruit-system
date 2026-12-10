@@ -212,7 +212,7 @@ export default function ApplicantDetailPage() {
       body: JSON.stringify({ id, result, reason: reason ?? undefined }),
     }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
-    toast.show(r?.ok ? `TimeTree：${j?.title ?? "反映しました"}` : `TimeTree：${j?.error ?? "反映できませんでした"}`);
+    toast.show(r?.ok ? `TimeTree：${j?.title ?? "反映しました"}${j?.message ?? ""}` : `TimeTree：${j?.error ?? "反映できませんでした"}`);
   }
   async function setFirst(r: "通過" | "保留" | "落ち" | "辞退") {
     if (!a) return;

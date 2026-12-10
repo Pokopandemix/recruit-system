@@ -2,7 +2,7 @@
 import { supabase, type Applicant } from "@/lib/supabase";
 import { ttFindEvent } from "@/lib/tt-find";
 import { ttNote } from "@/lib/messages";
-import { ttLogin, ttCalendarId, ttUpdateEvent } from "@/lib/timetree";
+import { ttLogin, ttCalendarId, ttUpdateEvent, ttAddComment } from "@/lib/timetree";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,10 +29,18 @@ export async function POST(req: Request) {
 
     const title = `${res ? `${res}：` : ""}${baseTitle(String(ev.title ?? ""))}`.slice(0, 100);
     const why = (reason ?? p.dropout_reason ?? "").trim();
-    const note = [res === "落ち" ? `落ち：${why}` : "", ttNote(p as never, true)].filter(Boolean).join("\n").slice(0, 3000);
+    // 落ちの理由はコメントに付ける（付けられなかったときだけメモの先頭に書く）
+    let commented = false, tried: string[] = [];
+    if (res === "落ち" && why) {
+      const c = await ttAddComment(s, cal, String(ev.uuid ?? ev.id ?? ""), `落ち：${why}`);
+      commented = c.ok;
+      tried = c.tried;
+    }
+    const note = [res === "落ち" && why && !commented ? `落ち：${why}` : "", ttNote(p as never, true)].filter(Boolean).join("\n").slice(0, 3000);
     const r = await ttUpdateEvent(s, cal, ev, { title, note });
     if (!r.ok) return Response.json({ error: `TimeTreeの更新に失敗しました（${r.status}）${r.error ?? ""}` }, { status: 502 });
-    return Response.json({ ok: true, title });
+    const cm = res === "落ち" && why ? (commented ? "・理由をコメントに追加" : `・コメント不可のためメモに記載（${tried.join(" ")}）`) : "";
+    return Response.json({ ok: true, title, message: cm });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }

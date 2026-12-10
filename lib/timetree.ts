@@ -270,3 +270,29 @@ export async function ttUpdateEvent(session: string, calendarId: string, raw: Re
   if (res.ok) return { ok: true, status: res.status };
   return { ok: false, status: res.status, error: (await res.text().catch(() => "")).slice(0, 200) };
 }
+
+// 予定にコメントを付ける（非公式APIの形が分からないので、候補を順に試す）
+export async function ttAddComment(session: string, calendarId: string, eventId: string, content: string): Promise<{ ok: boolean; tried: string[] }> {
+  const uuid = crypto.randomUUID().replace(/-/g, "");
+  const now = Date.now();
+  const body = { content, uuid, calendar_id: Number(calendarId), event_id: eventId, created_at: now, updated_at: now };
+  const cands: [string, unknown][] = [
+    [`/calendar/${calendarId}/event/${eventId}/activity`, body],
+    [`/calendar/${calendarId}/event/${eventId}/activities`, body],
+    [`/calendar/${calendarId}/event/${eventId}/activity`, { activity: body }],
+    [`/calendar/${calendarId}/event/${eventId}/comment`, body],
+  ];
+  const tried: string[] = [];
+  for (const [path, b] of cands) {
+    const res = await send(path, session, "POST", b).catch(() => null);
+    tried.push(`${path.split("/").pop()}:${res?.status ?? "x"}`);
+    if (res?.ok) return { ok: true, tried };
+    if (res && res.status === 422) {
+      // 422は形は合っていて中身が違う可能性：トークンを取り直してもう一度
+      const r2 = await send(path, session, "POST", b, true).catch(() => null);
+      tried.push(`retry:${r2?.status ?? "x"}`);
+      if (r2?.ok) return { ok: true, tried };
+    }
+  }
+  return { ok: false, tried };
+}
