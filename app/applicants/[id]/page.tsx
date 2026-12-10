@@ -116,7 +116,7 @@ export default function ApplicantDetailPage() {
         const items = want
           ? [
               {
-                title: ttTitle(x as never, isFire(x as never)),
+                title: ttTitle(x as never, isFire(x as never), false), // 二次面接は(仮)なし
                 note: ttNote(x as never, true),
                 start: new Date(`${iso}:00+09:00`).getTime(),
                 minutes: 120,
