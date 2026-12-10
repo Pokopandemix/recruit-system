@@ -44,10 +44,11 @@ export default function HomePage() {
       if (group === "all" && stage !== "all") query = query.eq("stage", stage);
       if (group === "first") query = query.eq("stage", "一次通過");
       if (group === "rest") query = query.or("stage.is.null,stage.neq.一次通過");
-      if (state === "active") query = query.eq("active", true);
-      if (state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
-      if (state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
-      if (state === "ended") query = query.eq("active", false);
+      // 名前・電話で検索したときは、状態に関係なく全員から探す
+      if (!f && state === "active") query = query.eq("active", true);
+      if (!f && state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
+      if (!f && state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
+      if (!f && state === "ended") query = query.eq("active", false);
       // 要確認（保留が長い人）を上に
       if (state === "active" || state === "hold")
         query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
