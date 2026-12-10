@@ -437,6 +437,15 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
       return {};
     }
   })();
+  if (path.startsWith("/api/timetree/move")) {
+    const m = String(body.at ?? "").match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})$/);
+    if (!m) return json({ error: "日時の形が正しくありません" }, 400);
+    const label = `${+m[1]}/${+m[2]} ${m[3]}`;
+    const patch = body.kind === "first" ? { first_at: label } : { second_interview_at: label };
+    await new Query("applicants").update(patch).eq("id", body.id);
+    return json({ ok: true, message: `TimeTreeの予定を ${label} に動かしました（デモ）`, patch });
+  }
+  if (path.startsWith("/api/timetree/first-result")) return json({ ok: true, title: `${body.result ?? ""}：（デモ）` });
   if (path.startsWith("/api/timetree/ob")) return json({ events: obEvents() });
   if (path.startsWith("/api/timetree/create")) return json({ results: (body.items ?? [{}]).map(() => ({ ok: true, uuid: `demo-${uuid()}` })) });
   if (path.startsWith("/api/timetree")) return json({ total: 0, updated: [] });

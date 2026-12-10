@@ -32,6 +32,7 @@ import StatusBadge from "@/components/StatusBadge";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
 import CallHistory from "@/components/CallHistory";
+import Reschedule from "@/components/Reschedule";
 import FirstInterviewTT from "@/components/FirstInterviewTT";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
@@ -452,6 +453,14 @@ export default function ApplicantDetailPage() {
               ))}
             </div>
           </div>
+          <Reschedule
+            a={a}
+            onMsg={toast.show}
+            onDone={(patch, found) => {
+              setA((p) => (p ? { ...p, ...patch } : p));
+              if (!found && "second_interview_at" in patch) ttDirty.current = true; // 予定がなければ新しく入れる
+            }}
+          />
           <FirstInterviewTT a={a} onDone={toast.show} />
           {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
           {a.pass_first && toIsoDateTime(a.second_interview_at) && !(a.tt_second ?? "").split("|")[0] && (
