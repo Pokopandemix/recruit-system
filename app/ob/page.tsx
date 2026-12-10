@@ -435,7 +435,9 @@ async function toSheet(a: Applicant, data: Record<string, string | null>) {
 }
 
 function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; onClose: () => void; onSaved: () => void }) {
-  const { a } = r;
+  // 押した状況はすぐ画面に出す（みんなの画面へはリアルタイム更新で反映）
+  const [mine, setMine] = useState<Partial<Applicant>>({});
+  const a = { ...r.a, ...mine } as Applicant;
   const [f, setF] = useState<Form>({
     meet_type: a.meet_type,
     ob_person: a.ob_person,
@@ -471,6 +473,7 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
   const upd = async (p: Partial<Applicant>) => {
     const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
     if (error) throw new Error(error.message);
+    setMine((m) => ({ ...m, ...p }));
   };
 
   // 当日の状況：押したらすぐ保存（みんなの画面にすぐ反映）
@@ -483,7 +486,7 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
   const remind = () => upd({ ob_remind_at: new Date().toISOString() }).catch(() => {});
   // リスケ：二次の日時を変えてTimeTreeの予定も動かす
   const [at, setAt] = useState(() => {
-    const d = new Date(r.t + 9 * 3600000);
+    const d = new Date(r.t - new Date(r.t).getTimezoneOffset() * 60000); // 端末の時刻のまま
     return d.toISOString().slice(0, 16);
   });
   const move = () =>

@@ -458,7 +458,16 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
     await new Query("applicants").insert({ ...payload, stage: "応募", ...ng, sources: "応募管理アプリ" });
     return json({ done: `${f.name_kanji || f.name_kana} をアプリに登録しました（デモなのでスプシ・TimeTreeには送っていません）`, hits: [] });
   }
-  if (path.startsWith("/api/extract") || path.startsWith("/api/notes")) return json({ error: "デモ版では画像・メモの読み取りは使えません" }, 400);
+  if (path.startsWith("/api/extract")) {
+    // デモ：画像の中身は見ずに、架空の応募者を1人返す
+    await new Promise((r) => setTimeout(r, 1500));
+    return json({
+      people: [
+        { name_kanji: "森 優花", name_kana: "モリユウカ", gender: "女", age: "24", phone: "090-1234-5678", email: "mori@example.com", location: "東京", media: "Indeed", job_title: "動画編集", apply_date: new Date().toISOString().slice(0, 10), images: [0] },
+      ],
+    });
+  }
+  if (path.startsWith("/api/notes")) return json({ error: "デモ版ではメモの読み取りは使えません" }, 400);
   if (path.startsWith("/api/me")) return method === "GET" ? json({ uid: "demo", id: "demo", name: "デモユーザー", admin: true }) : json({ ok: true });
   if (path.startsWith("/api/users")) return method === "GET" ? json({ users: [{ uid: "demo", id: "demo", name: "デモユーザー", admin: true }] }) : json({ error: "デモ版ではユーザーを変更できません" }, 400);
   if (path.startsWith("/api/auth/setup")) return json({ ok: true, needSetup: false });
