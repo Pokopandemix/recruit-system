@@ -31,18 +31,12 @@ export default function Reschedule({ a, onDone, onMsg }: { a: Applicant; onDone:
 
   return (
     <div className="mt-3">
-      <div className="grid grid-cols-2 gap-1.5">
-        <button onClick={() => open("first")} className={`press rounded-xl py-2 text-[14px] font-semibold ${kind === "first" ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`}>
-          一次をリスケ
-        </button>
-        <button
-          onClick={() => open("second")}
-          disabled={!a.pass_first}
-          className={`press rounded-xl py-2 text-[14px] font-semibold disabled:opacity-40 ${kind === "second" ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`}
-        >
-          二次をリスケ
-        </button>
-      </div>
+      <button
+        onClick={() => (kind ? setKind(null) : open(a.pass_first ? "second" : "first"))}
+        className={`press w-full rounded-xl py-2 text-[14px] font-semibold ${kind ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`}
+      >
+        リスケ
+      </button>
       {kind && (
         <div className="mt-2 flex gap-2">
           <input type="datetime-local" step={600} value={at} onChange={(e) => setAt(e.target.value)} className="field min-w-0 flex-1" />
