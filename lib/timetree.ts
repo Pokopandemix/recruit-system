@@ -254,9 +254,13 @@ export async function ttCreateEvents(session: string, calendarId: string, items:
 }
 
 // 予定のタイトルだけ変える（同期で取った予定の中身をそのまま送り、タイトルだけ差し替える）
-export async function ttUpdateTitle(session: string, calendarId: string, raw: Record<string, unknown>, title: string): Promise<{ ok: boolean; status: number; error?: string }> {
+export async function ttUpdateTitle(session: string, calendarId: string, raw: Record<string, unknown>, title: string) {
+  return ttUpdateEvent(session, calendarId, raw, { title });
+}
+// 予定の一部（タイトル・メモなど）を変える
+export async function ttUpdateEvent(session: string, calendarId: string, raw: Record<string, unknown>, patch: Record<string, unknown>): Promise<{ ok: boolean; status: number; error?: string }> {
   const id = String(raw.uuid ?? raw.id ?? "");
-  const ev = { ...raw, title };
+  const ev = { ...raw, ...patch };
   let res: Response = new Response(null, { status: 599 });
   for (let n = 0; n < 3; n++) {
     if (n) await new Promise((r) => setTimeout(r, 1000 * n));

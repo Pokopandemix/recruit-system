@@ -192,6 +192,56 @@ export default function ApplicantDetailPage() {
   const setHold = (on: boolean, msg?: string) =>
     patchNow({ hold_since: on ? new Date().toISOString() : null }, msg ?? (on ? "保留にしました" : "保留を解除しました"));
 
+  // 一次の結果：アプリに記録して、TimeTreeの一次面談の予定（タイトル冒頭・メモ）にも反映
+  const firstRes = (x: Applicant): string | null =>
+    x.pass_first ? "通過" : !x.active ? (/辞退/.test(x.dropout_reason ?? "") ? "辞退" : x.end_type === "不採用" ? "落ち" : null) : isHold(x) ? "保留" : null;
+  async function pushFirstTT(id: string, result: string | null, reason?: string | null) {
+    const r = await fetch("/api/timetree/first-result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, result, reason: reason ?? undefined }),
+    }).catch(() => null);
+    const j = await r?.json().catch(() => ({}));
+    toast.show(r?.ok ? `TimeTree：${j?.title ?? "反映しました"}` : `TimeTree：${j?.error ?? "反映できませんでした"}`);
+  }
+  async function setFirst(r: "通過" | "保留" | "落ち" | "辞退") {
+    if (!a) return;
+    if (firstRes(a) === r) return;
+    let patch: Partial<Applicant>;
+    if (r === "通過") {
+      const next = applyStep(a, 0, true);
+      patch = { active: true, end_type: null, hold_since: null, stage: deriveStage(next) };
+      STEPS.forEach((st) => (patch[st.key] = next[st.key]));
+      ttDirty.current = true;
+    } else if (r === "保留") patch = { active: true, end_type: null, hold_since: new Date().toISOString() };
+    else if (r === "落ち")
+      patch = { active: false, end_type: "不採用", hold_since: null, dropout_reason: /辞退/.test(a.dropout_reason ?? "") ? null : a.dropout_reason };
+    else patch = { active: false, end_type: "脱落", hold_since: null, dropout_reason: "辞退" };
+    if (r !== "通過" && a.pass_first) {
+      const next = applyStep(a, 0, false);
+      patch = { ...patch, pass_first: false, stage: deriveStage(next) };
+    }
+    await patchNow(patch, `一次：${r}にしました`);
+    void pushFirstTT(a.id, r, patch.dropout_reason ?? a.dropout_reason);
+  }
+  // 落ちの理由を書いたら（手を止めて3秒後）TimeTreeのメモにも反映
+  const reasonSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!a || firstRes(a) !== "落ち") return;
+    const why = (a.dropout_reason ?? "").trim();
+    if (reasonSent.current === null) {
+      reasonSent.current = why;
+      return;
+    }
+    if (why === reasonSent.current) return;
+    const t = setTimeout(() => {
+      reasonSent.current = why;
+      void pushFirstTT(a.id, "落ち", why);
+    }, 3000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a?.dropout_reason, a?.active, a?.end_type]);
+
   async function remove() {
     if (!a || !confirm("この求職者を削除しますか？")) return;
     await supabase.from("applicants").delete().eq("id", a.id);
@@ -367,6 +417,29 @@ export default function ApplicantDetailPage() {
             <button onClick={() => setSheet(true)} className="btn-tinted ml-auto px-3 py-1 text-[14px]">
               状態を変更
             </button>
+          </div>
+          {/* 一次の結果（TimeTreeの一次面談の予定にも反映） */}
+          <div className="mt-3">
+            <p className="mb-1 text-[12px] font-semibold text-label2">一次の結果（TimeTreeにも反映）</p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(["通過", "保留", "落ち", "辞退"] as const).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => void setFirst(r)}
+                  className={`press rounded-xl py-2 text-[14px] font-semibold ${
+                    firstRes(a) === r
+                      ? r === "通過"
+                        ? "bg-ios-green text-white"
+                        : r === "保留"
+                          ? "bg-ios-orange text-white"
+                          : "bg-ios-red text-white"
+                      : "bg-fill/[0.12] text-label"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
           </div>
           <FirstInterviewTT a={a} onDone={toast.show} />
           {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
