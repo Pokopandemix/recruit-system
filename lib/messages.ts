@@ -82,11 +82,11 @@ export function smsLink(phone: string | null | undefined, body: string): string 
 }
 
 // TimeTree：タイトルと予定メモ
-export function ttTitle(p: P, fire = false, kari = true): string {
+export function ttTitle(p: P, fire = false, kari = true, sex = false): string {
   // 必ずカタカナ（ひらがなは変換）
   const kana = (p.name_kana ?? "").replace(/[\s　]+/g, "").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
   // 冒頭に(仮)（二次面接は付けない）、会社名・名前・年齢の間はスペースなし
-  return `${kari ? "(仮)" : ""}${fire ? "🔥" : ""}${company(p)}${kana || displayName(p).replace(/\s+/g, "")}(${p.age ?? ""})`;
+  return `${kari ? "(仮)" : ""}${fire ? "🔥" : ""}${company(p)}${kana || displayName(p).replace(/\s+/g, "")}(${p.age ?? ""})${sex ? (/女/.test(p.gender ?? "") ? "女" : /男/.test(p.gender ?? "") ? "男" : "") : ""}`;
 }
 // 週5以上なら🔥
 export const isFire = (p: P) => Number((p.days_per_week ?? "").normalize("NFKC").match(/\d/)?.[0] ?? 0) >= 5;
