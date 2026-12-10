@@ -187,10 +187,18 @@ export default function ApplicantDetailPage() {
     patchNow(patch, `${STEPS[index].label}を${checked ? "チェック" : "解除"}`);
   }
 
-  const setEnd = (type: EndType | null) =>
-    patchNow({ active: type === null, end_type: type, hold_since: null }, type ? `${type}にしました` : "進行中に戻しました");
-  const setHold = (on: boolean, msg?: string) =>
-    patchNow({ hold_since: on ? new Date().toISOString() : null }, msg ?? (on ? "保留にしました" : "保留を解除しました"));
+  // 一次通過前に「不採用」「保留」にしたら、TimeTreeの一次面談の予定にも「落ち：」「保留：」を付ける
+  const setEnd = async (type: EndType | null) => {
+    if (!a) return;
+    await patchNow({ active: type === null, end_type: type, hold_since: null }, type ? `${type}にしました` : "進行中に戻しました");
+    if (!a.pass_first && type === "不採用") void pushFirstTT(a.id, "落ち", a.dropout_reason);
+    if (!a.pass_first && type === null && firstRes(a)) void pushFirstTT(a.id, null);
+  };
+  const setHold = async (on: boolean, msg?: string) => {
+    if (!a) return;
+    await patchNow({ hold_since: on ? new Date().toISOString() : null }, msg ?? (on ? "保留にしました" : "保留を解除しました"));
+    if (!a.pass_first && a.active && on !== isHold(a)) void pushFirstTT(a.id, on ? "保留" : null);
+  };
 
   // 一次の結果：アプリに記録して、TimeTreeの一次面談の予定（タイトル冒頭・メモ）にも反映
   const firstRes = (x: Applicant): string | null =>
