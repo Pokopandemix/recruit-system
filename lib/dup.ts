@@ -10,6 +10,8 @@ export type Hit = {
   info?: string;
   matches: string[];
   reds?: string[];
+  passed?: boolean; // アプリの人：一次通過済み
+  created_at?: string;
 };
 
 export async function findInApp(f: EntryData): Promise<Hit[]> {
@@ -27,7 +29,7 @@ export async function findInApp(f: EntryData): Promise<Hit[]> {
   if (!ors.length) return [];
   const { data } = await supabase
     .from("applicants")
-    .select("id,name_kanji,name_kana,phone,age,residence,stage,active,end_type,source,apply_date")
+    .select("id,name_kanji,name_kana,phone,age,residence,stage,active,end_type,source,apply_date,pass_first,created_at")
     .or(ors.join(","))
     .limit(30);
   return ((data ?? []) as Applicant[])
@@ -43,8 +45,10 @@ export async function findInApp(f: EntryData): Promise<Hit[]> {
         id: a.id,
         name: a.name_kanji,
         phone: a.phone ?? "",
-        info: [a.stage, a.active ? "" : endLabel(a), a.source].filter(Boolean).join(" / "),
+        info: [a.pass_first ? "一次通過済み（登録しません）" : "", a.stage, a.active ? "" : endLabel(a), a.source].filter(Boolean).join(" / "),
         matches: m,
+        passed: !!a.pass_first,
+        created_at: a.created_at,
       };
     })
     .filter((h) => h.matches.length);
@@ -61,3 +65,5 @@ export function autoExclude(f: EntryData): string | null {
 }
 
 export const sameHit = (h: Hit) => h.matches.includes("電話") || h.matches.length >= 2;
+// 登録しない重複：アプリにいる同じ人で、一次通過済み。一次通過していなければ過去に応募があっても新しく登録する（アプリ・スプシとも）
+export const blocksEntry = (h: Hit) => h.where === "アプリ" && sameHit(h) && !!h.passed;

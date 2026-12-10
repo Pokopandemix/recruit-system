@@ -1,7 +1,7 @@
 // 応募者の登録（サーバー側）：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録→新しい人はTimeTreeにも
 // 画面を閉じても最後まで進むよう、API側で全部やる
 import { supabase, normKana, normPhone, type EntryData } from "@/lib/supabase";
-import { findInApp, sameHit, type Hit } from "@/lib/dup";
+import { blocksEntry, findInApp, type Hit } from "@/lib/dup";
 import { callGas } from "@/lib/gas";
 import { ttLogin, ttCalendarId, ttCreateEvents } from "@/lib/timetree";
 import { ttNote, ttTitle } from "@/lib/messages";
@@ -52,23 +52,20 @@ export async function registerEntry(
     hits = [...sheet.hits, ...app].sort((a, b) => b.matches.length - a.matches.length);
     sheetErr = sheet.err;
   }
-  const inApp = hits.some((h) => h.where === "アプリ" && sameHit(h));
-  const inSheet = hits.some((h) => h.where === "応募管理スプシ" && sameHit(h));
-  if (inApp && inSheet) return { done: `${who} はアプリ・スプシとも登録済みです（登録しませんでした）`, hits, sheetErr };
+  // 一次通過済みの人だけ登録しない。それ以外は過去に応募があってもアプリ・スプシに新しく登録
+  if (hits.some(blocksEntry)) return { done: `${who} は一次通過済みのため登録しませんでした`, hits, sheetErr };
   const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true, in_call: true }; // 対応中タブへ
 
-  if (!inApp) {
-    const payload = Object.fromEntries(
-      Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
-    );
-    const { error } = await supabase.from("applicants").insert({ ...payload, stage: "応募", ...ng, sources: "応募管理アプリ" });
-    if (error) return { done: "", error: error.message, hits, sheetErr };
-  }
-  const appNote = inApp ? "アプリは登録済み" : exclude ? `対象外（${exclude}）でアプリに不採用登録` : "アプリに登録しました";
-  const isNew = !inApp && !inSheet && !exclude; // TimeTreeは、アプリにもスプシにも無かった新しい人だけ
+  const payload = Object.fromEntries(
+    Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
+  );
+  const { error } = await supabase.from("applicants").insert({ ...payload, stage: "応募", ...ng, sources: "応募管理アプリ" });
+  if (error) return { done: "", error: error.message, hits, sheetErr };
+  const again = hits.some((h) => h.matches.includes("電話") || h.matches.length >= 2);
+  const appNote = exclude ? `対象外（${exclude}）でアプリに不採用登録` : again ? "過去の応募あり・アプリに新しく登録しました" : "アプリに登録しました";
+  const isNew = !exclude; // TimeTreeは対象外以外
 
   const sheetJob = (async () => {
-    if (inSheet) return "・スプシは登録済み";
     if (sheetErr) return `・スプシ未確認のため追記していません（${sheetErr}）`;
     try {
       const { json: j } = await callGas({

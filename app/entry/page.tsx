@@ -134,7 +134,7 @@ export default function EntryPage() {
     // 登録中のまま閉じたカード：アプリに入ったか確かめる
     for (const c of saved.filter((c) => c.saving))
       findInApp(c.f).then((hits) => {
-        const ok = hits.some(sameHit);
+        const ok = hits.some((h) => sameHit(h) && Date.now() - new Date(h.created_at ?? 0).getTime() < 3 * 3600000); // さっき登録された分
         if (ok) setCards((cs) => cs.filter((o) => o.key !== c.key)); // 完了済みなら何も出さずに消す
         else patch(c.key, { saving: false, error: "登録が完了していない可能性があります。もう一度「登録」を押してください" });
         setReload((r) => r + 1);
