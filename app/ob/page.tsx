@@ -481,6 +481,22 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
       if (k === "ob_visit") await toSheet(a, { interview_done: next ? DONE_OF[next] : "" });
     });
   const remind = () => upd({ ob_remind_at: new Date().toISOString() }).catch(() => {});
+  // リスケ：二次の日時を変えてTimeTreeの予定も動かす
+  const [at, setAt] = useState(() => {
+    const d = new Date(r.t + 9 * 3600000);
+    return d.toISOString().slice(0, 16);
+  });
+  const move = () =>
+    run(async () => {
+      const res = await fetch("/api/timetree/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: a.id, kind: "second", at }),
+      }).catch(() => null);
+      const j = await res?.json().catch(() => ({}));
+      if (!res?.ok || !j?.ok) throw new Error(`リスケ：${j?.error ?? "失敗しました"}`);
+      if (/見つかりません/.test(j.message ?? "")) throw new Error(j.message);
+    }, true);
 
   const save = () =>
     run(async () => {
@@ -600,7 +616,17 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
               </button>
             ))}
           </div>
-          {a.ob_visit === "リスケ" && <p className="text-[12px] text-ios-orange">新しい日時はTimeTreeの予定を動かしてください（OBタブに反映されます）</p>}
+          {a.ob_visit === "リスケ" && (
+            <div className="space-y-1">
+              <div className="flex gap-2">
+                <input type="datetime-local" step={600} value={at} onChange={(e) => setAt(e.target.value)} className="min-w-0 flex-1 rounded-lg bg-fill/[0.1] px-2.5 py-2 text-[15px] outline-none" />
+                <button onClick={move} disabled={busy || !at} className="press shrink-0 rounded-lg bg-ios-orange px-4 text-[15px] font-semibold text-white disabled:opacity-50">
+                  変更
+                </button>
+              </div>
+              <p className="text-[12px] text-ios-orange">新しい日時を入れて「変更」：アプリとTimeTreeの予定が動きます</p>
+            </div>
+          )}
         </div>
 
         {/* 担当と結果（保存で記録） */}
