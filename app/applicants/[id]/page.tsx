@@ -15,6 +15,7 @@ import {
   applyStep,
   dropoutIndex,
   dropoutPhase,
+  endText,
   endLabel,
   deriveStage,
   areaDot,
@@ -417,7 +418,9 @@ export default function ApplicantDetailPage() {
           <div className="mt-4 flex items-center gap-2 border-t border-sep/20 pt-3">
             <span className="text-[15px] text-label2">
               {!a.active
-                ? `${endLabel(a)}（${dropoutPhase(a)}）`
+                ? dropoutIndex(a) === 0
+                  ? endText(a)
+                  : `${endLabel(a)}（${dropoutPhase(a)}）`
                 : isHold(a)
                   ? `保留中 · ${holdDays(a)}日目`
                   : "進行中"}

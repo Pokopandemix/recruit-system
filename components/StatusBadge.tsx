@@ -1,8 +1,8 @@
 import {
   STEPS,
   dropoutIndex,
-  dropoutPhase,
   endLabel,
+  endText,
   isHold,
   needsCheck,
   type Applicant,
@@ -28,7 +28,7 @@ export default function StatusBadge({ a }: { a: Applicant }) {
     const ng = endLabel(a) === "不採用";
     return (
       <span className={`${base} ${ng ? "bg-fill/[0.18] text-label2" : "bg-ios-red/15 text-ios-red"}`}>
-        {endLabel(a)}・{dropoutPhase(a)}
+        {endText(a)}
       </span>
     );
   }
