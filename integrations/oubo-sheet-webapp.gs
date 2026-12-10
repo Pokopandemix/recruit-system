@@ -58,6 +58,7 @@ function doPost(e) {
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
+    if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -707,5 +708,40 @@ function appTtSet_(sh, row, col, v) {
   } catch (e) {
     Logger.log(row + "行目 " + col + "列目に「" + v + "」を書けませんでした：" + e.message);
     return false;
+  }
+}
+
+
+// ===== 職の書き直し：アプリで省略して追記した「SNS」を、求人の正式な職種名に直す =====
+// items: [{ phone, kana, job }]。電話（なければカナ）が合い、職が「SNS」の行だけ書き換える
+function appSetJob_(items) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+    const head = sh.getRange(1, 1, 1, APP_WIDTH).getDisplayValues()[0];
+    const C = appCols_(sh, head);
+    const last = sh.getLastRow();
+    if (last < 2) return { updated: [] };
+    const jobs = sh.getRange(1, C.job, last, 1).getDisplayValues();
+    const kanas = sh.getRange(1, C.kana, last, 1).getDisplayValues();
+    const phones = sh.getRange(1, C.phone, last, 1).getDisplayValues();
+    const updated = [];
+    items.forEach((it) => {
+      const ph = appPhone_(it.phone), ka = appKata_(it.kana), job = String(it.job || "").trim();
+      if (!job || (!ph && !ka)) return;
+      for (let r = 1; r < last; r++) {
+        if (String(jobs[r][0]).trim() !== "SNS") continue;
+        const hit = ph ? appPhone_(phones[r][0]) === ph : appKata_(kanas[r][0]) === ka;
+        if (!hit) continue;
+        sh.getRange(r + 1, C.job).setValue(job);
+        jobs[r][0] = job;
+        updated.push({ row: r + 1, kana: kanas[r][0], job: job });
+      }
+    });
+    SpreadsheetApp.flush();
+    return { updated: updated };
+  } finally {
+    lock.releaseLock();
   }
 }

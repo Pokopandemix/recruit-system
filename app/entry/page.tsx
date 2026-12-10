@@ -21,6 +21,7 @@ import {
   COMPANIES,
   ENTRY_AREAS,
   fitOption,
+  jobShort,
   searchFilter,
   type Applicant,
   type EntryData,
@@ -194,7 +195,7 @@ export default function EntryPage() {
         }
         if (f.location && !ENTRY_AREAS.includes(f.location)) delete f.location; // 大阪・東京以外は空に
         f.company = fitOption(f.company, COMPANIES) || "Antrace";
-        if (f.job_title) f.desired_job = fitOption(f.job_title, JOBS); // スプシ用の短い表記
+        if (f.job_title) f.desired_job = jobShort(f.job_title); // スプシ用の短い表記（音楽の編集などは職種名のまま）
         if (f.address) f.residence = prefOf(f.address) || f.address; // スプシ「住まい」用の都道府県
         const thumbs = [...new Set((idx ?? []).map((i) => owner[i]).filter((i) => i !== undefined))].map((i) => images[i].url);
         return { ...newCard(f, thumbs), warn: phone_warn || undefined };

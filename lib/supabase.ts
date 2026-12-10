@@ -448,8 +448,13 @@ export function getField(o: Partial<Record<string, unknown>>, k: TextKey): strin
   const v = k === "job_title" ? (o.job_title ?? o.desired_job) : k === "address" ? (o.address ?? (prefOf(o.residence as string) ? o.residence : null)) : o[k];
   return (v as string | null | undefined) ?? null;
 }
+// スプシ「職」用の短い表記。音楽の編集など、省略すると別の職と区別できないものは求人の職種名のまま
+export function jobShort(v: string | null | undefined): string {
+  const t = (v ?? "").trim();
+  return /音楽/.test(t) ? t : fitOption(t, JOBS);
+}
 export function fieldPatch(k: TextKey, v: string): Partial<Record<TextKey, string | null>> {
-  if (k === "job_title") return { job_title: v, desired_job: fitOption(v, JOBS) || null };
+  if (k === "job_title") return { job_title: v, desired_job: jobShort(v) || null };
   if (k === "address") return { address: v, residence: prefOf(v) || v || null };
   return { [k]: v };
 }
