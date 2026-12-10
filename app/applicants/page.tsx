@@ -59,7 +59,8 @@ export default function HomePage() {
     let rows: Applicant[] = [];
     let count = 0;
     let err: string | null = null;
-    if (stage !== "all") {
+    // 脱落・不採用は、最近変えた人（不採用にした人）から順に。一次通過を上にまとめない
+    if (stage !== "all" || state === "ended") {
       const r = await make("all").range(from, to - 1);
       if (r.error) err = r.error.message;
       rows = (r.data ?? []) as Applicant[];
