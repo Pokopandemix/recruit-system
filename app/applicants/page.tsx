@@ -39,7 +39,8 @@ export default function HomePage() {
       let query = supabase.from("applicants").select("*", { count: "exact", head });
       const f = searchFilter(q);
       if (f) query = query.or(f);
-      query = query.or("pass_first.eq.true,first_at.not.is.null"); // 一次通過、または対応中で一次を入れた人
+      // 一次通過、または対応中で一次を入れた人（脱落・不採用と検索は、一次前に落ちた人も全部出す）
+      if (state !== "ended" && !f) query = query.or("pass_first.eq.true,first_at.not.is.null");
       if (group === "all" && stage !== "all") query = query.eq("stage", stage);
       if (group === "first") query = query.eq("stage", "一次通過");
       if (group === "rest") query = query.or("stage.is.null,stage.neq.一次通過");
