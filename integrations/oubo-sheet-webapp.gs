@@ -59,6 +59,7 @@ function doPost(e) {
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
+    if (body.action === "fallen") return appOut_(appFallen_());
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -744,4 +745,38 @@ function appSetJob_(items) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+// ===== 一次落ちの取り込み用：STが「落ち」の行を返す（アプリ側で、まだいない人だけ追加する） =====
+function appFallen_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+  const C = appCols_(sh);
+  const last = sh.getLastRow();
+  if (last < 2) return { rows: [] };
+  const vals = sh.getRange(1, 1, last, APP_WIDTH).getValues();
+  const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+  const tz = "Asia/Tokyo";
+  const rows = [];
+  for (let r = 1; r < last; r++) {
+    const d = disp[r];
+    if (String(d[C.st - 1]).trim() !== "落ち") continue;
+    const dv = vals[r][C.date - 1];
+    rows.push({
+      row: r + 1,
+      apply_date: dv instanceof Date ? Utilities.formatDate(dv, tz, "yyyy/M/d") : String(d[C.date - 1]),
+      source: d[C.source - 1],
+      job: d[C.job - 1],
+      name: d[C.name - 1],
+      kana: d[C.kana - 1],
+      gender: d[C.gender - 1],
+      age: d[C.age - 1],
+      phone: d[C.phone - 1],
+      staff: d[C.staff - 1],
+      area: d[C.area - 1],
+      residence: d[C.residence - 1],
+      memo: d[C.memo - 1],
+    });
+  }
+  return { rows: rows };
 }
