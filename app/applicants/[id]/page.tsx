@@ -27,6 +27,9 @@ import {
   type EndType,
   type Applicant,
   type TextKey,
+  PASSER_FIELDS,
+  h2Summary,
+  passerSheetValues,
 } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
@@ -68,14 +71,34 @@ export default function ApplicantDetailPage() {
   // 自動保存：入力が止まって0.8秒後に、変わった項目だけ保存
   const pending = useRef<Partial<Applicant>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const aRef = useRef<Applicant | null>(null);
+  aRef.current = a;
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
     const patch = pending.current;
     if (!Object.keys(patch).length) return;
     pending.current = {};
     const { error } = await supabase.from("applicants").update(patch).eq("id", id);
-    if (error) setError(error.message);
-    else toast.show("保存しました");
+    if (error) return setError(error.message);
+    toast.show("保存しました");
+    // 一次通過した人は、④の項目を合格者スプシにも書く
+    const cur = aRef.current;
+    if (!cur?.pass_first) return;
+    const { values, dates } = passerSheetValues({ ...cur, ...patch }, Object.keys(patch));
+    if (!Object.keys(values).length) return;
+    const r = await fetch("/api/sheet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "passerSet",
+        data: {
+          name_kanji: cur.name_kanji, name_kana: cur.name_kana, gender: cur.gender, age: cur.age,
+          source: cur.source, location: cur.location, apply_date: cur.apply_date, values, dates,
+        },
+      }),
+    }).then((r) => r.json()).catch((e) => ({ error: (e as Error).message }));
+    if (r.error) setError(`アプリには保存しました。合格者スプシ失敗: ${r.error}`);
+    else if (r.failed?.length) setError(`合格者スプシに書けなかった項目: ${r.failed.join("・")}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -504,6 +527,24 @@ export default function ApplicantDetailPage() {
           <FieldList compact fields={fields} get={(k) => getField(a, k)} set={setText} />
         </Collapsible>
       ))}
+
+      {a.pass_first && (
+        <Collapsible title="④ 合格後（合格者スプシ連動）" open={!!open[3]} onToggle={() => setOpen((o) => ({ ...o, 3: !o[3] }))}>
+          <FieldList
+            compact
+            fields={PASSER_FIELDS}
+            get={(k) =>
+              getField(a, k) ??
+              (k === "h2_days" ? a.days_per_week : k === "h2_location" ? a.location_pref : k === "start_date" ? a.start_available : null)
+            }
+            set={setText}
+          />
+          <div className="card mt-2 px-4 py-3">
+            <span className="mb-0.5 block text-[12px] font-semibold text-label2">二次面接のヒアリング内容（②から自動）</span>
+            <p className="whitespace-pre-wrap text-[15px] text-label">{h2Summary(a) || "—"}</p>
+          </div>
+        </Collapsible>
+      )}
 
       {a.pass_first && <CallHistory id={a.id} />}
 

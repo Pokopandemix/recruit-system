@@ -58,6 +58,7 @@ function doPost(e) {
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
+    if (body.action === "passerSet") return appOut_(appPasserSet_(body.data || {}));
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
     if (body.action === "fallen") return appOut_(appFallen_());
     return appOut_({ error: "unknown action" });
@@ -334,8 +335,9 @@ function appPasser_(items) {
     const sh = appPasserSheet_();
     const last = sh.getLastRow();
     const head = sh.getRange(1, 1, 1, Math.min(sh.getLastColumn(), 40)).getDisplayValues()[0].map((h) => String(h).trim());
-    const cDate = (head.indexOf("開始可能日") + 1) || 22;
-    const cSt = (head.indexOf("スタート") + 1) || 23;
+    const cDate = (head.indexOf("スタート予定日") + 1) || (head.indexOf("開始可能日") + 1);
+    const cSt = (head.indexOf("フェーズ") + 1) || (head.indexOf("スタート") + 1);
+    if (!cDate || !cSt) throw new Error("見出しが見つかりません（スタート予定日・フェーズ）");
     const cKanji = (head.indexOf("名前（漢字）") + 1) || 2;
     const cKana = (head.indexOf("名前(ひらがな)") + 1) || cKanji + 1;
     const kanjiCol = sh.getRange(1, cKanji, last, 1).getDisplayValues();
@@ -390,46 +392,9 @@ function appOb_(d) {
   lock.waitLock(20000);
   try {
     const sh = appPasserSheet_();
-    const last = sh.getLastRow();
-    const width = Math.min(sh.getLastColumn(), 40);
-    const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
-    const col = (n, def) => (head.indexOf(n) + 1) || def;
-    const cKanji = col("名前（漢字）", 2);
-    const cKana = col("名前(カタカナ)", cKanji + 1);
-    const k = appPasserKey_(d.name_kanji);
-    const kana = appPasserKey_(d.name_kana);
-    const names = sh.getRange(1, cKanji, last, 2).getDisplayValues();
-    let row = -1;
-    for (let i = last - 1; i >= 1; i--) {
-      if ((k && appPasserKey_(names[i][0]) === k) || (kana && appPasserKey_(names[i][cKana - cKanji]) === kana)) {
-        row = i + 1;
-        break;
-      }
-    }
-    let added = false;
-    if (row < 0) {
-      // 名前が入っている最後の行の次に追加
-      let end = 1;
-      names.forEach((r, i) => {
-        if (String(r[0]).trim()) end = i + 1;
-      });
-      row = end + 1;
-      if (row > sh.getMaxRows()) sh.insertRowAfter(end);
-      const base = [
-        ["応募日", d.apply_date],
-        ["名前（漢字）", d.name_kanji],
-        ["名前(カタカナ)", appKata_(d.name_kana)],
-        ["性別", /女/.test(d.gender || "") ? "女" : /男/.test(d.gender || "") ? "男" : ""],
-        ["年齢", d.age],
-        ["媒体名", d.source],
-        ["場所", d.location],
-      ];
-      base.forEach(([n, v]) => {
-        const c = head.indexOf(n) + 1;
-        if (c && v) sh.getRange(row, c).setNumberFormat("@").setValue(String(v));
-      });
-      added = true;
-    }
+    const head = appPasserHead_(sh);
+    const found = appPasserRow_(sh, head, d);
+    const row = found.row, added = found.added;
     APP_OB_COLS.forEach(([key, n]) => {
       const c = head.indexOf(n) + 1;
       if (!c || d[key] === undefined) return;
@@ -438,6 +403,82 @@ function appOb_(d) {
       cell.setValue(d[key] == null ? "" : String(d[key]));
     });
     return { row: row, added: added };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appPasserHead_(sh) {
+  const width = Math.min(sh.getLastColumn(), 40);
+  return sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
+}
+// 名前（漢字かカナ）で行を探す（下から）。なければ名前の入っている最後の行の次に追加
+function appPasserRow_(sh, head, d) {
+  const last = sh.getLastRow();
+  const col = (n, def) => (head.indexOf(n) + 1) || def;
+  const cKanji = col("名前（漢字）", 2);
+  const cKana = col("名前(カタカナ)", cKanji + 1);
+  const k = appPasserKey_(d.name_kanji);
+  const kana = appPasserKey_(d.name_kana);
+  const names = sh.getRange(1, cKanji, last, 2).getDisplayValues();
+  let row = -1;
+  for (let i = last - 1; i >= 1; i--) {
+    if ((k && appPasserKey_(names[i][0]) === k) || (kana && appPasserKey_(names[i][cKana - cKanji]) === kana)) {
+      row = i + 1;
+      break;
+    }
+  }
+  let added = false;
+  if (row < 0) {
+    // 名前が入っている最後の行の次に追加
+    let end = 1;
+    names.forEach((r, i) => {
+      if (String(r[0]).trim()) end = i + 1;
+    });
+    row = end + 1;
+    if (row > sh.getMaxRows()) sh.insertRowAfter(end);
+    const base = [
+      ["応募日", d.apply_date],
+      ["名前（漢字）", d.name_kanji],
+      ["名前(カタカナ)", appKata_(d.name_kana)],
+      ["性別", /女/.test(d.gender || "") ? "女" : /男/.test(d.gender || "") ? "男" : ""],
+      ["年齢", d.age],
+      ["媒体名", d.source],
+      ["場所", d.location],
+    ];
+    base.forEach(([n, v]) => {
+      const c = head.indexOf(n) + 1;
+      if (c && v) sh.getRange(row, c).setNumberFormat("@").setValue(String(v));
+    });
+    added = true;
+  }
+  return { row: row, added: added };
+}
+
+// ===== 採用管理カード → 合格者スプシ：見出し名ごとに書く（行がなければ追加） =====
+// data: { name_kanji, name_kana, ...基本, values: { 見出し: 値 }, dates: [日付の見出し] }
+function appPasserSet_(d) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = appPasserSheet_();
+    const head = appPasserHead_(sh);
+    const found = appPasserRow_(sh, head, d);
+    const dates = d.dates || [];
+    const failed = [];
+    Object.keys(d.values || {}).forEach((n) => {
+      const c = head.indexOf(n) + 1;
+      if (!c) return failed.push(n + "（列なし）");
+      let v = d.values[n] == null ? "" : String(d.values[n]);
+      const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (dates.indexOf(n) >= 0 && m) v = new Date(+m[1], +m[2] - 1, +m[3]);
+      try {
+        sh.getRange(found.row, c).setValue(v);
+      } catch (e) {
+        failed.push(n);
+      }
+    });
+    return { row: found.row, added: found.added, failed: failed };
   } finally {
     lock.releaseLock();
   }
@@ -640,7 +681,7 @@ function appTtExtra_(extra) {
     const width = Math.min(sh.getLastColumn(), 40);
     const head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map((h) => String(h).trim());
     const col = (n) => head.indexOf(n) + 1;
-    const c = { kanji: col("名前（漢字）"), kana: col("名前(カタカナ)"), age: col("年齢"), apply: col("応募日"), close: col("クロ面結果"), pass: col("合格連絡"), orite: col("オリテ"), start: col("スタート") };
+    const c = { kanji: col("名前（漢字）"), kana: col("名前(カタカナ)"), age: col("年齢"), apply: col("応募日"), close: col("クロ面結果"), pass: col("合格連絡"), orite: col("オリテ予定日") || col("オリテ"), start: col("フェーズ") || col("スタート") };
     if (!c.kana || !c.pass || !c.orite || !c.start) throw new Error("見出しが見つかりません（名前(カタカナ)・合格連絡・オリテ・スタート）");
     const vals = sh.getRange(1, 1, last, width).getDisplayValues();
     const rows = [];

@@ -138,6 +138,11 @@ export type Applicant = {
   ob_remind_at: string | null; // OB当日の朝のリマインドSMSを送った時刻
   ob_reply: string | null; // 返信あり/返信なし
   ob_visit: string | null; // 来社/来社なし/辞退/リスケ
+  // 採用管理カード（016_passer.sql）
+  phase: string | null;
+  leader_hit: string | null;
+  manager_hit: string | null;
+  owner_hit: string | null;
   updated_at: string;
 };
 
@@ -304,6 +309,48 @@ export const H3_FIELDS: FieldSpec[] = [
   { key: "thanks", label: "感謝", kind: "select", options: YESNO },
   { key: "pass_note", label: "その他", kind: "textarea" },
 ];
+// ④ 合格後（合格者スプシと連動。スプシの見出し名 → アプリの項目）
+export const PHASES = ["スタート", "合格連絡不通", "オリテ前辞退", "オリテ後辞退", "入社前後辞退"];
+export const PASSER_FIELDS: (FieldSpec & { sheet: string })[] = [
+  { key: "orientation", label: "オリテ予定日", kind: "date", sheet: "オリテ予定日" },
+  { key: "pretraining", label: "入社前研修日", kind: "date", sheet: "入社前研修日" },
+  { key: "leader_intro", label: "リーダー紹介日", kind: "date", sheet: "リーダー紹介日" },
+  { key: "ceo_meeting", label: "社長面談予定日", kind: "date", sheet: "社長面談予定日" },
+  { key: "start_date", label: "スタート予定日", kind: "date", sheet: "スタート予定日" },
+  { key: "phase", label: "フェーズ", kind: "select", options: PHASES, sheet: "フェーズ" },
+  { key: "h2_days", label: "勤務日数", kind: "select", options: DAYS, sheet: "勤務日数" },
+  { key: "h2_location", label: "勤務地希望", kind: "select", options: AREAS, sheet: "勤務地希望" },
+  { key: "assignment", label: "配属先拠点", sheet: "配属先拠点" },
+  { key: "resign", label: "退社日", kind: "date", sheet: "退社" },
+  { key: "address", label: "住所", kind: "textarea", sheet: "住所" },
+  { key: "leader_hit", label: "リーダーヒット", kind: "select", options: ["〇"], sheet: "リーダーヒット" },
+  { key: "manager_hit", label: "マネージャーヒット", kind: "select", options: ["〇"], sheet: "マネージャーヒット" },
+  { key: "owner_hit", label: "オーナーヒット", kind: "select", options: ["〇"], sheet: "オーナーヒット" },
+];
+// 二次面接のヒアリング内容（②の項目をまとめた文）
+export function h2Summary(a: Partial<Applicant>): string {
+  return H2_FIELDS.filter((f) => f.key !== "h2_days" && f.key !== "h2_location")
+    .map((f) => [f.label, (a[f.key] as string | null | undefined)?.trim()] as const)
+    .filter(([, v]) => v)
+    .map(([l, v]) => `${l}:${v}`)
+    .join(" / ");
+}
+// 保存した項目 → 合格者スプシに書く値（見出し名ごと）。日付は YYYY-MM-DD
+export function passerSheetValues(a: Partial<Applicant>, keys: string[]): { values: Record<string, string>; dates: string[] } {
+  const values: Record<string, string> = {};
+  const dates: string[] = [];
+  for (const f of PASSER_FIELDS) {
+    if (!keys.includes(f.key)) continue;
+    const v = (a[f.key] as string | null | undefined) ?? "";
+    if (f.kind === "date") {
+      dates.push(f.sheet);
+      values[f.sheet] = toIsoDate(v) || v;
+    } else values[f.sheet] = v;
+  }
+  if (keys.some((k) => H2_FIELDS.some((f) => f.key === k && k !== "h2_days" && k !== "h2_location"))) values["二次面接のヒアリング内容"] = h2Summary(a);
+  return { values, dates };
+}
+
 // その他の項目
 export const OTHER_FIELDS: FieldSpec[] = [F.apply_date];
 // 応募管理（スクショ読み取り）
