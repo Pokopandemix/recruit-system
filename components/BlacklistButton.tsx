@@ -21,7 +21,7 @@ export function BlacklistButton({ a, onDone }: { a: P; onDone: (msg: string) => 
     return { last, first, lastKana, firstKana, status: "", other: "", detail: "" };
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const ready = f.last && f.first && f.lastKana && f.firstKana && f.status;
+  const ready = f.last && f.first && f.lastKana && f.firstKana && f.status && (f.status !== "その他" || f.other.trim());
 
   async function send() {
     if (!ready || busy) return;
@@ -73,8 +73,8 @@ export function BlacklistButton({ a, onDone }: { a: P; onDone: (msg: string) => 
                 </button>
               ))}
             </div>
-            {f.status === "その他" && <input className="field" placeholder="ブラック理由（その他）" value={f.other} onChange={set("other")} />}
-            <textarea className="field min-h-[80px]" placeholder="理由の詳細" value={f.detail} onChange={set("detail")} />
+            {f.status === "その他" && <input className="field" placeholder="その他の理由（必須）" value={f.other} onChange={set("other")} />}
+            <textarea className="field min-h-[80px]" placeholder="ブラック理由の詳細（手入力）" value={f.detail} onChange={set("detail")} />
             {err && <p className="text-[13px] text-ios-red">{err}</p>}
             <button
               disabled={!ready || busy}
