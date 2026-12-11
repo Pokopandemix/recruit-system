@@ -468,6 +468,49 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
     });
   }
   if (path.startsWith("/api/notes")) return json({ error: "デモ版ではメモの読み取りは使えません" }, 400);
+  // 日報・月報（デモ：端末の中のデータで集計。履歴は端末に保存）
+  if (path.startsWith("/api/report")) {
+    const { buildReport, DEFAULT_SETTINGS, todayJst } = await import("@/lib/report");
+    const settings = { ...DEFAULT_SETTINGS, ...(table("report_settings")[0]?.value ?? {}) };
+    const calc = (day: string) => buildReport(table("applicants") as any, [], table("report_answers") as any, settings, day);
+    if (path.startsWith("/api/report/answer")) {
+      const list = table("report_answers");
+      const i = list.findIndex((a) => a.applicant_id === body.applicantId && a.kind === body.kind && a.ref === (body.ref ?? ""));
+      const row = { applicant_id: body.applicantId, kind: body.kind, ref: body.ref ?? "", answer: body.answer, note: body.note ?? null, fp: body.fp };
+      if (i >= 0) list[i] = row;
+      else list.push(row);
+      if (body.toData && body.kind === "first" && ["通過", "落ち", "辞退"].includes(body.answer))
+        await new Query("applicants").update(body.answer === "通過" ? { pass_first: true, stage: "一次通過" } : body.answer === "落ち" ? { active: false, end_type: "不採用" } : { active: false, end_type: "脱落", dropout_reason: "辞退" }).eq("id", body.applicantId);
+      if (body.toData && body.kind === "first_reason") await new Query("applicants").update({ dropout_reason: body.answer }).eq("id", body.applicantId);
+      save();
+      return json({ ok: true });
+    }
+    if (path.startsWith("/api/report/settings")) {
+      table("report_settings")[0] = { key: "main", value: body };
+      save();
+      return json({ ok: true });
+    }
+    if (path.startsWith("/api/report/save")) {
+      const r = calc(body.date);
+      const status = r.questions.length ? "確認待ち" : "作成完了";
+      const runs = table("report_runs");
+      const last = runs.filter((x) => x.target_date === body.date).at(-1);
+      if (last && last.daily === r.dailyText && last.monthly === r.monthlyText && last.status === status) return json({ saved: false, status });
+      runs.push({ id: uuid(), target_date: body.date, created_at: new Date().toISOString(), status, pending: r.questions.length, daily: r.dailyText, monthly: r.monthlyText, auto: false });
+      save();
+      return json({ saved: true, status });
+    }
+    const day = new URL(path, "http://x").searchParams.get("date") || todayJst();
+    const rows = table("applicants");
+    return json({
+      result: calc(day),
+      settings,
+      fetchedAt: new Date().toISOString(),
+      companies: [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))],
+      areas: [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))],
+      runs: table("report_runs").filter((x) => x.target_date === day).slice().reverse(),
+    });
+  }
   if (path.startsWith("/api/blacklist")) return json({ ok: true });
   if (path.startsWith("/api/me")) return method === "GET" ? json({ uid: "demo", id: "demo", name: "デモユーザー", admin: true }) : json({ ok: true });
   if (path.startsWith("/api/users")) return method === "GET" ? json({ users: [{ uid: "demo", id: "demo", name: "デモユーザー", admin: true }] }) : json({ error: "デモ版ではユーザーを変更できません" }, 400);

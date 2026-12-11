@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // ログインしていない人は、画面はログインページへ、APIは401
-const OPEN = ["/login", "/api/auth/setup", "/api/push/due", "/api/tt-results"]; // push/due・tt-results はGASからトークン付きで呼ばれる
+const OPEN = ["/login", "/api/auth/setup", "/api/push/due", "/api/tt-results", "/api/report/auto"]; // push/due・tt-results はGASからトークン付きで呼ばれる。report/auto はVercel Cron（中で確認）
 
 export async function middleware(req: NextRequest) {
   // デモ版：ID・パス1つだけのログイン（データはブラウザの中だけ）

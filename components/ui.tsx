@@ -115,7 +115,8 @@ export function TabBar() {
     { href: "/entry", label: "応募管理", icon: Icon.tray, on: path.startsWith("/entry") },
     { href: "/calls", label: "対応中", icon: Icon.phone, on: path.startsWith("/calls"), badge: due },
     { href: "/ob", label: "OB", icon: Icon.ob, on: path.startsWith("/ob") },
-    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !/^\/(entry|calls|ob)/.test(path) },
+    { href: "/applicants", label: "採用管理", icon: Icon.people, on: !/^\/(entry|calls|ob|report)/.test(path) },
+    { href: "/report", label: "レポート", icon: Icon.doc, on: path.startsWith("/report") },
   ];
   if (path === "/login") return null; // ログイン画面ではタブを出さない
   return (
@@ -129,14 +130,14 @@ export function TabBar() {
           <Link
             key={t.href}
             href={t.href}
-            className={`press flex relative min-w-[4.6rem] flex-col items-center rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
+            className={`press flex relative min-w-[3.9rem] flex-col items-center rounded-full px-2 py-1.5 text-[11px] font-medium transition-colors duration-300 ${
               t.on ? "bg-fill/[0.16] text-accent" : "text-label2"
             }`}
           >
             {t.icon("h-[22px] w-[22px]")}
             {t.label}
             {"badge" in t && t.badge ? (
-              <span className="absolute right-3 top-0.5 min-w-[18px] rounded-full bg-ios-red px-1 text-center text-[11px] font-semibold leading-[18px] text-white">
+              <span className="absolute right-1.5 top-0.5 min-w-[18px] rounded-full bg-ios-red px-1 text-center text-[11px] font-semibold leading-[18px] text-white">
                 {t.badge}
               </span>
             ) : null}
