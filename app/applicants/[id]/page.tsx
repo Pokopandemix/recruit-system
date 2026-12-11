@@ -28,7 +28,6 @@ import {
   type Applicant,
   type TextKey,
   PASSER_FIELDS,
-  h2Summary,
   passerSheetValues,
 } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
@@ -539,10 +538,6 @@ export default function ApplicantDetailPage() {
             }
             set={setText}
           />
-          <div className="card mt-2 px-4 py-3">
-            <span className="mb-0.5 block text-[12px] font-semibold text-label2">二次面接のヒアリング内容（②から自動）</span>
-            <p className="whitespace-pre-wrap text-[15px] text-label">{h2Summary(a) || "—"}</p>
-          </div>
         </Collapsible>
       )}
 
