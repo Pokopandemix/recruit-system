@@ -35,6 +35,7 @@ export async function GET(req: Request) {
     if (!data || data.length < 1000) break;
   }
 
+  const byDate = new Map<string, string[]>();
   const filled: string[] = [], unknown: string[] = [], ambiguous: string[] = [];
   for (const a of targets) {
     const created = jstDay(new Date(a.created_at));
@@ -56,11 +57,22 @@ export async function GET(req: Request) {
     // 複数回応募している人は、登録日に一番近い（最新の）応募日を使う
     if (dates.length > 1) ambiguous.push(`${label}：${dates.sort().join(" / ")} → ${dates[dates.length - 1]}`);
     const v = dates.sort()[dates.length - 1].replace(/-/g, "/");
-    if (!dry) {
-      const { error } = await supabase.from("applicants").update({ apply_date: v }).eq("id", a.id).or("apply_date.is.null,apply_date.eq.");
-      if (error) return Response.json({ error: error.message, filled }, { status: 500 });
-    }
+    (byDate.get(v) ?? byDate.set(v, []).get(v)!).push(a.id);
     if (dates.length === 1) filled.push(`${a.name_kanji}：${v}`);
+  }
+  // 同じ応募日の人をまとめて書き込む（1人ずつだと時間切れになる）
+  if (!dry) {
+    const jobs: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
+    for (const [v, ids] of byDate)
+      for (let i = 0; i < ids.length; i += 200) {
+        const part = ids.slice(i, i + 200);
+        jobs.push(() => supabase.from("applicants").update({ apply_date: v }).in("id", part).or("apply_date.is.null,apply_date.eq."));
+      }
+    for (let i = 0; i < jobs.length; i += 10) {
+      const res = await Promise.all(jobs.slice(i, i + 10).map((f) => f()));
+      const e = res.find((r) => r.error)?.error;
+      if (e) return Response.json({ error: e.message }, { status: 500 });
+    }
   }
   return Response.json({
     確認だけ: dry,
