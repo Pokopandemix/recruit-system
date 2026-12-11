@@ -468,6 +468,7 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
     });
   }
   if (path.startsWith("/api/notes")) return json({ error: "デモ版ではメモの読み取りは使えません" }, 400);
+  if (path.startsWith("/api/blacklist")) return json({ ok: true });
   if (path.startsWith("/api/me")) return method === "GET" ? json({ uid: "demo", id: "demo", name: "デモユーザー", admin: true }) : json({ ok: true });
   if (path.startsWith("/api/users")) return method === "GET" ? json({ users: [{ uid: "demo", id: "demo", name: "デモユーザー", admin: true }] }) : json({ error: "デモ版ではユーザーを変更できません" }, 400);
   if (path.startsWith("/api/auth/setup")) return json({ ok: true, needSetup: false });

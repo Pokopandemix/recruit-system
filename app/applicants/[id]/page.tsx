@@ -37,6 +37,7 @@ import { logCall } from "@/lib/calls";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
+import { BlacklistButton } from "@/components/BlacklistButton";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, Co } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
@@ -505,6 +506,8 @@ export default function ApplicantDetailPage() {
       ))}
 
       {a.pass_first && <CallHistory id={a.id} />}
+
+      <BlacklistButton a={a as never} onDone={(m) => toast.show(m)} />
 
       <div className="card">
         <button onClick={remove} className="flex w-full items-center justify-center gap-2 py-3 text-[17px] text-ios-red hl">
