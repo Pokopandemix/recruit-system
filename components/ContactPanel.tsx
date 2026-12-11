@@ -146,7 +146,7 @@ export default function ContactPanel({
             <button
               disabled={lock}
               onClick={() => open("時節")}
-              className={`tile press ${mode === "時節" || a.next_call_at ? "tile-on" : ""}`}
+              className="tile press"
               style={{ "--c": "var(--accent)" } as React.CSSProperties}
             >
               時節
@@ -156,7 +156,7 @@ export default function ContactPanel({
               disabled={lock}
               aria-busy={busy === "SMS"}
               onClick={doSms}
-              className={`tile press ${a.sms_talked ? "tile-on" : ""}`}
+              className="tile press"
               style={{ "--c": "var(--purple)" } as React.CSSProperties}
             >
               <Busy col busy={busy === "SMS"}>
@@ -180,11 +180,11 @@ export default function ContactPanel({
               <button
                 disabled={lock}
                 onClick={() => open("一次")}
-                className={`tile press w-full flex-row justify-center gap-2 py-3 ${mode === "一次" ? "tile-on" : ""}`}
+                className="tile press w-full"
                 style={{ "--c": "var(--green)" } as React.CSSProperties}
               >
                 繋がった
-                <span className="text-[13px] font-medium opacity-80">→ 一次面談をTimeTreeに入れる</span>
+                <span className="tile-sub">一次面談をTimeTreeに入れる</span>
               </button>
               {mode === "一次" && (
                 <div className="animate-fade-up space-y-1">

@@ -388,7 +388,7 @@ export default function ApplicantDetailPage() {
       {/* 進捗・電話の記録・一次の結果 */}
       <section>
         <h2 className="section-title">進捗</h2>
-        <div className="glass rounded-2.5xl p-4">
+        <div className="card p-4">
           <ol className="flex items-start justify-between">
             {STEPS.map((s, i) => {
               const done = a[s.key];
@@ -460,7 +460,7 @@ export default function ApplicantDetailPage() {
                 <button
                   key={r}
                   onClick={() => void setFirst(r)}
-                  className={`tile press py-2 ${firstRes(a) === r ? "tile-on" : ""}`}
+                  className={`tile press py-2.5 ${firstRes(a) === r ? "" : "tile-off"}`}
                   style={{ "--c": r === "通過" ? "var(--green)" : r === "保留" ? "var(--orange)" : "var(--red)" } as React.CSSProperties}
                 >
                   {r}
