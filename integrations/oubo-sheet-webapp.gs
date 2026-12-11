@@ -452,6 +452,13 @@ function appPasserRow_(sh, head, d) {
     });
     added = true;
   }
+  // 業種：アプリに表示している職種をそのまま入れる（毎回上書き）
+  const cJob = head.indexOf("業種") + 1;
+  if (cJob && d.job) {
+    try {
+      sh.getRange(row, cJob).setValue(String(d.job));
+    } catch (e) {}
+  }
   return { row: row, added: added };
 }
 

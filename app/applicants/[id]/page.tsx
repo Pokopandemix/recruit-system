@@ -93,6 +93,7 @@ export default function ApplicantDetailPage() {
         data: {
           name_kanji: cur.name_kanji, name_kana: cur.name_kana, gender: cur.gender, age: cur.age,
           source: cur.source, location: cur.location, apply_date: cur.apply_date, values, dates,
+          job: patch.job_title ?? cur.job_title ?? cur.desired_job,
         },
       }),
     }).then((r) => r.json()).catch((e) => ({ error: (e as Error).message }));

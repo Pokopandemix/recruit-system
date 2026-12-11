@@ -427,6 +427,7 @@ async function toSheet(a: Applicant, data: Record<string, string | null>) {
         source: a.source,
         location: a.location,
         apply_date: a.apply_date,
+        job: a.job_title || a.desired_job,
       },
     }),
   });

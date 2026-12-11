@@ -349,6 +349,7 @@ export function passerSheetValues(a: Partial<Applicant>, keys: string[]): { valu
       values[f.sheet] = toIsoDate(v) || v;
     } else values[f.sheet] = v;
   }
+  if (keys.includes("job_title") || keys.includes("desired_job")) values["業種"] = a.job_title || a.desired_job || "";
   if (keys.some((k) => H2_FIELDS.some((f) => f.key === k && k !== "h2_days" && k !== "h2_location"))) values["二次面接のヒアリング内容"] = h2Summary(a);
   return { values, dates };
 }
