@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { ImeInput, ImeTextarea } from "@/components/ImeInput";
+import SlotsInput from "@/components/SlotsInput";
 import {
   fromIsoDate,
   fromIsoDateTime,
@@ -34,7 +35,7 @@ export default function FieldList({
       <div className="card grid grid-cols-2 gap-x-2.5 gap-y-2 p-3">
         {(() => {
           // 2列の左側で1つだけ余る項目は横いっぱいにする（空きマスを作らない）
-          const isWide = (f: FieldSpec) => f.kind === "textarea" || f.kind === "email" || f.kind === "datetime";
+          const isWide = (f: FieldSpec) => f.kind === "textarea" || f.kind === "email" || f.kind === "datetime" || f.kind === "orite" || f.kind === "leaders";
           let col = 0;
           return fields.map((f, i) => {
             let wide = isWide(f);
@@ -44,7 +45,7 @@ export default function FieldList({
           });
         })().map(({ f, wide }) => {
           // 日付は×を押しても選択画面が開かないよう label にしない
-          const Box = f.kind === "date" || f.kind === "datetime" ? "div" : "label";
+          const Box = f.kind === "date" || f.kind === "datetime" || f.kind === "orite" || f.kind === "leaders" ? "div" : "label";
           return (
           // ラベルを上に、その下に入力ボックス
           <Box key={f.key} className={`block min-w-0 ${wide ? "col-span-2" : ""}`}>
@@ -52,7 +53,9 @@ export default function FieldList({
               {f.label}
               {required.includes(f.key) && <span className="ml-0.5 text-ios-red">*</span>}
             </span>
-            {f.kind === "textarea" ? (
+            {f.kind === "orite" || f.kind === "leaders" ? (
+              <SlotsInput value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} leaders={f.kind === "leaders"} />
+            ) : f.kind === "textarea" ? (
               <span className="block rounded-lg bg-fill/[0.1] px-2.5 py-1.5 [&_textarea]:mt-0">
                 <AutoTextarea value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} />
               </span>

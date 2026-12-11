@@ -256,7 +256,7 @@ export const ENTRY_AREAS = ["大阪", "東京"];
 export const RESULTS = ["クローズ", "アンクロ", "保留", "辞退"];
 export const YESNO = ["あり", "なし"];
 
-export type FieldKind = "text" | "number" | "tel" | "email" | "select" | "date" | "datetime" | "textarea";
+export type FieldKind = "text" | "number" | "tel" | "email" | "select" | "date" | "datetime" | "textarea" | "orite" | "leaders";
 export type FieldSpec = { key: TextKey; label: string; kind?: FieldKind; options?: readonly string[] };
 
 const F = {
@@ -304,7 +304,7 @@ export const H2_FIELDS: FieldSpec[] = [
 // ③ 合格連絡ヒアリング
 export const H3_FIELDS: FieldSpec[] = [
   { key: "start_date", label: "スタート日", kind: "date" },
-  { key: "orientation", label: "オリテ日", kind: "date" },
+  { key: "orientation", label: "オリテ日", kind: "orite" },
   { key: "ceo_meeting", label: "社長面談日", kind: "date" },
   { key: "thanks", label: "感謝", kind: "select", options: YESNO },
   { key: "pass_note", label: "その他", kind: "textarea" },
@@ -314,9 +314,9 @@ export const PHASES = ["スタート", "合格連絡不通", "オリテ前辞退
 // 配属先拠点（合格者スプシで使われてきた表記）
 export const BASES = ["ASP", "CRTM", "ベルクリック", "Calls", "すまえる", "ClassLab", "Road", "Delight", "地域創生", "ライバー"];
 export const PASSER_FIELDS: (FieldSpec & { sheet: string })[] = [
-  { key: "orientation", label: "オリテ予定日", kind: "date", sheet: "オリテ予定日" },
+  { key: "orientation", label: "オリテ予定日", kind: "orite", sheet: "オリテ予定日" },
   { key: "pretraining", label: "入社前研修日", kind: "date", sheet: "入社前研修日" },
-  { key: "leader_intro", label: "リーダー紹介日", kind: "date", sheet: "リーダー紹介日" },
+  { key: "leader_intro", label: "リーダー紹介", kind: "leaders", sheet: "リーダー紹介日" },
   { key: "ceo_meeting", label: "社長面談予定日", kind: "date", sheet: "社長面談予定日" },
   { key: "start_date", label: "スタート予定日", kind: "date", sheet: "スタート予定日" },
   { key: "phase", label: "フェーズ", kind: "select", options: PHASES, sheet: "フェーズ" },
