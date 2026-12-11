@@ -466,10 +466,12 @@ export default function ApplicantDetailPage() {
               状態を変更
             </button>
           </div>
-          {/* 電話の記録（留守・時節・SMS返信・繋がった→一次） */}
-          <div className="mt-4">
-            <ContactPanel a={a} onPatch={(p) => setA((x) => (x ? { ...x, ...p } : x))} onMsg={toast.show} />
-          </div>
+          {/* 電話の記録（留守・時節・SMS返信・繋がった→一次）。対応中タブから開いたときだけ */}
+          {path.startsWith("/calls/") && (
+            <div className="mt-4">
+              <ContactPanel a={a} onPatch={(p) => setA((x) => (x ? { ...x, ...p } : x))} onMsg={toast.show} />
+            </div>
+          )}
           {/* 一次の結果（TimeTreeの一次面談の予定にも反映） */}
           <div className="mt-4">
             <p className="mb-1.5 text-[12px] font-semibold text-label2">一次の結果（TimeTreeにも反映）</p>
