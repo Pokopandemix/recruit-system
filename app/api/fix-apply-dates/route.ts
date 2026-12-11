@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const put = (m: Map<string, Set<string>>, k: string, d: string) => k && (m.get(k) ?? m.set(k, new Set()).get(k)!).add(d);
   for (const r of sheet) {
     const d = parseDay(r.date, "2026-01-01");
-    if (!d || !/^\d{4}\//.test(r.date)) continue; // 年がわかる日付だけ使う
+    if (!d || !/^\d{4}\//.test(r.date) || d < "2025-01-01") continue; // 年がわかる日付だけ使う（2021年などの入力ミスは使わない）
     const ph = normPhone(r.phone), ka = normKana(r.kana), kj = normName(r.name);
     if (ph.length >= 10) put(idx.phone, ph, d);
     if (ka.length >= 4) put(idx.kana, ka, d);
@@ -53,25 +53,22 @@ export async function GET(req: Request) {
       unknown.push(label);
       continue;
     }
-    if (dates.length > 1) {
-      ambiguous.push(`${label}：${dates.sort().join(" / ")}`);
-      continue;
-    }
-    const v = dates[0].replace(/-/g, "/");
+    // 複数回応募している人は、登録日に一番近い（最新の）応募日を使う
+    if (dates.length > 1) ambiguous.push(`${label}：${dates.sort().join(" / ")} → ${dates[dates.length - 1]}`);
+    const v = dates.sort()[dates.length - 1].replace(/-/g, "/");
     if (!dry) {
       const { error } = await supabase.from("applicants").update({ apply_date: v }).eq("id", a.id).or("apply_date.is.null,apply_date.eq.");
       if (error) return Response.json({ error: error.message, filled }, { status: 500 });
     }
-    filled.push(`${a.name_kanji}：${v}`);
+    if (dates.length === 1) filled.push(`${a.name_kanji}：${v}`);
   }
   return Response.json({
     確認だけ: dry,
     応募日が空の人: targets.length,
-    入れた: filled.length,
-    候補が複数: ambiguous.length,
+    入れた: filled.length + ambiguous.length,
+    うち複数回応募で最新を入れた: ambiguous.length,
     スプシにいない: unknown.length,
-    入れた人: filled,
-    候補が複数の人: ambiguous,
+    複数回応募の人: ambiguous,
     スプシにいない人: unknown,
   });
 }
