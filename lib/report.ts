@@ -303,20 +303,10 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     if (isOb) {
       let setDay = histSet(r.id);
       let why = "アプリで一次通過にした日";
-      if (!setDay) {
-        const relevant = [firstDay, obDay, applyDay].some((d) => inRange(d, wide));
-        if (relevant) {
-          setDay = ask({
-            kind: "obset", applicantId: r.id, name, day: null, title: "OB設置日",
-            lines: [
-              r.pass_first ? "一次通過（OB設置）の記録がありますが、設置日がわかりません。" : "OBの日時がありますが、設置日がわかりません。",
-              [firstDay && `一次 ${md(firstDay)}`, obDay && `OB ${md(obDay)}`, applyDay && `応募 ${md(applyDay)}`].filter(Boolean).join(" / "),
-            ],
-            input: "date", fp: fpOf(r.pass_first, r.second_interview_at), toData: false,
-            suggest: firstDay ? [{ label: `一次の日（${md(firstDay)}）`, value: firstDay }] : undefined,
-          });
-          why = "確認で回答した設置日";
-        }
+      // 設置日がわからない人は応募日で数える（確認は出さない）
+      if (!setDay && applyDay) {
+        setDay = applyDay;
+        why = "設置日不明のため応募日";
       }
       each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}`), media, area));
       // Wantedly：OB設置を一次実施・通過として数える（一次の記録がある人は二重に数えない）

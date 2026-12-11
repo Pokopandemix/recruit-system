@@ -7,6 +7,7 @@ import { parseDay, jstDay } from "@/lib/report";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+const IMPORT_DAY = "2026-12-06";
 type S = { date: string; name: string; kana?: string; phone?: string };
 
 export async function GET(req: Request) {
@@ -27,15 +28,20 @@ export async function GET(req: Request) {
     if (kj.length >= 3) put(idx.kanji, kj, d);
   }
 
-  const targets: { id: string; name_kanji: string; name_kana: string | null; phone: string | null; created_at: string }[] = [];
+  const targets: { id: string; name_kanji: string; name_kana: string | null; phone: string | null; created_at: string; wrong: boolean }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from("applicants").select("id,name_kanji,name_kana,phone,created_at,apply_date").range(from, from + 999);
     if (error) return Response.json({ error: error.message }, { status: 500 });
-    for (const a of data ?? []) if (!(a.apply_date ?? "").trim()) targets.push(a);
+    for (const a of data ?? []) {
+      const created = jstDay(new Date(a.created_at));
+      // 空欄の人と、12/6の一括登録で応募日が登録日（12/6）になっている人
+      const wrong = created === IMPORT_DAY && parseDay(a.apply_date, created) === created;
+      if (!(a.apply_date ?? "").trim() || wrong) targets.push({ ...a, wrong });
+    }
     if (!data || data.length < 1000) break;
   }
 
-  const byDate = new Map<string, string[]>();
+  const byDate = new Map<string, string[]>(), fixDate = new Map<string, string[]>();
   const filled: string[] = [], unknown: string[] = [], ambiguous: string[] = [];
   for (const a of targets) {
     const created = jstDay(new Date(a.created_at));
@@ -45,19 +51,20 @@ export async function GET(req: Request) {
     for (const [m, k] of [[idx.phone, ph], [idx.kana, ka], [idx.kanji, kj]] as const) {
       const s = k ? m.get(k) : undefined;
       if (s?.size) {
-        dates = [...s].filter((d) => d <= created);
+        dates = [...s].filter((d) => (a.wrong ? d < created : d <= created));
         break;
       }
     }
     const label = `${a.name_kanji}（登録 ${created}）`;
     if (!dates || !dates.length) {
-      unknown.push(label);
+      if (!a.wrong) unknown.push(label);
       continue;
     }
     // 複数回応募している人は、登録日に一番近い（最新の）応募日を使う
     if (dates.length > 1) ambiguous.push(`${label}：${dates.sort().join(" / ")} → ${dates[dates.length - 1]}`);
     const v = dates.sort()[dates.length - 1].replace(/-/g, "/");
-    (byDate.get(v) ?? byDate.set(v, []).get(v)!).push(a.id);
+    const m = a.wrong ? fixDate : byDate;
+    (m.get(v) ?? m.set(v, []).get(v)!).push(a.id);
     if (dates.length === 1) filled.push(`${a.name_kanji}：${v}`);
   }
   // 同じ応募日の人をまとめて書き込む（1人ずつだと時間切れになる）
@@ -68,6 +75,11 @@ export async function GET(req: Request) {
         const part = ids.slice(i, i + 200);
         jobs.push(() => supabase.from("applicants").update({ apply_date: v }).in("id", part).or("apply_date.is.null,apply_date.eq."));
       }
+    for (const [v, ids] of fixDate)
+      for (let i = 0; i < ids.length; i += 200) {
+        const part = ids.slice(i, i + 200);
+        jobs.push(() => supabase.from("applicants").update({ apply_date: v }).in("id", part));
+      }
     for (let i = 0; i < jobs.length; i += 10) {
       const res = await Promise.all(jobs.slice(i, i + 10).map((f) => f()));
       const e = res.find((r) => r.error)?.error;
@@ -76,7 +88,9 @@ export async function GET(req: Request) {
   }
   return Response.json({
     確認だけ: dry,
-    応募日が空の人: targets.length,
+    応募日が空の人: targets.filter((a) => !a.wrong).length,
+    応募日が12月6日になっていた人: targets.filter((a) => a.wrong).length,
+    そのうち直した: [...fixDate.values()].reduce((n, v) => n + v.length, 0),
     入れた: filled.length + ambiguous.length,
     うち複数回応募で最新を入れた: ambiguous.length,
     スプシにいない: unknown.length,

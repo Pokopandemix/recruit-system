@@ -89,15 +89,16 @@ t("OB設置：応募から一次通過にした日。前月応募→今月設置
   assert.equal(r.month.media["Indeed"].OB設置.length, 1);
 });
 
-t("OB設置日がわからない（登録時から通過）→確認事項", () => {
+t("OB設置日がわからない（登録時から通過）→応募日で数える・確認なし", () => {
   const a = base({ apply_date: "2026/12/05", pass_first: true });
   const r = run([a], [{ applicant_id: a.id, stage: "一次通過", changed_at: "2026-12-06T00:00:00Z" }]);
-  assert.equal(r.questions.filter((q) => q.kind === "obset").length, 1);
+  assert.equal(r.questions.filter((q) => q.kind === "obset").length, 0);
+  assert.equal(r.month.apply.OB設置[0].date, "2026-12-05");
 });
 
 t("Wantedly：OB設置を一次実施・通過扱い（一次記録がある人は二重にしない）", () => {
-  const a = base({ apply_date: "2026/12/05", source: "Wantedly", second_interview_at: "12/15(火) 14:00" });
-  const r = run([a], [], [{ applicant_id: a.id, kind: "obset", ref: "", answer: "2026-12-11", note: null, fp: `${a.pass_first}|${a.second_interview_at}` }]);
+  const a = base({ apply_date: "2026/12/11", source: "Wantedly", second_interview_at: "12/15(火) 14:00" });
+  const r = run([a], []);
   assert.equal(r.daily.firstDone.length, 1);
   assert.equal(r.daily.apply.OB設置.length, 1);
 });
