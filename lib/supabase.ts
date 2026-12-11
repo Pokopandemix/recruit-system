@@ -311,6 +311,8 @@ export const H3_FIELDS: FieldSpec[] = [
 ];
 // ④ 合格後（合格者スプシと連動。スプシの見出し名 → アプリの項目）
 export const PHASES = ["スタート", "合格連絡不通", "オリテ前辞退", "オリテ後辞退", "入社前後辞退"];
+// 配属先拠点（合格者スプシで使われてきた表記）
+export const BASES = ["ASP", "CRTM", "ベルクリック", "Calls", "すまえる", "ClassLab", "Road", "Delight", "地域創生", "ライバー"];
 export const PASSER_FIELDS: (FieldSpec & { sheet: string })[] = [
   { key: "orientation", label: "オリテ予定日", kind: "date", sheet: "オリテ予定日" },
   { key: "pretraining", label: "入社前研修日", kind: "date", sheet: "入社前研修日" },
@@ -320,7 +322,7 @@ export const PASSER_FIELDS: (FieldSpec & { sheet: string })[] = [
   { key: "phase", label: "フェーズ", kind: "select", options: PHASES, sheet: "フェーズ" },
   { key: "h2_days", label: "勤務日数", kind: "select", options: DAYS, sheet: "勤務日数" },
   { key: "h2_location", label: "勤務地希望", kind: "select", options: AREAS, sheet: "勤務地希望" },
-  { key: "assignment", label: "配属先拠点", sheet: "配属先拠点" },
+  { key: "assignment", label: "配属先拠点", kind: "select", options: BASES, sheet: "配属先拠点" },
   { key: "resign", label: "退社日", kind: "date", sheet: "退社" },
   { key: "address", label: "住所", kind: "textarea", sheet: "住所" },
   { key: "leader_hit", label: "リーダーヒット", kind: "select", options: ["〇"], sheet: "リーダーヒット" },
