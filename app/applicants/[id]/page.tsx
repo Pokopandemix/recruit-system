@@ -33,7 +33,8 @@ import FieldList from "@/components/FieldList";
 import SmsButton from "@/components/SmsSheet";
 import CallHistory from "@/components/CallHistory";
 import Reschedule from "@/components/Reschedule";
-import FirstInterviewTT from "@/components/FirstInterviewTT";
+import ContactPanel from "@/components/ContactPanel";
+import { logCall } from "@/lib/calls";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
@@ -252,6 +253,19 @@ export default function ApplicantDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a?.dropout_reason, a?.active, a?.end_type]);
 
+  // 対象外（電話の段階で対象にならない人）
+  async function outOfScope() {
+    if (!a) return;
+    await patchNow({ active: false, end_type: "不採用", dropout_reason: "対象外", in_call: false, next_call_at: null }, "対象外にしました");
+    await logCall(a.id, "対象外");
+  }
+  // 状態は変えずに対応中の一覧から外す（応募管理からも外す）
+  async function offCall() {
+    if (!a) return;
+    await patchNow({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }, "対応中から外しました");
+    await logCall(a.id, "外す");
+  }
+
   async function remove() {
     if (!a || !confirm("この求職者を削除しますか？")) return;
     await supabase.from("applicants").delete().eq("id", a.id);
@@ -269,7 +283,13 @@ export default function ApplicantDetailPage() {
 
   const drop = dropoutIndex(a);
   const ng = endLabel(a) === "不採用";
-  const actions: SheetAction[] = a.active
+  const preFirst = !a.pass_first;
+  const actions: SheetAction[] = a.active && preFirst
+    ? [
+        { label: "対象外にする", tone: "red", onClick: () => void outOfScope() },
+        ...(a.in_call ? [{ label: "対応中から外す", onClick: () => void offCall() }] : []),
+      ]
+    : a.active
     ? [
         { label: "脱落にする", tone: "red", onClick: () => setEnd("脱落") },
         { label: "不採用にする", tone: "red", onClick: () => setEnd("不採用") },
@@ -365,12 +385,10 @@ export default function ApplicantDetailPage() {
         </div>
       )}
 
-      {/* 進捗 */}
-      <CallHistory id={a.id} />
-
+      {/* 進捗・電話の記録・一次の結果 */}
       <section>
         <h2 className="section-title">進捗</h2>
-        <div className="card p-4">
+        <div className="glass rounded-2.5xl p-4">
           <ol className="flex items-start justify-between">
             {STEPS.map((s, i) => {
               const done = a[s.key];
@@ -430,23 +448,20 @@ export default function ApplicantDetailPage() {
               状態を変更
             </button>
           </div>
+          {/* 電話の記録（留守・時節・SMS返信・繋がった→一次） */}
+          <div className="mt-4">
+            <ContactPanel a={a} onPatch={(p) => setA((x) => (x ? { ...x, ...p } : x))} onMsg={toast.show} />
+          </div>
           {/* 一次の結果（TimeTreeの一次面談の予定にも反映） */}
-          <div className="mt-3">
-            <p className="mb-1 text-[12px] font-semibold text-label2">一次の結果（TimeTreeにも反映）</p>
-            <div className="grid grid-cols-4 gap-1.5">
+          <div className="mt-4">
+            <p className="mb-1.5 text-[12px] font-semibold text-label2">一次の結果（TimeTreeにも反映）</p>
+            <div className="grid grid-cols-4 gap-2">
               {(["通過", "保留", "落ち", "辞退"] as const).map((r) => (
                 <button
                   key={r}
                   onClick={() => void setFirst(r)}
-                  className={`press rounded-xl py-2 text-[14px] font-semibold ${
-                    firstRes(a) === r
-                      ? r === "通過"
-                        ? "bg-ios-green text-white"
-                        : r === "保留"
-                          ? "bg-ios-orange text-white"
-                          : "bg-ios-red text-white"
-                      : "bg-fill/[0.12] text-label"
-                  }`}
+                  className={`tile press py-2 ${firstRes(a) === r ? "tile-on" : ""}`}
+                  style={{ "--c": r === "通過" ? "var(--green)" : r === "保留" ? "var(--orange)" : "var(--red)" } as React.CSSProperties}
                 >
                   {r}
                 </button>
@@ -461,7 +476,6 @@ export default function ApplicantDetailPage() {
               if (!found && "second_interview_at" in patch) ttDirty.current = true; // 予定がなければ新しく入れる
             }}
           />
-          <FirstInterviewTT a={a} onDone={toast.show} />
           {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
           {a.pass_first && toIsoDateTime(a.second_interview_at) && !(a.tt_second ?? "").split("|")[0] && (
             <button onClick={() => void syncTT(a)} className="btn-tinted mt-2 w-full py-2 text-[14px]">
@@ -495,6 +509,8 @@ export default function ApplicantDetailPage() {
           <FieldList compact fields={fields} get={(k) => getField(a, k)} set={setText} />
         </Collapsible>
       ))}
+
+      {a.pass_first && <CallHistory id={a.id} />}
 
       <div className="card">
         <button onClick={remove} className="flex w-full items-center justify-center gap-2 py-3 text-[17px] text-ios-red hl">

@@ -90,6 +90,41 @@ body::before {
         inset 0 1px 0 rgb(255 255 255 / 0.08);
     }
   }
+  /* すりガラスのタイルボタン（色は --c で指定。tile-on で色付き） */
+  .tile {
+    --c: var(--accent);
+    @apply flex flex-col items-center justify-center gap-0.5 rounded-[1.1rem] px-2 py-2.5 text-[15px] font-semibold;
+    color: rgb(var(--c));
+    background: linear-gradient(180deg, rgb(var(--c) / 0.16), rgb(var(--c) / 0.07));
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 0.5px solid rgb(var(--c) / 0.28);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.65),
+      inset 0 -1px 0 rgb(var(--c) / 0.06),
+      0 4px 12px rgb(var(--c) / 0.1);
+  }
+  .tile-on {
+    color: #fff;
+    background: linear-gradient(180deg, rgb(var(--c) / 0.92), rgb(var(--c) / 0.78));
+    border-color: rgb(255 255 255 / 0.35);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.45),
+      0 6px 18px rgb(var(--c) / 0.35);
+  }
+  .tile:disabled:not([aria-busy="true"]) {
+    opacity: 0.55;
+  }
+  .tile-sub {
+    @apply text-[11px] font-medium opacity-80;
+  }
+  @media (prefers-color-scheme: dark) {
+    .tile {
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.12),
+        0 4px 12px rgb(0 0 0 / 0.3);
+    }
+  }
   /* カード（グループ化リスト） */
   .card {
     @apply overflow-hidden rounded-2.5xl bg-surface;

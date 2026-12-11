@@ -2,19 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
-import { AgeGender, Busy, Co, Icon, PageHeader, useDone, useUndo } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
 import SwipeRow from "@/components/SwipeRow";
 import { ImeInput } from "@/components/ImeInput";
-import TimePick from "@/components/TimePick";
 import { supabase, type Applicant } from "@/lib/supabase";
-import { ttNote, ttTitle } from "@/lib/messages";
 import { daysSinceApply, fmt, logCall, syncEntryToCalls, type Call } from "@/lib/calls";
 import { enablePush, pushState } from "@/lib/push-client";
 
 const COLS =
   "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual";
-const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたら結果を聞く）
+const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたらその人の画面を開く）
 
 type Row = { a: Applicant; calls: Call[]; rusu: number };
 
@@ -35,7 +33,7 @@ function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
 export default function CallsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<Row | null>(null);
+  const router = useRouter();
   const [push, setPush] = useState<string>("");
 
   const load = useCallback(async () => {
@@ -80,13 +78,14 @@ export default function CallsPage() {
         const p = JSON.parse(localStorage.getItem(PENDING) ?? "null") as { id: string; t: number } | null;
         if (p && Date.now() - p.t < 60 * 60000) {
           localStorage.removeItem(PENDING);
-          setSheet((s) => s ?? ({ a: { id: p.id } } as Row));
+          router.push(`/calls/${p.id}`); // 電話から戻ったら、その人の画面で記録する
         }
       } catch {}
     };
     document.addEventListener("visibilitychange", back);
     back();
     return () => document.removeEventListener("visibilitychange", back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   // 左スライドで対応中から外す（元に戻せる）
@@ -106,9 +105,6 @@ export default function CallsPage() {
       load();
     });
   };
-
-  // 「発信」で戻ってきたときはidだけなので、読み込んだ行に差し替える
-  const sheetRow = sheet && rows ? rows.find((r) => r.a.id === sheet.a.id) ?? null : null;
 
   const { scheduled, toCall } = useMemo(() => {
     const shown = rows ?? [];
@@ -146,35 +142,22 @@ export default function CallsPage() {
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
 
       {undo.node}
-      {scheduled.length > 0 && <Section title="時節" rows={scheduled} onOpen={setSheet} onArchive={archive} />}
-      {toCall.length > 0 && <Section title="時節なし" rows={toCall} onOpen={setSheet} onArchive={archive} />}
+      {scheduled.length > 0 && <Section title="時節" rows={scheduled} onArchive={archive} />}
+      {toCall.length > 0 && <Section title="時節なし" rows={toCall} onArchive={archive} />}
       {rows && !scheduled.length && !toCall.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
 
-      {sheetRow &&
-        createPortal(
-          <ResultSheet
-            r={sheetRow}
-            onClose={() => setSheet(null)}
-            onSaved={load}
-            onDone={() => {
-              setSheet(null);
-              load();
-            }}
-          />,
-          document.body
-        )}
     </div>
   );
 }
 
-function Section({ title, rows, onOpen, onArchive }: { title: string; rows: Row[]; onOpen: (r: Row) => void; onArchive: (r: Row) => void }) {
+function Section({ title, rows, onArchive }: { title: string; rows: Row[]; onArchive: (r: Row) => void }) {
   return (
     <section>
       <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">{title}</h2>
       <ul className="card">
         {rows.map((r) => (
           <SwipeRow key={r.a.id} className="row" onAction={() => onArchive(r)} label="外す">
-            <CallRow r={r} onOpen={() => onOpen(r)} />
+            <CallRow r={r} />
           </SwipeRow>
         ))}
       </ul>
@@ -182,7 +165,7 @@ function Section({ title, rows, onOpen, onArchive }: { title: string; rows: Row[
   );
 }
 
-function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
+function CallRow({ r }: { r: Row }) {
   const { a } = r;
   const at = a.next_call_at ? new Date(a.next_call_at).getTime() : 0;
   const late = at && at < Date.now();
@@ -190,11 +173,9 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const last = r.calls[0];
   return (
     <div className="flex items-center gap-3 py-2.5 pl-3 pr-3">
-      {/* 札を押すと結果の記録、名前を押すと詳細 */}
-      <button onClick={onOpen} aria-label="記録" className="press shrink-0">
-        <StatusChip r={r} />
-      </button>
+      {/* 押すとその人の画面（留守・時節・繋がった などの記録もそこで） */}
       <Link href={`/calls/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <StatusChip r={r} className="shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-medium">
             {a.name_kanji || a.name_kana}
@@ -216,9 +197,6 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
           </span>
         </span>
       </Link>
-      <button onClick={onOpen} className="press shrink-0 rounded-full bg-fill/[0.12] px-3 py-2 text-[13px] font-semibold text-accent">
-        記録
-      </button>
       <a
         href={`tel:${(a.phone ?? "").replace(/[^\d+]/g, "")}`}
         onClick={() => {
@@ -231,204 +209,6 @@ function CallRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
       >
         {Icon.phone("h-5 w-5")}
       </a>
-    </div>
-  );
-}
-
-// ===== かけ終わったら：結果を1タップで =====
-const pad = (n: number) => String(n).padStart(2, "0");
-function localIso(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-function ResultSheet({ r, onClose, onDone, onSaved }: { r: Row; onClose: () => void; onDone: () => void; onSaved: () => Promise<unknown> }) {
-  const { a } = r;
-  const [mode, setMode] = useState<"" | "時節" | "繋がった">("");
-  const [at, setAt] = useState(() => localIso(new Date(Math.ceil((Date.now() + 3600000) / 600000) * 600000)));
-  const [memo, setMemo] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // どのボタンを押したか（そのボタンだけ くるくる→✓）
-  const [act, setAct] = useState("");
-  const [done, flash] = useDone();
-  const st = (k: string) => ({ busy: busy && act === k, done: done && act === k });
-  const ab = (k: string) => (busy || done) && act === k;
-  const lock = busy || done;
-
-  async function run(fn: () => Promise<unknown>, key = "") {
-    setBusy(true);
-    setAct(key);
-    setErr(null);
-    try {
-      await fn();
-      setBusy(false);
-      await flash(); // ✓を見せてから閉じる
-      onDone();
-    } catch (e) {
-      setErr((e as Error).message);
-      setBusy(false);
-      setAct("");
-    }
-  }
-  const upd = async (p: Partial<Applicant>) => {
-    const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
-    if (error) throw new Error(error.message);
-  };
-  // メモだけ残す（閉じたときも、書きかけがあれば自動で保存）
-  const saveMemo = async () => {
-    if (!memo.trim()) return;
-    const { error } = await logCall(a.id, "メモ", memo);
-    if (error) return setErr(error.message);
-    setMemo("");
-    await onSaved();
-  };
-  const close = async () => {
-    if (memo.trim()) await saveMemo();
-    onClose();
-  };
-
-  const rusu = () => run(async () => {
-    await logCall(a.id, "留守", memo);
-    // 時節の時間にかけて留守なら、時節は外す（また組み直す）
-    if (a.next_call_at && new Date(a.next_call_at).getTime() < Date.now() + 10 * 60000) await upd({ next_call_at: null });
-  }, "留守");
-  const jisetsu = (d: Date) => run(async () => {
-    await upd({ next_call_at: d.toISOString(), call_notified_at: null });
-    await logCall(a.id, "時節", `${fmt(d.toISOString())}${memo ? ` / ${memo}` : ""}`);
-  }, "時節");
-  const sms = () => run(async () => {
-    await upd({ sms_talked: true });
-    await logCall(a.id, "SMS", memo);
-  }, "SMS");
-  const ng = () => run(async () => {
-    await upd({ active: false, end_type: "不採用", dropout_reason: "対象外", in_call: false, next_call_at: null });
-    await logCall(a.id, "対象外", memo);
-  }, "対象外");
-  // 状態は変えずに一覧から外すだけ
-  const off = () => run(async () => {
-    await upd({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }); // 応募管理からも消す（連動）
-    await logCall(a.id, "外す", memo);
-  }, "外す");
-  // 繋がった：一次の日時をTimeTreeに入れて、採用管理へ
-  const first = () => run(async () => {
-    const start = new Date(at).getTime();
-    const res = await fetch("/api/timetree/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: [{ title: ttTitle(a as never), note: ttNote(a as never), start, minutes: 10 }] }),
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.results?.[0]?.ok) throw new Error(`TimeTree失敗: ${j.error ?? j.results?.[0]?.error ?? ""}`);
-    await upd({ first_at: new Date(start).toISOString(), in_call: false, next_call_at: null });
-    await logCall(a.id, "繋がった", `一次 ${fmt(new Date(start).toISOString())}${memo ? ` / ${memo}` : ""}`);
-  }, "決定");
-
-  const big = "press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-3 text-[15px] font-semibold text-white disabled:opacity-50";
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <button aria-label="閉じる" onClick={close} className="animate-fade-in absolute inset-0 bg-black/30" />
-      <div className="glass animate-sheet-up relative w-full max-w-md space-y-3 rounded-2.5xl p-4">
-        <div className="flex items-center gap-2">
-          <StatusChip r={r} className={r.a.next_call_at || r.rusu ? "" : "hidden"} />
-          <Link href={`/calls/${a.id}`} className="min-w-0 flex-1 truncate text-[17px] font-semibold">
-            {a.name_kanji || a.name_kana}
-            <AgeGender age={a.age} gender={a.gender} />
-            <Co a={a} />
-          </Link>
-          <button onClick={close} className="text-[15px] text-accent">
-            閉じる
-          </button>
-        </div>
-        <p className="-mt-1 text-[12px] text-label2">
-          応募から{daysSinceApply(a)}日
-          {r.rusu > 0 && ` · 留守${r.rusu}回`}
-          {r.calls[0] && ` · 最終 ${fmt(r.calls[0].at)} ${r.calls[0].result}`}
-        </p>
-
-        {mode === "" && (
-          <div className="grid grid-cols-2 gap-2">
-            <button disabled={lock} aria-busy={ab("留守")} onClick={rusu} className={`${big} bg-ios-orange`}>
-              <Busy col {...st("留守")}>
-                留守
-                <span className="text-[11px] font-normal opacity-90">{r.rusu + 1}回目</span>
-              </Busy>
-            </button>
-            <button disabled={lock} onClick={() => setMode("時節")} className={`${big} bg-accent`}>
-              時節
-              <span className="text-[11px] font-normal opacity-90">次にかける日時</span>
-            </button>
-            <button disabled={lock} onClick={() => setMode("繋がった")} className={`${big} bg-ios-green`}>
-              繋がった
-              <span className="text-[11px] font-normal opacity-90">一次を入れる</span>
-            </button>
-            <button disabled={lock} aria-busy={ab("SMS")} onClick={sms} className={`${big} bg-[#8e44ec]`}>
-              <Busy col {...st("SMS")}>
-                SMSやり取り
-                <span className="text-[11px] font-normal opacity-90">{a.sms_talked ? "記録済み" : "返信があった"}</span>
-              </Busy>
-            </button>
-            <button disabled={lock} aria-busy={ab("対象外")} onClick={ng} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-ios-red disabled:opacity-50">
-              <Busy {...st("対象外")}>対象外</Busy>
-            </button>
-            <button disabled={lock} aria-busy={ab("外す")} onClick={off} className="press rounded-2xl bg-fill/[0.12] py-2.5 text-[15px] font-semibold text-label disabled:opacity-50">
-              <Busy {...st("外す")}>対応中から外す</Busy>
-            </button>
-          </div>
-        )}
-
-        {mode === "時節" && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <TimePick value={at} onChange={setAt} />
-              <button disabled={lock || !at} aria-busy={ab("時節")} onClick={() => jisetsu(new Date(at))} className="btn-primary px-4 py-2">
-                <Busy {...st("時節")}>決定</Busy>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {mode === "繋がった" && (
-          <div className="space-y-2">
-            <p className="text-[13px] text-label2">一次の日時（TimeTreeに入れて、採用管理へ移します）</p>
-            <div className="flex items-center gap-2">
-              <TimePick value={at} onChange={setAt} />
-              <button disabled={lock || !at} aria-busy={ab("決定")} onClick={first} className="btn bg-ios-green px-4 py-2 text-white">
-                <Busy {...st("決定")}>決定</Busy>
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex gap-2">
-          <ImeInput
-            value={memo}
-            onValue={setMemo}
-            placeholder="メモ（任意）"
-            className="min-w-0 flex-1 rounded-xl bg-fill/[0.12] px-3 py-2 text-[15px] outline-none placeholder:text-label3"
-          />
-          {memo.trim() && (
-            <button disabled={busy} onClick={saveMemo} className="btn-primary shrink-0 px-4 py-2">
-              保存
-            </button>
-          )}
-        </div>
-        {mode && (
-          <button onClick={() => setMode("")} className="w-full text-center text-[14px] text-accent">
-            戻る
-          </button>
-        )}
-        {err && <p className="text-[13px] text-ios-red">{err}</p>}
-
-        {r.calls.length > 0 && (
-          <ul className="max-h-32 space-y-0.5 overflow-y-auto text-[12px] text-label2">
-            {r.calls.map((c) => (
-              <li key={c.id}>
-                {fmt(c.at)} {c.result}
-                {c.memo ? ` · ${c.memo}` : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }
