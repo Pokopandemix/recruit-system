@@ -58,6 +58,7 @@ function doPost(e) {
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
+    if (body.action === "applyDates") return appOut_(appApplyDates_());
     if (body.action === "passerJobs") return appOut_(appPasserJobs_(body.items || []));
     if (body.action === "passerSet") return appOut_(appPasserSet_(body.data || {}));
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
@@ -545,6 +546,41 @@ function appPasserJobs_(items) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ===== 応募日の取り込み用：応募管理スプシと合格者スプシの「応募日・名前・カナ・電話」 =====
+function appApplyDates_() {
+  const tz = "Asia/Tokyo";
+  const fmt = (v, d) => (v instanceof Date ? Utilities.formatDate(v, tz, "yyyy/M/d") : String(d || "").trim());
+  const app = [];
+  const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+  const C = appCols_(sh);
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const vals = sh.getRange(1, 1, last, APP_WIDTH).getValues();
+    const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+    for (let r = 1; r < last; r++) {
+      const d = disp[r];
+      const date = fmt(vals[r][C.date - 1], d[C.date - 1]);
+      if (!date || !(d[C.name - 1] || d[C.kana - 1] || d[C.phone - 1])) continue;
+      app.push({ date: date, name: d[C.name - 1], kana: d[C.kana - 1], phone: d[C.phone - 1] });
+    }
+  }
+  const passer = [];
+  const ps = appPasserSheet_();
+  const head = appPasserHead_(ps);
+  const cDate = head.indexOf("応募日") + 1, cKanji = head.indexOf("名前（漢字）") + 1, cKana = head.indexOf("名前(カタカナ)") + 1;
+  const pl = ps.getLastRow();
+  if (cDate && cKanji && pl >= 2) {
+    const vals = ps.getRange(1, 1, pl, head.length).getValues();
+    const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
+    for (let r = 1; r < pl; r++) {
+      const date = fmt(vals[r][cDate - 1], disp[r][cDate - 1]);
+      if (!date || !disp[r][cKanji - 1]) continue;
+      passer.push({ date: date, name: disp[r][cKanji - 1], kana: cKana ? disp[r][cKana - 1] : "" });
+    }
+  }
+  return { app: app, passer: passer };
 }
 
 // 初回だけエディタで実行して、合格者スプシへのアクセスを許可する
