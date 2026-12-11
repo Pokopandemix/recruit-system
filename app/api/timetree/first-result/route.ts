@@ -29,17 +29,15 @@ export async function POST(req: Request) {
 
     const title = `${res ? `${res}：` : ""}${baseTitle(String(ev.title ?? ""))}`.slice(0, 100);
     const why = (reason ?? p.dropout_reason ?? "").trim();
-    // 落ちの理由はコメントに付ける（付けられなかったときだけメモの先頭に書く）
-    let commented = false, tried: string[] = [];
-    if (res === "落ち" && why) {
-      const c = await ttAddComment(s, cal, String(ev.uuid ?? ev.id ?? ""), `落ち：${why}`);
-      commented = c.ok;
-      tried = c.tried;
-    }
-    const note = [res === "落ち" && why && !commented ? `落ち：${why}` : "", ttNote(p as never, true)].filter(Boolean).join("\n").slice(0, 3000);
+    // 落ちの理由はメモではなくコメントに付ける（メモはアプリの内容だけ）
+    const note = ttNote(p as never, true).slice(0, 3000);
     const r = await ttUpdateEvent(s, cal, ev, { title, note });
     if (!r.ok) return Response.json({ error: `TimeTreeの更新に失敗しました（${r.status}）${r.error ?? ""}` }, { status: 502 });
-    const cm = res === "落ち" && why ? (commented ? "・理由をコメントに追加" : `・コメント不可のためメモに記載（${tried.join(" ")}）`) : "";
+    let cm = "";
+    if (res === "落ち" && why) {
+      const c = await ttAddComment(s, cal, String(ev.uuid ?? ev.id ?? ""), `落ち：${why}`);
+      cm = c.ok ? "・理由をコメントに追加" : `・コメントを付けられませんでした（${c.status}）${c.error ?? ""}`;
+    }
     return Response.json({ ok: true, title, message: cm });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });

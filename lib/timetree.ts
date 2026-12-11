@@ -271,28 +271,15 @@ export async function ttUpdateEvent(session: string, calendarId: string, raw: Re
   return { ok: false, status: res.status, error: (await res.text().catch(() => "")).slice(0, 200) };
 }
 
-// 予定にコメントを付ける（非公式APIの形が分からないので、候補を順に試す）
-export async function ttAddComment(session: string, calendarId: string, eventId: string, content: string): Promise<{ ok: boolean; tried: string[] }> {
-  const uuid = crypto.randomUUID().replace(/-/g, "");
-  const now = Date.now();
-  const body = { content, uuid, calendar_id: Number(calendarId), event_id: eventId, created_at: now, updated_at: now };
-  const cands: [string, unknown][] = [
-    [`/calendar/${calendarId}/event/${eventId}/activity`, body],
-    [`/calendar/${calendarId}/event/${eventId}/activities`, body],
-    [`/calendar/${calendarId}/event/${eventId}/activity`, { activity: body }],
-    [`/calendar/${calendarId}/event/${eventId}/comment`, body],
-  ];
-  const tried: string[] = [];
-  for (const [path, b] of cands) {
-    const res = await send(path, session, "POST", b).catch(() => null);
-    tried.push(`${path.split("/").pop()}:${res?.status ?? "x"}`);
-    if (res?.ok) return { ok: true, tried };
-    if (res && res.status === 422) {
-      // 422は形は合っていて中身が違う可能性：トークンを取り直してもう一度
-      const r2 = await send(path, session, "POST", b, true).catch(() => null);
-      tried.push(`retry:${r2?.status ?? "x"}`);
-      if (r2?.ok) return { ok: true, tried };
-    }
+// 予定にコメントを付ける（Web版と同じ：POST /calendar/{cid}/event/{eid}/activity に { attachment: { content }, id }）
+export async function ttAddComment(session: string, calendarId: string, eventId: string, content: string): Promise<{ ok: boolean; status: number; error?: string }> {
+  const body = { attachment: { content }, id: crypto.randomUUID().replace(/-/g, "") };
+  let res: Response = new Response(null, { status: 599 });
+  for (let n = 0; n < 3; n++) {
+    if (n) await new Promise((r) => setTimeout(r, 1000 * n));
+    res = await send(`/calendar/${calendarId}/event/${eventId}/activity`, session, "POST", { ...body, id: n ? crypto.randomUUID().replace(/-/g, "") : body.id }, n > 0);
+    if (res.ok || res.status !== 422) break;
   }
-  return { ok: false, tried };
+  if (res.ok) return { ok: true, status: res.status };
+  return { ok: false, status: res.status, error: (await res.text().catch(() => "")).slice(0, 200) };
 }
