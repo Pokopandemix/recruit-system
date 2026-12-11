@@ -58,6 +58,7 @@ function doPost(e) {
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
     if (body.action === "passer") return appOut_(appPasser_(body.items || []));
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
+    if (body.action === "passerJobs") return appOut_(appPasserJobs_(body.items || []));
     if (body.action === "passerSet") return appOut_(appPasserSet_(body.data || {}));
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
     if (body.action === "fallen") return appOut_(appFallen_());
@@ -486,6 +487,61 @@ function appPasserSet_(d) {
       }
     });
     return { row: found.row, added: found.added, failed: failed };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== 合格者スプシの業種を、アプリの職種に合わせる（違う・空欄を直す。行は足さない） =====
+// items: [{ kanji, kana, job, apply }]。名前（漢字かカナ）が合う人が複数いるときは応募日で絞る
+function appPasserJobs_(items) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = appPasserSheet_();
+    const head = appPasserHead_(sh);
+    const col = (n) => head.indexOf(n) + 1;
+    const c = { kanji: col("名前（漢字）"), kana: col("名前(カタカナ)"), job: col("業種"), apply: col("応募日") };
+    if (!c.kanji || !c.job) throw new Error("見出しが見つかりません（名前（漢字）・業種）");
+    const last = sh.getLastRow();
+    const vals = sh.getRange(1, 1, last, head.length).getDisplayValues();
+    const day = (v) => {
+      const m = String(v || "").normalize("NFKC").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+      return m ? m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2) : "";
+    };
+    const byKanji = {}, byKana = {};
+    items.forEach((it) => {
+      const k = appPasserKey_(it.kanji), ka = appPasserKey_(it.kana);
+      if (k) (byKanji[k] = byKanji[k] || []).push(it);
+      if (ka) (byKana[ka] = byKana[ka] || []).push(it);
+    });
+    const jobs = vals.map((r) => [r[c.job - 1]]);
+    const changed = [], filled = [], unknown = [];
+    for (let i = 1; i < last; i++) {
+      const r = vals[i];
+      const k = appPasserKey_(r[c.kanji - 1]);
+      const ka = c.kana ? appPasserKey_(r[c.kana - 1]) : "";
+      if (!k && !ka) continue;
+      let cand = (k && byKanji[k]) || (ka && byKana[ka]) || [];
+      if (cand.length > 1 && c.apply) {
+        const d = day(r[c.apply - 1]);
+        const same = cand.filter((it) => day(it.apply) === d);
+        if (same.length) cand = same;
+      }
+      const set = {};
+      cand.forEach((it) => (set[it.job] = 1));
+      const js = Object.keys(set);
+      if (js.length !== 1) {
+        if (!String(r[c.job - 1]).trim()) unknown.push(i + 1 + "行目 " + r[c.kanji - 1] + (js.length ? "（候補が複数）" : "（アプリにいない）"));
+        continue;
+      }
+      const now = String(r[c.job - 1]).trim();
+      if (now === js[0]) continue;
+      jobs[i][0] = js[0];
+      (now ? changed : filled).push(i + 1 + "行目 " + r[c.kanji - 1] + "：" + (now ? now + " → " : "") + js[0]);
+    }
+    if (changed.length || filled.length) sh.getRange(1, c.job, last, 1).setValues(jobs);
+    return { 直した: changed.length, 埋めた: filled.length, 空欄のまま: unknown.length, 直した行: changed, 埋めた行: filled, 空欄のまま行: unknown };
   } finally {
     lock.releaseLock();
   }
