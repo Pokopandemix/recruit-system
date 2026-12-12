@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "苗字・名前（漢字とフリガナ）を入れてください" }, { status: 400 });
     if (!BL_STATUS.includes(b.status as never)) return Response.json({ error: "ブラックステータスを選んでください" }, { status: 400 });
 
-    const writer = (me.user_metadata?.name as string) || (me.email ?? "").split("@")[0];
+    const writer = "株式会社Antrace"; // 記入者名は会社名で送る
     const src = t(b.source);
     const media = MEDIA.find((m) => m.toLowerCase() === src.toLowerCase()) ?? "その他";
     const f = new URLSearchParams({
