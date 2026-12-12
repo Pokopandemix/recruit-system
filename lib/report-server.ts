@@ -1,6 +1,7 @@
 // 日報・月報：データを読んで集計し、履歴に保存する（サーバー側だけ）
 import { supabase } from "@/lib/supabase";
-import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
+import { loadTtFirsts } from "@/lib/tt-first";
+import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function all<T>(table: string, cols: string, filter?: (q: any) => any): Promise<T[]> {
@@ -29,7 +30,18 @@ export async function computeReport(day: string): Promise<Loaded> {
     all<Hist>("status_history", "applicant_id,stage,changed_at"),
     all<Answer>("report_answers", "applicant_id,kind,ref,answer,note,fp,created_at"),
   ]);
-  const result = buildReport(rows, hist, answers, settings, day);
+  // TimeTreeの一次面談（先月の初めから）。読めなくても集計は続ける
+  let tt: TTFirst[] = [];
+  let ttError = "";
+  try {
+    const d = new Date(`${day}T00:00:00+09:00`);
+    const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+    tt = await loadTtFirsts(rows, from);
+  } catch (e) {
+    ttError = (e as Error).message;
+  }
+  const result = buildReport(rows, hist, answers, settings, day, new Date(), tt);
+  if (ttError) result.notes.push(`TimeTreeの一次面談が読めませんでした（${ttError}）。アプリの一次の日時だけで数えています`);
   const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
   return { result, settings, fetchedAt: new Date().toISOString(), companies, areas };

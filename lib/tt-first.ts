@@ -1,0 +1,60 @@
+// 日報・月報：TimeTreeの「電話」予定（一次面談）を読む。件名の頭に結果が書いてある
+//   例「通過：カワシモコウキ(27)電話」「落ち：Antrace クスノキヨウコ(36) 電話」「入室なし:…」「リスケ：…」
+//   （仮）はとりあえず置いているだけなので一次の予定として扱わない
+import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
+import { normKana, normName } from "@/lib/supabase";
+import type { TTFirst } from "@/lib/report";
+
+const JST = 9 * 3600e3;
+const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
+
+export function firstResultOf(title: string): string | null {
+  if (/リスケ/.test(title)) return "リスケ";
+  if (/通過/.test(title)) return "通過";
+  if (/入室なし|入室無し/.test(title)) return "入室なし";
+  if (/不通|繋がらず|つながらず|返信な[しい]|返信無し/.test(title)) return "電話不通";
+  if (/辞退|キャンセル/.test(title)) return "辞退";
+  if (/落ち|不合格|見送り/.test(title)) return "落ち";
+  if (/保留|検討|未決/.test(title)) return "未決";
+  return null;
+}
+
+type P = { id: string; name_kanji: string; name_kana: string | null; age: string | null };
+
+export async function loadTtFirsts(people: P[], fromDay: string): Promise<TTFirst[]> {
+  const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
+  if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) throw new Error("TimeTreeの設定がありません");
+  const session = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
+  const all = await ttEvents(session, await ttCalendarId(session, TIMETREE_CALENDAR));
+  const from = new Date(`${fromDay}T00:00:00+09:00`).getTime();
+
+  const index = new Map<string, P[]>();
+  const add = (k: string, p: P) => k.length >= 3 && index.set(k, [...new Set([...(index.get(k) ?? []), p])]);
+  for (const p of people) {
+    add(normName(p.name_kanji), p);
+    add(normKana(p.name_kana), p);
+  }
+  const keys = [...index.keys()].sort((a, b) => b.length - a.length);
+
+  const out: TTFirst[] = [];
+  for (const e of all) {
+    const title = e.title ?? "";
+    // 一次面談の予定：件名に「電話」、またはメモに「電話番号」（🔥＝来社・スタートは除く）
+    const isFirst = /電話/.test(title) || /電話番号/.test(e.note ?? "");
+    if (!isFirst || /🔥|来社|二次|スタート/.test(title) || /[(（]仮[)）]/.test(title)) continue;
+    const t = ms(e);
+    if (t < from) continue;
+    const j = new Date(t + JST).toISOString();
+    const text = normKana(`${title} ${e.note ?? ""}`);
+    const key = keys.find((n) => text.includes(n));
+    let rows = key ? index.get(key)! : [];
+    if (rows.length > 1) {
+      const age = /[(（](\d{2})[)）]/.exec(title)?.[1];
+      rows = age ? rows.filter((r) => r.age === age) : [];
+    }
+    const p = rows.length === 1 ? rows[0] : null;
+    const label = (/名前[：:]\s*([^\s　]+(?:[\s　][^\s　]+)?)\s*年齢/.exec(e.note ?? "")?.[1] ?? title.replace(/^[^：:]*[：:]/, "").replace(/電話.*$/, "")).replace(/^(Antrace|Universe|庄司|丸山由理|\s)+/gi, "").trim();
+    out.push({ id: p?.id ?? null, name: p?.name_kanji ?? label, day: j.slice(0, 10), time: j.slice(11, 16), at: t, res: firstResultOf(title), title });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}

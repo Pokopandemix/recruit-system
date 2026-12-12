@@ -38,6 +38,8 @@ export type ReportRow = {
 export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
 
+// TimeTreeの「電話」予定（一次面談）。id はアプリの応募者に一致したときだけ
+export type TTFirst = { id: string | null; name: string; day: string; time: string; at: number; res: string | null; title: string };
 export type Hist = { applicant_id: string; stage: string; changed_at: string };
 export type Answer = { applicant_id: string; kind: string; ref: string; answer: string; note: string | null; fp: string; created_at?: string };
 export type ReportSettings = {
@@ -189,7 +191,7 @@ const emptyPeriod = (range: [string, string]): Period => ({
 // 回答の照合用（元データが変わったら再確認）
 const fpOf = (...xs: (string | boolean | null | undefined)[]) => xs.map((x) => String(x ?? "")).join("|");
 
-export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date()): ReportResult {
+export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = []): ReportResult {
   const today = jstDay(now);
   const mRange: [string, string] = [monthStart(day), day];
   const pRange = prevMonthRange(day);
@@ -233,6 +235,15 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     for (const p of Object.values(periods)) if (inRange(d, p.range)) fn(p);
   };
 
+  const ttBy = new Map<string, TTFirst[]>();
+  for (const e of tt) if (e.id) ttBy.set(e.id, [...(ttBy.get(e.id) ?? []), e]);
+  const countFirst = (d: string, res: string, it: Item) =>
+    each(d, (p) => {
+      (p.first[res] ??= []).push(it);
+      if (res !== "リスケ") p.firstSet.push(it);
+      if (["通過", "落ち", "未決"].includes(res)) p.firstDone.push(it);
+    });
+
   for (const r of rows) {
     if (s.companies && !s.companies.includes(companyOf(r.company))) continue;
     const ref = jstDay(new Date(r.created_at));
@@ -261,9 +272,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       if (effective) add(p, "有効", item(applyDay, `応募日 ${applyDay}${age == null ? "・年齢不明" : `・${age}歳`}`), media, area);
     });
 
-    // --- 一次面談（一次の日時で数える） ---
-    const firstDay = parseDay(r.first_at, ref) ?? parseDay(r.phone_date, ref);
-    let firstRes: string | null = r.pass_first
+    // --- 一次面談（TimeTreeの「電話」予定があればそれで数える。なければアプリの一次の日時） ---
+    const flagRes: string | null = r.pass_first
       ? "通過"
       : !r.active && /辞退/.test(r.dropout_reason ?? "")
         ? "辞退"
@@ -274,39 +284,39 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
             : r.active && r.hold_since
               ? "未決"
               : null;
-    // 一次の時刻（ISO でも「12/11(金) 14:00」でも読む）
-    const firstTime = (() => {
+    const nowHm = new Date(+now + JST).toISOString().slice(11, 16);
+    const evs: { day: string; time: string; res: string | null; src: string }[] = (ttBy.get(r.id) ?? []).map((e) => ({ day: e.day, time: e.time, res: e.res, src: `TimeTree「${e.title}」` }));
+    if (!evs.length) {
+      const d = parseDay(r.first_at, ref) ?? parseDay(r.phone_date, ref);
       const v = r.first_at ?? "";
-      if (!isNaN(+new Date(v)) && /^\d{4}-/.test(v)) return new Date(+new Date(v) + JST).toISOString().slice(11, 16);
-      return /(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "";
-    })();
-    const firstPast = firstDay != null && (firstDay < today || (firstDay === today && firstTime <= new Date(+now + JST).toISOString().slice(11, 16)));
-    if (firstDay && !firstRes && inRange(firstDay, wide) && firstPast) {
-      firstRes = ask({
-        kind: "first", applicantId: r.id, name, day: firstDay, title: "一次面談結果",
-        lines: [`${md(firstDay)} ${firstTime} 一次面談`, "面談予定はありますが、結果が登録されていません。"],
-        input: "choice", options: FIRST_OPTIONS, fp: fpOf(r.first_at, r.pass_first, r.active, r.end_type, r.hold_since), toData: true,
-      });
+      const time = !isNaN(+new Date(v)) && /^\d{4}-/.test(v) ? new Date(+new Date(v) + JST).toISOString().slice(11, 16) : (/(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "");
+      if (d) evs.push({ day: d, time, res: null, src: "アプリの一次の日時" });
     }
-    if (firstDay && firstRes && firstRes !== "集計対象外") {
-      each(firstDay, (p) => {
-        const it = item(firstDay, `一次 ${firstDay}・${firstRes}`);
-        (p.first[firstRes!] ??= []).push(it);
-        if (firstRes !== "リスケ") p.firstSet.push(it);
-        if (["通過", "落ち", "未決"].includes(firstRes!)) p.firstDone.push(it);
-      });
-      if (firstRes === "落ち" && firstDay === day) {
+    evs.forEach((ev, i) => {
+      const last = i === evs.length - 1;
+      let res = ev.res ?? (last ? flagRes : null);
+      const past = ev.day < today || (ev.day === today && ev.time <= nowHm);
+      if (!res && past && inRange(ev.day, wide))
+        res = ask({
+          kind: "first", applicantId: r.id, name, day: ev.day, title: "一次面談結果",
+          lines: [`${md(ev.day)} ${ev.time} 一次面談`, "面談予定はありますが、結果がわかりません。"],
+          input: "choice", options: FIRST_OPTIONS, fp: fpOf(r.first_at, r.pass_first, r.active, r.end_type, r.hold_since, ev.res), toData: last,
+        });
+      if (!res || res === "集計対象外") return;
+      countFirst(ev.day, res, item(ev.day, `一次 ${ev.day}・${res}（${ev.src}）`));
+      if (res === "落ち" && ev.day === day) {
         let reason = (r.dropout_reason ?? "").trim();
         if (!reason)
           reason =
             ask({
-              kind: "first_reason", applicantId: r.id, name, day: firstDay, title: "一次落ち理由",
-              lines: [`${md(firstDay)} 一次落ち`, "落ちた理由が入っていません。"],
+              kind: "first_reason", applicantId: r.id, name, day: ev.day, title: "一次落ち理由",
+              lines: [`${md(ev.day)} 一次落ち`, "落ちた理由が入っていません。"],
               input: "text", fp: fpOf(r.dropout_reason), toData: true,
             }) ?? "";
         periods.daily.fallen.push({ name, gender: genderOf(r.gender), age, reason });
       }
-    }
+    });
+    const firstDay = evs.length ? evs[0].day : null;
 
     // --- OB設置（設置日で数える。一次通過＝設置） ---
     // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
@@ -374,6 +384,13 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       }
       each(sd, (p) => p.start.push({ ...item(sd, `スタート ${sd}`), base: obDay }));
     }
+  }
+
+  // TimeTreeの一次面談で、アプリの応募者に一致しなかったもの（名前だけで数える）
+  for (const e of tt) {
+    if (e.id || !e.res) continue;
+    countFirst(e.day, e.res, { id: "", name: e.name, date: e.day, src: "不明", note: `一次 ${e.day}・${e.res}（TimeTree「${e.title}」・アプリに該当者なし）` });
+    if (e.res === "落ち" && e.day === day) periods.daily.fallen.push({ name: e.name, gender: "", age: null, reason: "" });
   }
 
   // --- 文章 ---

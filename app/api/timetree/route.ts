@@ -23,10 +23,11 @@ function fmt(e: TTEvent, withTime = true) {
 
 // 件名から予定の種類を判定
 //  「スタート」→ スタート予定日 / 「電話」→ 一次面談（通過なら一次通過）/ 🔥 → 来社（二次面接）
-function kind(title: string): "start" | "phone" | "visit" | null {
+function kind(title: string, note = ""): "start" | "phone" | "visit" | null {
   if (/スタート/.test(title)) return "start";
   if (/電話/.test(title)) return "phone";
   if (/🔥|来社|二次/.test(title)) return "visit";
+  if (/電話番号/.test(note)) return "phone"; // 件名に「電話」がない一次面談（メモに電話番号がある）
   return null;
 }
 
@@ -77,7 +78,7 @@ export async function POST() {
 
     for (const e of events) {
       const title = e.title ?? "";
-      const k = kind(title);
+      const k = kind(title, e.note ?? "");
       if (!k) continue; // 担当者のシフト等は無視
       const text = normKana(`${title} ${e.note ?? ""}`);
       const key = keys.find((n) => text.includes(n));

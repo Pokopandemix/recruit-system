@@ -146,3 +146,19 @@ t("同じデータなら毎回同じ結果", () => {
   assert.equal(run(rows).dailyText, run(rows).dailyText);
 });
 console.log("all passed");
+
+t("TimeTreeの電話予定：件名の結果で一次面談を数える（（仮）は読み込み側で除外）", () => {
+  const a = base({ apply_date: "2026/12/05" });
+  const b = base({ apply_date: "2026/12/05", dropout_reason: "週2希望" });
+  const tt = [
+    { id: a.id, name: a.name_kanji, day: "2026-12-11", time: "12:00", at: 1, res: "通過", title: "通過：A電話" },
+    { id: b.id, name: b.name_kanji, day: "2026-12-11", time: "13:00", at: 2, res: "落ち", title: "落ち：B電話" },
+    { id: null, name: "ナガタムツキ(18)", day: "2026-12-10", time: "13:15", at: 3, res: "入室なし", title: "入室なし:ナガタムツキ(18)電話" },
+  ];
+  const r = buildReport([a, b], [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, tt);
+  assert.equal(r.daily.first["通過"].length, 1);
+  assert.equal(r.daily.first["落ち"].length, 1);
+  assert.equal(r.month.first["入室なし"].length, 1);
+  assert.match(r.dailyText, /一次面談結果（計2件）/);
+  assert.match(r.monthlyText, /入室なし・不通1/);
+});
