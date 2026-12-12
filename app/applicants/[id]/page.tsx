@@ -218,7 +218,10 @@ export default function ApplicantDetailPage() {
   const setEnd = async (type: EndType | null) => {
     if (!a) return;
     await patchNow({ active: type === null, end_type: type, hold_since: null }, type ? `${type}にしました` : "進行中に戻しました");
-    if (!a.pass_first && type === "不採用") void pushFirstTT(a.id, "落ち", a.dropout_reason);
+    if (!a.pass_first && type === "不採用") {
+      reasonSent.current = (a.dropout_reason ?? "").trim();
+      void pushFirstTT(a.id, "落ち", a.dropout_reason);
+    }
     if (!a.pass_first && type === null && firstRes(a)) void pushFirstTT(a.id, null);
   };
   const setHold = async (on: boolean, msg?: string) => {
@@ -257,25 +260,20 @@ export default function ApplicantDetailPage() {
       patch = { ...patch, pass_first: false, stage: deriveStage(next) };
     }
     await patchNow(patch, `一次：${r}にしました`);
+    if (r === "落ち") reasonSent.current = (patch.dropout_reason ?? a.dropout_reason ?? "").trim();
     void pushFirstTT(a.id, r, patch.dropout_reason ?? a.dropout_reason);
   }
-  // 落ちの理由を書いたら（手を止めて3秒後）TimeTreeのメモにも反映
+  // 落ちの理由は、書き終えて入力欄を離れたときに1回だけTimeTreeへ送る（打っている途中では送らない＝コメントが何個も付かない）
   const reasonSent = useRef<string | null>(null);
   useEffect(() => {
-    if (!a || firstRes(a) !== "落ち") return;
-    const why = (a.dropout_reason ?? "").trim();
-    if (reasonSent.current === null) {
-      reasonSent.current = why;
-      return;
-    }
-    if (why === reasonSent.current) return;
-    const t = setTimeout(() => {
-      reasonSent.current = why;
-      void pushFirstTT(a.id, "落ち", why);
-    }, 3000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a?.dropout_reason, a?.active, a?.end_type]);
+    if (a && reasonSent.current === null) reasonSent.current = (a.dropout_reason ?? "").trim();
+  }, [a]);
+  function sendReason(v: string) {
+    const why = v.trim();
+    if (!a || firstRes(a) !== "落ち" || !why || why === reasonSent.current) return;
+    reasonSent.current = why;
+    void pushFirstTT(a.id, "落ち", why);
+  }
 
   // 対象外（電話の段階で対象にならない人）
   async function outOfScope() {
@@ -509,6 +507,7 @@ export default function ApplicantDetailPage() {
             <ImeInput
               value={a.dropout_reason ?? ""}
               onValue={(v) => setText("dropout_reason", v)}
+              onBlur={(e) => sendReason(e.currentTarget.value)}
               placeholder={`${endLabel(a)}理由`}
               className="field mt-2"
             />
