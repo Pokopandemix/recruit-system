@@ -87,7 +87,7 @@ export async function registerEntry(
           visit_at: "",
           impression: "",
           st: exclude ? "対象外" : "",
-          blue: !!guy,
+          blue: guy ? (guy.kind === "VS入社済み" ? "VS入社済み" : "ブラックリスト") : "",
         },
       });
       return j.error ? `・スプシ追記失敗: ${j.error}` : `・スプシ${j.row}行目に追記`;
