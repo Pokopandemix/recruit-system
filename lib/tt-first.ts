@@ -22,12 +22,19 @@ export function firstResultOf(title: string): string | null {
 
 type P = { id: string; name_kanji: string; name_kana: string | null; age: string | null };
 
-export async function loadTtFirsts(people: P[], fromDay: string): Promise<TTFirst[]> {
+type Fetched = { all: TTEvent[]; roles: { first: number | null; tokyo: number | null; osaka: number | null } };
+// TimeTreeから予定と色を取ってくる（名前の照合とは別にして、DBの読み込みと並行で動かせるようにする）
+export async function fetchTtFirsts(): Promise<Fetched> {
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
   if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) throw new Error("TimeTreeの設定がありません");
   const session = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
   const calId = await ttCalendarId(session, TIMETREE_CALENDAR);
   const [all, roles] = await Promise.all([ttEvents(session, calId), ttRoleLabels(session, calId).catch(() => ({ first: null, tokyo: null, osaka: null }))]);
+  return { all, roles };
+}
+
+export async function loadTtFirsts(people: P[], fromDay: string, fetched?: Fetched): Promise<TTFirst[]> {
+  const { all, roles } = fetched ?? (await fetchTtFirsts());
   const from = new Date(`${fromDay}T00:00:00+09:00`).getTime();
 
   const index = new Map<string, P[]>();

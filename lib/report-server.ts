@@ -1,20 +1,28 @@
 // 日報・月報：データを読んで集計し、履歴に保存する（サーバー側だけ）
 import { supabase } from "@/lib/supabase";
-import { loadTtFirsts } from "@/lib/tt-first";
+import { fetchTtFirsts, loadTtFirsts } from "@/lib/tt-first";
 import { polishReasons } from "@/lib/polish";
 import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function all<T>(table: string, cols: string, filter?: (q: any) => any): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    let q = supabase.from(table).select(cols).range(from, from + 999);
+  const page = (from: number, count = false) => {
+    let q = supabase.from(table).select(cols, count ? { count: "exact" } : undefined).range(from, from + 999);
     if (filter) q = filter(q);
-    const { data, error } = await q;
-    if (error) throw new Error(`${table}：${error.message}`);
-    out.push(...((data ?? []) as T[]));
-    if ((data ?? []).length < 1000) return out;
+    return q;
+  };
+  const first = await page(0, true);
+  if (first.error) throw new Error(`${table}：${first.error.message}`);
+  const out = [...((first.data ?? []) as T[])];
+  const total = first.count ?? 0;
+  if ((first.data ?? []).length < 1000 || total <= 1000) return out;
+  // 2ページ目以降はまとめて同時に取る
+  const rest = await Promise.all(Array.from({ length: Math.ceil(total / 1000) - 1 }, (_, i) => page((i + 1) * 1000)));
+  for (const r of rest) {
+    if (r.error) throw new Error(`${table}：${r.error.message}`);
+    out.push(...((r.data ?? []) as T[]));
   }
+  return out;
 }
 
 export async function loadSettings(): Promise<ReportSettings> {
@@ -25,19 +33,23 @@ export async function loadSettings(): Promise<ReportSettings> {
 
 export type Loaded = { result: ReportResult; settings: ReportSettings; fetchedAt: string; companies: string[]; areas: string[] };
 export async function computeReport(day: string): Promise<Loaded> {
-  const settings = await loadSettings();
-  const [rows, hist, answers] = await Promise.all([
+  // TimeTreeの取得はDBの読み込みと同時に始める（読めなくても集計は続ける）
+  const ttFetch = fetchTtFirsts().catch((e: Error) => e);
+  const [settings, rows, hist, answers] = await Promise.all([
+    loadSettings(),
     all<ReportRow>("applicants", REPORT_COLUMNS),
     all<Hist>("status_history", "applicant_id,stage,changed_at"),
     all<Answer>("report_answers", "applicant_id,kind,ref,answer,note,fp,created_at"),
   ]);
-  // TimeTreeの一次面談（先月の初めから）。読めなくても集計は続ける
+  // TimeTreeの一次面談（先月の初めから）
   let tt: TTFirst[] = [];
   let ttError = "";
   try {
+    const fetched = await ttFetch;
+    if (fetched instanceof Error) throw fetched;
     const d = new Date(`${day}T00:00:00+09:00`);
     const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
-    tt = await loadTtFirsts(rows, from);
+    tt = await loadTtFirsts(rows, from, fetched);
   } catch (e) {
     ttError = (e as Error).message;
   }
