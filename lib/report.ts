@@ -32,9 +32,11 @@ export type ReportRow = {
   meet_type: string | null;
   start_date: string | null;
   start_available: string | null;
+  setup_date?: string | null; // スプシから取り込んだ設置日
+  phone_date?: string | null; // スプシから取り込んだ電話（一次）の日
 };
 export const REPORT_COLUMNS =
-  "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available";
+  "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
 
 export type Hist = { applicant_id: string; stage: string; changed_at: string };
 export type Answer = { applicant_id: string; kind: string; ref: string; answer: string; note: string | null; fp: string; created_at?: string };
@@ -260,7 +262,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     });
 
     // --- 一次面談（一次の日時で数える） ---
-    const firstDay = parseDay(r.first_at, ref);
+    const firstDay = parseDay(r.first_at, ref) ?? parseDay(r.phone_date, ref);
     let firstRes: string | null = r.pass_first
       ? "通過"
       : !r.active && /辞退/.test(r.dropout_reason ?? "")
@@ -272,10 +274,17 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
             : r.active && r.hold_since
               ? "未決"
               : null;
-    if (firstDay && !firstRes && inRange(firstDay, wide) && new Date(r.first_at!) < now) {
+    // 一次の時刻（ISO でも「12/11(金) 14:00」でも読む）
+    const firstTime = (() => {
+      const v = r.first_at ?? "";
+      if (!isNaN(+new Date(v)) && /^\d{4}-/.test(v)) return new Date(+new Date(v) + JST).toISOString().slice(11, 16);
+      return /(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "";
+    })();
+    const firstPast = firstDay != null && (firstDay < today || (firstDay === today && firstTime <= new Date(+now + JST).toISOString().slice(11, 16)));
+    if (firstDay && !firstRes && inRange(firstDay, wide) && firstPast) {
       firstRes = ask({
         kind: "first", applicantId: r.id, name, day: firstDay, title: "一次面談結果",
-        lines: [`${md(firstDay)} ${new Date(+new Date(r.first_at!) + JST).toISOString().slice(11, 16)} 一次面談`, "面談予定はありますが、結果が登録されていません。"],
+        lines: [`${md(firstDay)} ${firstTime} 一次面談`, "面談予定はありますが、結果が登録されていません。"],
         input: "choice", options: FIRST_OPTIONS, fp: fpOf(r.first_at, r.pass_first, r.active, r.end_type, r.hold_since), toData: true,
       });
     }
@@ -308,6 +317,10 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       let setDay = histSet(r.id);
       let why = "アプリで一次通過にした日";
       // 設置日がわからない人は応募日で数える（確認は出さない）
+      if (!setDay && parseDay(r.setup_date, ref)) {
+        setDay = parseDay(r.setup_date, ref);
+        why = "スプシの設置日";
+      }
       if (!setDay && applyDay) {
         setDay = applyDay;
         why = "設置日不明のため応募日";

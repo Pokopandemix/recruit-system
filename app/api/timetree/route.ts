@@ -6,7 +6,7 @@ import { callGas } from "@/lib/gas";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "active" | "start" | "visit_at" | "second_interview_at" | "start_available" | StepKey>;
+type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "active" | "start" | "visit_at" | "second_interview_at" | "start_available" | "first_at" | StepKey>;
 
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
@@ -51,7 +51,7 @@ export async function POST() {
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const people: Row[] = [];
-    const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", ...STEPS.map((s) => s.key)];
+    const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", "first_at", ...STEPS.map((s) => s.key)];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from("applicants").select(cols.join(",")).range(from, from + 999);
       if (error) throw new Error(error.message);
@@ -106,6 +106,11 @@ export async function POST() {
         c.startAt = ms(e); // 新しい予定で上書き
         c.notes.push(`スタート予定日 ${fmt(e, false)}`);
       } else if (k === "phone") {
+        // 一次面談の日時（アプリに入っていない人だけ。リスケは新しい予定で上書き）
+        if (!p.first_at && !/リスケ|キャンセル/.test(title)) {
+          c.patch.first_at = new Date(ms(e)).toISOString();
+          c.notes.push(`一次面談 ${fmt(e)}`);
+        }
         if (/通過/.test(title) && !cur.pass_first) {
           Object.assign(c.patch, pick(applyStep(cur, 0, true)));
           c.notes.push("一次通過✓");
