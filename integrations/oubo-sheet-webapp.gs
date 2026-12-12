@@ -295,14 +295,9 @@ function appAppend_(d) {
 
     // 右側の重複チェック列（Z〜AE）の数式を上の行からコピー
     if (f.some(Boolean)) sh.getRange(row, 26, 1, 6).setFormulasR1C1([f]);
-    // ガイズマスタ（VS入社済み）は行全体を青、ブラックリストは紫に
-    // AJ列（見出し「ガイズ/BL」）に印を書く → 条件付き書式で青／紫（〇・落ちの色より優先）
-    if (d.blue) {
-      sh.getRange(row, 1, 1, sh.getMaxColumns()).setBackground(d.blue === "ブラックリスト" ? "#b4a7d6" : "#9fc5e8"); // ブラックリストは紫
-      const heads = sh.getRange(1, 1, 1, sh.getMaxColumns()).getDisplayValues()[0];
-      const mc = heads.indexOf("ガイズ/BL") + 1 || 36;
-      sh.getRange(row, mc).setValue(String(d.blue));
-    }
+    // ST（J列）が「ブラックリスト」→紫、「過去V入社済み」→青（条件付き書式でも同じ色になる）
+    if (d.st === "ブラックリスト" || d.st === "過去V入社済み")
+      sh.getRange(row, 1, 1, sh.getMaxColumns()).setBackground(d.st === "ブラックリスト" ? "#b4a7d6" : "#9fc5e8");
 
     // 覚えている照合用の一覧にも足す（行を挿入したときは行番号がずれるので作り直し）
     const K = appKeysCached_();

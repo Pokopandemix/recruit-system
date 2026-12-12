@@ -83,7 +83,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     const s = (st ?? "").normalize("NFKC").trim();
     if (/^[〇○o0]$/i.test(s)) r.sheet_first = "通過";
     else if (/落ち/.test(s)) r.sheet_first = "落ち";
-    else if (/対象外/.test(s)) {
+    else if (/対象外|ブラックリスト|入社済/.test(s)) {
       r.sheet_first = "集計対象外";
       r.dropout_reason = "対象外";
     }

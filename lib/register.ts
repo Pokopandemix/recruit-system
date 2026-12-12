@@ -55,7 +55,7 @@ export async function registerEntry(
   }
   // 一次通過済みの人だけ登録しない。それ以外は過去に応募があってもアプリ・スプシに新しく登録
   if (hits.some(blocksEntry)) return { done: `${who} は一次通過済みのため登録しませんでした`, hits, sheetErr };
-  // ガイズマスタ（VS入社済み）・ブラックリストの人は対象外。スプシの行は青にする
+  // ガイズマスタ（VS入社済み）・ブラックリストの人は対象外。スプシのSTに書き、行を青／紫にする
   const guy = (await loadGuys().then((d) => matchGuys(f, d)).catch(() => []))[0];
   if (guy) exclude = exclude ?? guy.kind;
   const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true, in_call: true }; // 対応中タブへ
@@ -86,8 +86,8 @@ export async function registerEntry(
           start_available: "",
           visit_at: "",
           impression: "",
-          st: exclude ? "対象外" : "",
-          blue: guy ? (guy.kind === "VS入社済み" ? "VS入社済み" : "ブラックリスト") : "",
+          // STはガイズ・ブラックリストならその旨、ほかの対象外は「対象外」
+          st: guy ? (guy.kind === "VS入社済み" ? "過去V入社済み" : "ブラックリスト") : exclude ? "対象外" : "",
         },
       });
       return j.error ? `・スプシ追記失敗: ${j.error}` : `・スプシ${j.row}行目に追記`;
