@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Collapsible, PageHeader, useToast } from "@/components/ui";
-import { addDays, md, todayJst, type Item, type Period, type Question, type ReportResult, type ReportSettings } from "@/lib/report";
+import { PageHeader, useToast } from "@/components/ui";
+import { addDays, todayJst, type Question, type ReportResult, type ReportSettings } from "@/lib/report";
 
 type Run = { id: string; created_at: string; status: string; pending: number; daily: string | null; monthly: string | null; auto: boolean; error: string | null };
 type Data = { result: ReportResult; settings: ReportSettings; fetchedAt: string; companies: string[]; areas: string[]; runs: Run[] };
@@ -21,7 +21,6 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState(false);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
 
   const load = useCallback(
     async (d: string, again = false) => {
@@ -158,46 +157,6 @@ export default function ReportPage() {
           <button disabled={!ready} onClick={() => void copy(`${r.dailyText}\n${SEP}\n${r.monthlyText}`, "日報と月報")} className="tile press w-full py-3 text-[15px]" style={{ "--c": "var(--green)" } as React.CSSProperties}>
             コピー
           </button>
-
-          {/* 根拠 */}
-          <Collapsible title="数字の根拠" open={!!open.basis} onToggle={() => setOpen((o) => ({ ...o, basis: !o.basis }))}>
-            <p className="px-1 pt-1 text-[13px] font-semibold text-label2">日報</p>
-            <Basis p={r.daily} />
-            <p className="px-1 pt-3 text-[13px] font-semibold text-label2">月報</p>
-            <Basis p={r.month} />
-            {(
-              <div className="card mt-2 space-y-1 p-3 text-[13px]">
-                <p className="font-semibold text-label2">KPIの分子 / 分母（先月 → 今月）</p>
-                {r.kpi.map((k) => (
-                  <p key={k.label}>
-                    {k.label}：{k.prev.num}/{k.prev.den} → {k.cur.num}/{k.cur.den}
-                  </p>
-                ))}
-                <p className="text-label3">面談率＝一次実施÷有効応募／通過率＝OB設置÷確定一次設置／来社率＝(アンクロ＋クローズ＋検討＋未決)÷OB設置／クローズ率＝クローズ÷来社／スタート率＝スタート÷クローズ</p>
-              </div>
-            )}
-          </Collapsible>
-
-          {/* 履歴 */}
-          <Collapsible title={`保存した履歴（${data!.runs.length}件）`} open={!!open.runs} onToggle={() => setOpen((o) => ({ ...o, runs: !o.runs }))}>
-            <div className="card divide-y divide-sep/20">
-              {data!.runs.length === 0 && <p className="p-3 text-[13px] text-label2">まだありません（完成すると自動で保存されます）</p>}
-              {data!.runs.map((x) => (
-                <details key={x.id} className="p-3 text-[13px]">
-                  <summary className="cursor-pointer">
-                    {time(x.created_at)} · {x.status}
-                    {x.pending ? `（${x.pending}件）` : ""} {x.auto ? "· 自動" : ""}
-                  </summary>
-                  {x.error && <p className="mt-1 text-ios-red">{x.error}</p>}
-                  {x.daily && <pre className="mt-2 whitespace-pre-wrap font-sans">{`${x.daily}\n${SEP}\n${x.monthly}`}</pre>}
-                </details>
-              ))}
-            </div>
-          </Collapsible>
-
-          <Collapsible title="集計の設定" open={!!open.set} onToggle={() => setOpen((o) => ({ ...o, set: !o.set }))}>
-            <SettingsForm data={data!} onSaved={() => void load(day, true)} />
-          </Collapsible>
         </section>
       )}
     </div>
@@ -242,118 +201,6 @@ function QuestionCard({ q, d, set, onSave, saving }: { q: Question; d: Draft; se
           回答を保存
         </button>
       </div>
-    </div>
-  );
-}
-
-function Basis({ p }: { p: Period }) {
-  const groups: [string, Item[]][] = [
-    ["応募", p.apply.応募],
-    ["有効応募", p.apply.有効],
-    ["OB設置", p.apply.OB設置],
-    ["確定一次面談設置", p.firstSet],
-    ["一次面談実施", p.firstDone],
-    ...Object.entries(p.first).map(([k, v]) => [`一次：${k}`, v] as [string, Item[]]),
-    ...Object.entries(p.ob).map(([k, v]) => [`OB：${k}`, v] as [string, Item[]]),
-    ["スタート", p.start],
-  ];
-  return (
-    <div className="card divide-y divide-sep/20">
-      {groups.map(([label, items]) => (
-        <details key={label} className="p-3">
-          <summary className="cursor-pointer text-[14px]">
-            {label}：<b>{items.length}</b>
-          </summary>
-          <ul className="mt-2 space-y-1">
-            {items.map((it, i) => (
-              <li key={it.id + i} className="text-[13px]">
-                <Link href={`/applicants/${it.id}`} className="text-accent">
-                  {it.name}
-                </Link>
-                <span className="text-label2"> · {it.src} · {it.note}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-function SettingsForm({ data, onSaved }: { data: Data; onSaved: () => void }) {
-  const [s, setS] = useState<ReportSettings>(data.settings);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const companies = s.companies ?? data.companies;
-  async function save() {
-    setBusy(true);
-    setErr("");
-    const r = await fetch("/api/report/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
-      .then((x) => x.json())
-      .catch(() => ({ error: "通信できませんでした" }));
-    setBusy(false);
-    if (r.error) return setErr(r.error);
-    onSaved();
-  }
-  return (
-    <div className="card space-y-3 p-4 text-[14px]">
-      <label className="flex items-center justify-between gap-2">
-        <span>有効応募の年齢</span>
-        <span className="flex items-center gap-2">
-          <select value={s.ageMax == null ? "" : String(s.ageMax)} onChange={(e) => setS({ ...s, ageMax: e.target.value ? +e.target.value : null })} className="field w-auto">
-            <option value="">年齢で分けない</option>
-            {[29, 30, 34, 35, 39, 40, 44, 49].map((n) => (
-              <option key={n} value={n}>
-                {n}歳以下
-              </option>
-            ))}
-          </select>
-        </span>
-      </label>
-      <p className="text-[12px] text-label3">過去の日報と比べるための集計区分です。応募者を不採用にしたり選考から外したりはしません。</p>
-      <div>
-        <p className="mb-1">集計する会社</p>
-        <div className="flex flex-wrap gap-1.5">
-          {data.companies.map((c) => {
-            const on = companies.includes(c);
-            return (
-              <button
-                key={c}
-                onClick={() => {
-                  const next = on ? companies.filter((x) => x !== c) : [...companies, c];
-                  setS({ ...s, companies: next.length === data.companies.length ? null : next });
-                }}
-                className={`press rounded-full px-3 py-1 text-[13px] font-semibold ${on ? "bg-accent text-white" : "bg-fill/[0.12] text-label2"}`}
-              >
-                {c}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <label className="flex items-center justify-between">
-        <span>WantedlyのOB設置を一次実施・通過として数える</span>
-        <input type="checkbox" checked={s.wantedlyObAsFirst} onChange={(e) => setS({ ...s, wantedlyObAsFirst: e.target.checked })} />
-      </label>
-      {data.areas.length > 0 && (
-        <div className="space-y-1">
-          <p>東京・大阪以外の地域の振り分け</p>
-          {data.areas.map((a) => (
-            <label key={a} className="flex items-center justify-between">
-              <span className="text-label2">{a}</span>
-              <select value={s.areaMap[a] ?? "不明"} onChange={(e) => setS({ ...s, areaMap: { ...s.areaMap, [a]: e.target.value as "東京" | "大阪" | "不明" } })} className="field w-auto">
-                {["東京", "大阪", "不明"].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
-      {err && <p className="text-ios-red">{err}</p>}
-      <button onClick={() => void save()} disabled={busy} className="tile press w-full py-2.5 text-[15px]">
-        {busy ? "保存中…" : "設定を保存して再集計"}
-      </button>
     </div>
   );
 }
