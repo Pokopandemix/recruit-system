@@ -182,3 +182,27 @@ t("TimeTreeの二次面談（黄・紫）でOB設置・OB結果を数える（�
   assert.equal(r.month.ob["クローズ"], undefined);
   assert.equal(r.questions.length, 0);
 });
+
+t("スプシを重ねる：合格者スプシ＞応募スプシ＞アプリ、アプリにいない人は追加", async () => {
+  const { mergeSheets } = await import("../lib/report-sheets");
+  const a = base({ name_kanji: "山田太郎", name_kana: "ヤマダタロウ", phone: "090-1111-2222", apply_date: "2026/12/01", source: "Airワーク" });
+  const b = base({ name_kanji: "佐藤花子", name_kana: "サトウハナコ", apply_date: "2026/12/02" });
+  const m = mergeSheets([a, b], {
+    apply: [
+      ["2026/12/03", "Indeed", "山田 太郎", "ヤマダタロウ", "男性", "25", "09011112222", "落ち", "東京"],
+      ["12/05", "バイトル", "鈴木次郎", "スズキジロウ", "男性", "22", "", "", "大阪"],
+    ],
+    passer: [["2026/12/02", "佐藤 花子", "サトウハナコ", "女性", "24", "スポジョバ", "東京", "実施", "対面", "", "クローズ", "", ""]],
+  }, "2026-12-11");
+  const A = m.rows.find((r) => r.id === a.id)!, B = m.rows.find((r) => r.id === b.id)!;
+  assert.equal(A.source, "Indeed");
+  assert.equal(A.apply_date, "2026-12-03");
+  assert.equal(A.sheet_first, "落ち");
+  assert.equal(B.passer, true);
+  assert.equal(B.source, "スポジョバ");
+  assert.equal(B.close_result, "クローズ");
+  assert.equal(m.added.length, 1);
+  const r = buildReport(m.rows, [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, [], {}, []);
+  assert.equal(r.month.apply.OB設置.length, 1); // 合格者スプシの佐藤
+  assert.equal(r.month.apply.応募.length, 3);
+});

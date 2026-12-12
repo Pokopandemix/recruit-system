@@ -2,7 +2,8 @@
 import { supabase } from "@/lib/supabase";
 import { fetchTtFirsts, loadTtFirsts, loadTtObs } from "@/lib/tt-first";
 import { polishReasons } from "@/lib/polish";
-import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type TTOb, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
+import { fetchSheets, mergeSheets } from "@/lib/report-sheets";
+import { buildReport, todayJst, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type TTOb, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function all<T>(table: string, cols: string, filter?: (q: any) => any): Promise<T[]> {
@@ -35,12 +36,20 @@ export type Loaded = { result: ReportResult; settings: ReportSettings; fetchedAt
 export async function computeReport(day: string): Promise<Loaded> {
   // TimeTreeの取得はDBの読み込みと同時に始める（読めなくても集計は続ける）
   const ttFetch = fetchTtFirsts().catch((e: Error) => e);
-  const [settings, rows, hist, answers] = await Promise.all([
+  // スプシ（応募管理・合格者）も同時に読む（前月の2か月前から）
+  const d0 = new Date(`${day}T00:00:00+09:00`);
+  const sheetFrom = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 3, 1)).toISOString().slice(0, 10);
+  const sheetFetch = fetchSheets(sheetFrom).catch((e: Error) => e);
+  const [settings, appRows, hist, answers] = await Promise.all([
     loadSettings(),
     all<ReportRow>("applicants", REPORT_COLUMNS),
     all<Hist>("status_history", "applicant_id,stage,changed_at"),
     all<Answer>("report_answers", "applicant_id,kind,ref,answer,note,fp,created_at"),
   ]);
+  const sheets = await sheetFetch;
+  if (sheets instanceof Error) throw new Error(`スプシが読めませんでした（${sheets.message}）`);
+  const merged = mergeSheets(appRows, sheets, todayJst());
+  const rows = merged.rows;
   // TimeTreeの一次面談（先月の初めから）
   let tt: TTFirst[] = [];
   let ttOb: TTOb[] | null = null;
@@ -71,6 +80,7 @@ export async function computeReport(day: string): Promise<Loaded> {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }
   }
+  result.notes.push(`スプシ：応募${sheets.apply.length}行・合格者${sheets.passer.length}行を照合（アプリにいない${merged.added.length}人をスプシから追加${merged.added.length ? `：${merged.added.slice(0, 30).join("、")}` : ""}）`);
   const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
   return { result, settings, fetchedAt: new Date().toISOString(), companies, areas };

@@ -34,6 +34,9 @@ export type ReportRow = {
   start_available: string | null;
   setup_date?: string | null; // スプシから取り込んだ設置日
   phone_date?: string | null; // スプシから取り込んだ電話（一次）の日
+  sheet_first?: string | null; // スプシの一次結果（合格者スプシ＝通過、応募管理のST）
+  passer?: boolean; // 合格者スプシに載っている（一次通過＝OB設置）
+  sheet?: boolean; // アプリにいない、スプシだけの人
 };
 export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
@@ -220,6 +223,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
   // 回答があれば使う。元データが変わっていたら再確認（前の回答を見せる）
   const ask = (q: Omit<Question, "key" | "prev">): string | null => {
+    if (q.applicantId.startsWith("sheet:")) return null; // スプシだけの人には確認を出さない
     const key = `${q.kind}|${q.applicantId}|${q.day ?? ""}`;
     const a = ans.get(key);
     // 一次面談結果は日付ごとに1回答えれば十分（アプリの記録が後から変わっても聞き直さない）
@@ -278,7 +282,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     });
 
     // --- 一次面談（TimeTreeの「電話」予定があればそれで数える。なければアプリの一次の日時） ---
-    const flagRes: string | null = r.pass_first
+    const flagRes: string | null = r.sheet_first ? r.sheet_first : r.pass_first
       ? "通過"
       : !r.active && /辞退/.test(r.dropout_reason ?? "")
         ? "辞退"
@@ -361,6 +365,16 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         }
         if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
       });
+      // TimeTreeにOBがない・結果がない人でも、合格者スプシに載っていればOB設置（一次通過）
+      if (!setDone && r.passer) {
+        const passDay = [...(ttBy.get(r.id) ?? [])].reverse().find((f) => f.res === "通過")?.day;
+        const setDay = passDay ?? histSet(r.id) ?? applyDay;
+        const why = passDay ? "TimeTreeの一次通過の日" : histSet(r.id) ? "アプリで一次通過にした日" : "合格者スプシ・設置日不明のため応募日";
+        each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（合格者スプシ）`), media, area));
+        // OBの日がわかれば（TimeTreeにない人はアプリのOB日）スプシの結果で数える
+        if (!obEvs.length && obDay && obDay < today && appRes)
+          each(obDay, (p) => (p.ob[appRes] ??= []).push({ ...item(obDay!, `OB ${obDay}・${appRes}（合格者スプシ・OB日はアプリ）`), base: firstDay ?? applyDay }));
+      }
     } else {
       // --- OB設置（設置日で数える。一次通過＝設置） ---
       // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）

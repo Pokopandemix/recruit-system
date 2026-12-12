@@ -63,6 +63,7 @@ function doPost(e) {
     if (body.action === "passerSet") return appOut_(appPasserSet_(body.data || {}));
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
     if (body.action === "fallen") return appOut_(appFallen_());
+    if (body.action === "reportSheets") return appOut_(appReportSheets_(body.from || ""));
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -589,6 +590,43 @@ function appApplyDates_() {
     if (sh) readPasser(sh, true);
   }
   return { app: app, passer: passer };
+}
+
+// 日報・月報用：応募管理（Antrace）と合格者スプシの行を返す。from（yyyy-MM-dd）より前の応募日の行は省く
+function appReportSheets_(from) {
+  const tz = "Asia/Tokyo";
+  const fromMs = from ? new Date(from + "T00:00:00+09:00").getTime() : 0;
+  const fmt = (v, d) => (v instanceof Date ? Utilities.formatDate(v, tz, "yyyy/MM/dd") : String(d || "").trim());
+  const old = (v) => v instanceof Date && v.getTime() < fromMs;
+  const apply = [];
+  const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+  const C = appCols_(sh);
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const vals = sh.getRange(1, 1, last, APP_WIDTH).getValues();
+    const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+    for (let r = 1; r < last; r++) {
+      const d = disp[r];
+      if (old(vals[r][C.date - 1]) || !(d[C.name - 1] || d[C.kana - 1])) continue;
+      apply.push([fmt(vals[r][C.date - 1], d[C.date - 1]), d[C.source - 1], d[C.name - 1], d[C.kana - 1], d[C.gender - 1], d[C.age - 1], d[C.phone - 1], d[C.st - 1], d[C.area - 1]]);
+    }
+  }
+  const passer = [];
+  const ps = appPasserSheet_();
+  const head = appPasserHead_(ps);
+  const col = (n) => head.indexOf(n);
+  const pl = ps.getLastRow();
+  if (pl >= 2) {
+    const vals = ps.getRange(1, 1, pl, head.length).getValues();
+    const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
+    const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ"].map(col);
+    for (let r = 1; r < pl; r++) {
+      const d = disp[r];
+      if (old(vals[r][keys[0]]) || !d[keys[1]]) continue;
+      passer.push(keys.map((k, i) => (k < 0 ? "" : i === 0 ? fmt(vals[r][k], d[k]) : d[k])));
+    }
+  }
+  return { apply: apply, passer: passer };
 }
 
 // 初回だけエディタで実行して、合格者スプシへのアクセスを許可する
