@@ -305,6 +305,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       const time = !isNaN(+new Date(v)) && /^\d{4}-/.test(v) ? new Date(+new Date(v) + JST).toISOString().slice(11, 16) : (/(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "");
       if (d) evs.push({ day: d, time, res: null, src: "アプリの一次の日時" });
     }
+    let passDay: string | null = null; // 一次通過の日＝OB設置の日
     evs.forEach((ev, i) => {
       const last = i === evs.length - 1;
       let res = ev.res ?? (last ? flagRes : null);
@@ -317,6 +318,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         });
       if (!res || res === "集計対象外") return;
       countFirst(ev.day, res, item(ev.day, `一次 ${ev.day}・${res}（${ev.src}）`));
+      if (res === "通過" && !passDay) passDay = ev.day;
       if (res === "落ち" && ev.day === day) {
         let reason = (r.dropout_reason ?? "").trim();
         if (!reason)
@@ -338,6 +340,12 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       const v = (r.ob_visit ?? "").trim();
       const appRes = ["来社なし", "辞退", "リスケ"].includes(v) ? v : r.hired ? "クローズ" : obMap(r.close_result) ?? obMap(r.ob_result);
       let setDone = false;
+      // 一次通過した人は、通過した日にOB設置（OBの予定がまだなくても数える）
+      if (passDay) {
+        setDone = true;
+        const pd = passDay;
+        each(pd, (p) => add(p, "OB設置", item(pd, `一次通過の日 ${pd}`), media, area === "不明" && obEvs[0] ? obEvs[0].area : area));
+      }
       obEvs.forEach((ev, i) => {
         const last = i === obEvs.length - 1;
         const past = ev.day < today || (ev.day === today && ev.time <= nowHm);
@@ -354,9 +362,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         obDay = ev.day;
         if (!setDone) {
           setDone = true;
-          const passDay = [...(ttBy.get(r.id) ?? [])].reverse().find((f) => f.res === "通過" && f.day <= ev.day)?.day;
-          const setDay = ev.created ?? passDay ?? histSet(r.id) ?? ev.day;
-          const why = ev.created ? "TimeTreeにOBを入れた日" : passDay ? "TimeTreeの一次通過の日" : "OBの日";
+          const setDay = ev.created ?? histSet(r.id) ?? ev.day;
+          const why = ev.created ? "TimeTreeにOBを入れた日" : histSet(r.id) ? "アプリで一次通過にした日" : "OBの日";
           const obArea = area === "不明" ? ev.area : area;
           each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（TimeTree「${ev.title}」）`), media, obArea));
           if (s.wantedlyObAsFirst && media === "Wantedly" && !firstDay)
@@ -371,9 +378,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       });
       // TimeTreeにOBがない・結果がない人でも、合格者スプシに載っていればOB設置（一次通過）
       if (!setDone && r.passer) {
-        const passDay = [...(ttBy.get(r.id) ?? [])].reverse().find((f) => f.res === "通過")?.day;
-        const setDay = passDay ?? histSet(r.id) ?? applyDay;
-        const why = passDay ? "TimeTreeの一次通過の日" : histSet(r.id) ? "アプリで一次通過にした日" : "合格者スプシ・設置日不明のため応募日";
+        const setDay = histSet(r.id) ?? applyDay;
+        const why = histSet(r.id) ? "アプリで一次通過にした日" : "合格者スプシ・設置日不明のため応募日";
         each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（合格者スプシ）`), media, area));
         // OBの日がわかれば（TimeTreeにない人はアプリのOB日）スプシの結果で数える
         if (!obEvs.length && obDay && obDay < today && appRes)
@@ -457,6 +463,12 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
   // TimeTreeのOBで、アプリの応募者に一致しなかったもの（名前だけで数える）
   const seenOb = new Set<string>();
+  if (ttOb)
+    for (const e of tt) {
+      if (e.id || e.res !== "通過") continue;
+      seenOb.add(e.name);
+      each(e.day, (p) => add(p, "OB設置", { id: "", name: e.name, date: e.day, src: "不明", note: `一次通過の日 ${e.day}（TimeTree「${e.title}」・アプリに該当者なし）` }, "不明", "不明"));
+    }
   for (const e of ttOb ?? []) {
     if (e.id) continue;
     const past = e.day < today || (e.day === today && e.time <= nowHmAll);
