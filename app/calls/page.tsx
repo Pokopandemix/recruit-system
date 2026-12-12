@@ -47,7 +47,17 @@ export default function CallsPage() {
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) return setErr(error.message);
-    const list = (data ?? []) as unknown as Applicant[];
+    let list = (data ?? []) as unknown as Applicant[];
+    // 応募から14日以上たった人は自動で外す（時節の予定がこれからある人は残す）。左スライドで外すのと同じ扱い
+    const old = list.filter((a) => daysSinceApply(a) >= 14 && !(a.next_call_at && new Date(a.next_call_at).getTime() > Date.now()));
+    if (old.length) {
+      const oldIds = old.map((a) => a.id);
+      const { error: e2 } = await supabase.from("applicants").update({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }).in("id", oldIds);
+      if (!e2) {
+        await Promise.all(old.map((a) => logCall(a.id, "外す", "応募から14日たったので自動で外しました")));
+        list = list.filter((a) => !oldIds.includes(a.id));
+      }
+    }
     const ids = list.map((a) => a.id);
     const calls: Call[] = [];
     for (let i = 0; i < ids.length; i += 100) {
