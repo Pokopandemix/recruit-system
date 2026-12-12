@@ -13,6 +13,7 @@ export async function GET(req: Request) {
     const show = (xs: { name: string; src: string; note: string }[]) => xs.map((x) => `${x.src}｜${x.name}｜${x.note}`);
     return Response.json({
       注意: result.notes,
+      一次: Object.fromEntries(Object.entries(m.first).map(([k, v]) => [k, show(v)])),
       当月の一次通過者のOB: result.trace,
       OB設置: show(m.apply.OB設置),
       OB結果: Object.fromEntries(Object.entries(m.ob).map(([k, v]) => [k, show(v)])),
