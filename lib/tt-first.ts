@@ -24,7 +24,16 @@ type P = { id: string; name_kanji: string; name_kana: string | null; age: string
 
 type Fetched = { all: TTEvent[]; roles: { first: number | null; tokyo: number | null; osaka: number | null } };
 // TimeTreeから予定と色を取ってくる（名前の照合とは別にして、DBの読み込みと並行で動かせるようにする）
-export async function fetchTtFirsts(): Promise<Fetched> {
+// 同じサーバーで2分以内なら前回の取得結果を使う（再集計や回答保存のたびにTimeTreeへ行かない）
+let ttCache: { at: number; v: Promise<Fetched> } | null = null;
+export function fetchTtFirsts(): Promise<Fetched> {
+  if (ttCache && Date.now() - ttCache.at < 120e3) return ttCache.v;
+  const v = fetchTtFirstsNow();
+  ttCache = { at: Date.now(), v };
+  v.catch(() => (ttCache = null));
+  return v;
+}
+async function fetchTtFirstsNow(): Promise<Fetched> {
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
   if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) throw new Error("TimeTreeの設定がありません");
   const session = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);

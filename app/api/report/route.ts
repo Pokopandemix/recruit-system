@@ -1,5 +1,4 @@
-import { computeReport } from "@/lib/report-server";
-import { supabase } from "@/lib/supabase";
+import { computeReport, saveRun } from "@/lib/report-server";
 import { todayJst } from "@/lib/report";
 
 export const runtime = "nodejs";
@@ -11,13 +10,9 @@ export async function GET(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return Response.json({ error: "日付の形が正しくありません" }, { status: 400 });
   try {
     const loaded = await computeReport(day);
-    const { data: runs } = await supabase
-      .from("report_runs")
-      .select("id,created_at,status,pending,daily,monthly,auto,rule_version,error")
-      .eq("target_date", day)
-      .order("created_at", { ascending: false })
-      .limit(20);
-    return Response.json({ ...loaded, runs: runs ?? [] });
+    // 確認事項がなければ完成版を履歴に保存（同じ内容なら保存しない）。失敗しても表示は返す
+    if (!loaded.result.questions.length) await saveRun(loaded.result, false).catch(() => null);
+    return Response.json({ ...loaded, runs: [] });
   } catch (e) {
     return Response.json({ error: `データを取得できませんでした：${(e as Error).message}` }, { status: 502 });
   }

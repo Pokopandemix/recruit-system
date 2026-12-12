@@ -31,17 +31,7 @@ export default function ReportPage() {
         setStatus("照合中");
         const j = await r.json();
         if (!r.ok || j.error) throw new Error(j.error ?? `取得できませんでした（${r.status}）`);
-        const done = !j.result.questions.length;
-        // 確認事項がなければ完成版を履歴に保存（同じ内容なら保存しない）
-        if (done) {
-          const s = await fetch("/api/report/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: d }) })
-            .then((x) => x.json())
-            .catch(() => null);
-          if (s?.saved) {
-            const again2 = await fetch(`/api/report?date=${d}`, { cache: "no-store" }).then((x) => x.json());
-            if (!again2.error) j.runs = again2.runs;
-          }
-        }
+        const done = !j.result.questions.length; // 完成版はサーバー側で履歴に保存済み
         setData(j);
         setStatus(done ? "作成完了" : "確認待ち");
       } catch (e) {
