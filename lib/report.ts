@@ -365,7 +365,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         obDay = ev.day;
         if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
       });
-      if (!obEvs.some((e) => e.day < today && (e.res || e === obEvs[obEvs.length - 1])) && obDay0 && obDay0 < today && (appRes || v === "来社" || r.visited)) {
+      // TimeTreeにOBがある（これからの予定だけ）人で、スプシ・アプリでは来社済みのときだけ
+      if (obEvs.length && !obEvs.some((e) => e.day < today && (e.res || e === obEvs[obEvs.length - 1])) && obDay0 && obDay0 < today && (appRes || v === "来社" || r.visited)) {
         const res0 = appRes ?? "未決";
         const od = obDay0;
         each(od, (p) => (p.ob[res0] ??= []).push({ ...item(od, `OB ${od}・${res0}（スプシ・アプリ。TimeTreeに過去のOBの結果なし）`), base: firstDay ?? applyDay }));
