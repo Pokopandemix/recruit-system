@@ -191,7 +191,7 @@ const emptyPeriod = (range: [string, string]): Period => ({
 // 回答の照合用（元データが変わったら再確認）
 const fpOf = (...xs: (string | boolean | null | undefined)[]) => xs.map((x) => String(x ?? "")).join("|");
 
-export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = []): ReportResult {
+export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}): ReportResult {
   const today = jstDay(now);
   const mRange: [string, string] = [monthStart(day), day];
   const pRange = prevMonthRange(day);
@@ -430,7 +430,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       L.push("", "■ 一次落ち詳細");
       p.fallen.forEach((x, i) => {
         const attr = `${x.gender}${x.age != null ? `${x.age}歳` : ""}`;
-        L.push(`${circled[i] ?? `(${i + 1})`} ${x.name}さん${attr ? `・${attr}` : ""}${x.reason ? `：${x.reason}` : ""}`);
+        const reason = polish[x.reason.trim()] || x.reason; // AIで整えた落ち理由（なければ元の文）
+        L.push(`${circled[i] ?? `(${i + 1})`} ${x.name}さん${attr ? `・${attr}` : ""}${reason ? `：${reason}` : ""}`);
       });
     }
     if (daily) {

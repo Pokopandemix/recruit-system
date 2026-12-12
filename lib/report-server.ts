@@ -1,6 +1,7 @@
 // 日報・月報：データを読んで集計し、履歴に保存する（サーバー側だけ）
 import { supabase } from "@/lib/supabase";
 import { loadTtFirsts } from "@/lib/tt-first";
+import { polishReasons } from "@/lib/polish";
 import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,7 +41,17 @@ export async function computeReport(day: string): Promise<Loaded> {
   } catch (e) {
     ttError = (e as Error).message;
   }
-  const result = buildReport(rows, hist, answers, settings, day, new Date(), tt);
+  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt);
+  // 一次落ち理由をAIで整える（失敗したら元の文のまま）
+  const reasons = result.daily.fallen.map((f) => f.reason).filter(Boolean);
+  if (reasons.length) {
+    try {
+      const polish = await polishReasons(reasons);
+      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish);
+    } catch (e) {
+      result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
+    }
+  }
   if (ttError) result.notes.push(`TimeTreeの一次面談が読めませんでした（${ttError}）。アプリの一次の日時だけで数えています`);
   const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
