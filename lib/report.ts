@@ -175,6 +175,7 @@ export type ReportResult = {
   monthlyText: string;
   kpi: { label: string; prev: Rate; cur: Rate }[];
   checks: string[]; // 合計の検証
+  trace?: string[]; // 確認用：当月の一次通過者のOBの状況
 };
 type Rate = { num: number; den: number; v: number | null };
 
@@ -245,6 +246,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     for (const p of Object.values(periods)) if (inRange(d, p.range)) fn(p);
   };
 
+  const trace: string[] = [];
   const obBy = new Map<string, TTOb[]>();
   for (const e of ttOb ?? []) if (e.id) obBy.set(e.id, [...(obBy.get(e.id) ?? []), e]);
   const ttBy = new Map<string, TTFirst[]>();
@@ -350,12 +352,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         const last = i === obEvs.length - 1;
         const past = ev.day < today || (ev.day === today && ev.time <= nowHm);
         let res = ev.res ?? (last && past ? appRes : null);
-        if (!res && past && last && inRange(ev.day, wide) && (v === "来社" || r.visited))
-          res = ask({
-            kind: "ob", applicantId: r.id, name, day: ev.day, title: "OB結果",
-            lines: [`${md(ev.day)} OB（TimeTree「${ev.title}」）`, "来社の記録はありますが、結果が書いてありません。"],
-            input: "choice", options: OB_OPTIONS, fp: fpOf(ev.day, ev.res), toData: false,
-          });
+        // 来社した（スプシ・アプリで来社）けど結果が書いていない人は未決（保留含む）
+        if (!res && past && last && (v === "来社" || r.visited)) res = "未決";
         // 結果のない過去のOBは一次通過していない扱い（数えない）
         if (!res && past) return;
         if (res === "集計対象外") return;
@@ -376,6 +374,10 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         }
         if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
       });
+      if (passDay && inRange(passDay, mRange))
+        trace.push(
+          `${name}｜通過 ${passDay}｜OB：${obEvs.map((e) => `${e.day} ${e.res ?? "結果なし"}「${e.title}」`).join(" / ") || "TimeTreeにOBの予定なし"}｜スプシ・アプリ：${[v, r.ob_result, r.close_result].filter(Boolean).join("・") || "なし"}`
+        );
       // TimeTreeにOBがない・結果がない人でも、合格者スプシに載っていればOB設置（一次通過）
       if (!setDone && r.passer) {
         const setDay = histSet(r.id) ?? applyDay;
@@ -579,5 +581,5 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   if (daily.apply.応募.some((x) => x.src === "不明")) notes.push("媒体が入っていない応募があります（媒体別では「不明」に入れています）");
   if (Object.keys(month.area).includes("不明")) notes.push("地域（大阪or東京）が入っていない応募があります（地域別では「不明」に入れています）");
 
-  return { day, questions, notes, daily, month, prev, dailyText, monthlyText, kpi, checks };
+  return { day, questions, notes, daily, month, prev, dailyText, monthlyText, kpi, checks, trace };
 }
