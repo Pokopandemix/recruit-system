@@ -314,6 +314,7 @@ function appAppend_(d) {
 // 開始可能日 = スタート予定日（M/D）。その日になったら「スタート」列を「スタート」に（空欄のときだけ）
 const APP_PASSER_ID = "1NMWdNp5XgRwiQIFaS0A-Yn39ce4UnKdOB7oQtRBS6so";
 const APP_PASSER_TABS = ["2026~合格者記録"];
+const APP_PASSER_OLD_ID = "1-okgtVhXBjBwhZ70gobQJfXjvyajqqiTwCbOtcte158"; // 合格者最新版
 function appPasserSheet_() {
   const ss = SpreadsheetApp.openById(APP_PASSER_ID);
   for (const n of APP_PASSER_TABS) {
@@ -567,18 +568,25 @@ function appApplyDates_() {
     }
   }
   const passer = [];
-  const ps = appPasserSheet_();
-  const head = appPasserHead_(ps);
-  const cDate = head.indexOf("応募日") + 1, cKanji = head.indexOf("名前（漢字）") + 1, cKana = head.indexOf("名前(カタカナ)") + 1;
-  const pl = ps.getLastRow();
-  if (cDate && cKanji && pl >= 2) {
+  // 合格者スプシ（2026）と 合格者最新版（採用管理１〜６）の応募日
+  const readPasser = (ps, old) => {
+    const head = appPasserHead_(ps);
+    const cDate = head.indexOf("応募日") + 1, cKanji = head.indexOf("名前（漢字）") + 1, cKana = head.indexOf("名前(カタカナ)") + 1;
+    const pl = ps.getLastRow();
+    if (!cDate || !cKanji || pl < 2) return;
     const vals = ps.getRange(1, 1, pl, head.length).getValues();
     const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
     for (let r = 1; r < pl; r++) {
       const date = fmt(vals[r][cDate - 1], disp[r][cDate - 1]);
       if (!date || !disp[r][cKanji - 1]) continue;
-      passer.push({ date: date, name: disp[r][cKanji - 1], kana: cKana ? disp[r][cKana - 1] : "" });
+      passer.push({ date: date, name: disp[r][cKanji - 1], kana: cKana ? disp[r][cKana - 1] : "", old: !!old });
     }
+  };
+  readPasser(appPasserSheet_());
+  const old = SpreadsheetApp.openById(APP_PASSER_OLD_ID);
+  for (const n of ["採用管理１", "採用管理２", "採用管理３", "採用管理４", "採用管理５", "採用管理６"]) {
+    const sh = old.getSheetByName(n);
+    if (sh) readPasser(sh, true);
   }
   return { app: app, passer: passer };
 }

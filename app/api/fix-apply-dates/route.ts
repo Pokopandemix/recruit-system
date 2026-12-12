@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const IMPORT_DAY = "2026-12-06";
-type S = { date: string; name: string; kana?: string; phone?: string };
+type S = { date: string; name: string; kana?: string; phone?: string; old?: boolean };
 
 export async function GET(req: Request) {
   const dry = new URL(req.url).searchParams.has("dry");
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const put = (m: Map<string, Set<string>>, k: string, d: string) => k && (m.get(k) ?? m.set(k, new Set()).get(k)!).add(d);
   for (const r of sheet) {
     const d = parseDay(r.date, "2026-01-01");
-    if (!d || !/^\d{4}\//.test(r.date) || d < "2025-01-01") continue; // 年がわかる日付だけ使う（2021年などの入力ミスは使わない）
+    if (!d || !/^\d{4}\//.test(r.date) || (!r.old && d < "2025-01-01")) continue; // 年がわかる日付だけ使う（2026年のスプシの2021年などは入力ミスなので使わない。合格者最新版の古い年はそのまま）
     const ph = normPhone(r.phone), ka = normKana(r.kana), kj = normName(r.name);
     if (ph.length >= 10) put(idx.phone, ph, d);
     if (ka.length >= 4) put(idx.kana, ka, d);
