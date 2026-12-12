@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { logCall } from "@/lib/calls";
 
 // ブラックリスト送信フォームへ自動入力して送る
@@ -20,7 +20,25 @@ export function BlacklistButton({ a, onDone }: { a: P; onDone: (msg: string) => 
     const [lastKana, firstKana] = split(a.name_kana);
     return { last, first, lastKana, firstKana, status: "", other: "", detail: "" };
   });
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const touched = useRef(false);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    touched.current = true;
+    setF((x) => ({ ...x, [k]: e.target.value }));
+  };
+  // 開いたら、苗字・名前が分かれていない名前を自動で分けて入れておく
+  const [splitting, setSplitting] = useState(false);
+  useEffect(() => {
+    if (!open || (f.first && f.firstKana)) return;
+    setSplitting(true);
+    fetch("/api/split-name", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanji: a.name_kanji ?? "", kana: a.name_kana ?? "" }) })
+      .then((r) => r.json())
+      .then((o) => {
+        if (!o.error && !touched.current) setF((x) => ({ ...x, last: o.last || x.last, first: o.first || x.first, lastKana: o.lastKana || x.lastKana, firstKana: o.firstKana || x.firstKana }));
+      })
+      .catch(() => {})
+      .finally(() => setSplitting(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const ready = f.last && f.first && f.lastKana && f.firstKana && f.status && (f.status !== "その他" || f.other.trim());
 
   async function send() {
@@ -52,6 +70,7 @@ export function BlacklistButton({ a, onDone }: { a: P; onDone: (msg: string) => 
           <button aria-label="閉じる" onClick={() => !busy && setOpen(false)} className="animate-fade-in absolute inset-0 bg-black/30" />
           <div className="animate-sheet-up relative max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2.5xl bg-surface p-4 shadow-xl">
             <p className="text-center text-[17px] font-semibold text-ios-red">ブラックリストに送信</p>
+            {splitting && <p className="text-center text-[13px] text-label2">苗字と名前を分けています…</p>}
             <div className="grid grid-cols-2 gap-2">
               <input className="field" placeholder="苗字（漢字）" value={f.last} onChange={set("last")} />
               <input className="field" placeholder="名前（漢字）" value={f.first} onChange={set("first")} />
