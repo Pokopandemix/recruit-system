@@ -221,7 +221,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   const ask = (q: Omit<Question, "key" | "prev">): string | null => {
     const key = `${q.kind}|${q.applicantId}|${q.day ?? ""}`;
     const a = ans.get(key);
-    if (a && a.fp === q.fp) return a.answer;
+    // 一次面談結果は日付ごとに1回答えれば十分（アプリの記録が後から変わっても聞き直さない）
+    if (a && (a.fp === q.fp || q.kind === "first")) return a.answer;
     questions.push({ ...q, key, prev: a ? { answer: a.answer, note: a.note } : undefined });
     return null;
   };
@@ -300,7 +301,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         res = ask({
           kind: "first", applicantId: r.id, name, day: ev.day, title: "一次面談結果",
           lines: [`${md(ev.day)} ${ev.time} 一次面談`, "面談予定はありますが、結果がわかりません。"],
-          input: "choice", options: FIRST_OPTIONS, fp: fpOf(r.first_at, r.pass_first, r.active, r.end_type, r.hold_since, ev.res), toData: last,
+          input: "choice", options: FIRST_OPTIONS, fp: fpOf(ev.day, ev.res), toData: last,
         });
       if (!res || res === "集計対象外") return;
       countFirst(ev.day, res, item(ev.day, `一次 ${ev.day}・${res}（${ev.src}）`));
