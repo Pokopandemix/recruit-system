@@ -205,5 +205,5 @@ t("スプシを重ねる：合格者スプシ＞応募スプシ＞アプリ、�
   assert.equal(m.added.length, 1);
   const r = buildReport(m.rows, [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, [], {}, []);
   assert.equal(r.month.apply.OB設置.length, 0); // TimeTreeに一次通過がなければOB設置にしない
-  assert.equal(r.month.apply.応募.length, 3);
+  assert.equal(r.month.apply.応募.length, 2); // スプシだけの人は応募に数えない
 });

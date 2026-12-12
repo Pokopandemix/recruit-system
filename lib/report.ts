@@ -251,11 +251,12 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   for (const e of ttOb ?? []) if (e.id) obBy.set(e.id, [...(obBy.get(e.id) ?? []), e]);
   const ttBy = new Map<string, TTFirst[]>();
   for (const e of tt) if (e.id) ttBy.set(e.id, [...(ttBy.get(e.id) ?? []), e]);
-  const countFirst = (d: string, res: string, it: Item) =>
+  const countFirst = (d: string, res: string, it: Item, noShow = false) =>
     each(d, (p) => {
       (p.first[res] ??= []).push(it);
       if (res !== "リスケ") p.firstSet.push(it);
-      if (["通過", "落ち", "未決"].includes(res)) p.firstDone.push(it);
+      // 入室なしで見送った「落ち」は面談をしていないので実施人数に入れない
+      if (["通過", "落ち", "未決"].includes(res) && !noShow) p.firstDone.push(it);
     });
 
   const nowHmAll = new Date(+now + JST).toISOString().slice(11, 16);
@@ -282,7 +283,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       });
       applyDay = a;
     }
-    each(applyDay, (p) => {
+    // スプシにだけいる人（アプリに登録されていない）は応募に数えない（TimeTreeとの照合にだけ使う）
+    if (!r.sheet) each(applyDay, (p) => {
       add(p, "応募", item(applyDay, `応募日 ${applyDay}`), media, area);
       if (effective) add(p, "有効", item(applyDay, `応募日 ${applyDay}${age == null ? "・年齢不明" : `・${age}歳`}`), media, area);
     });
@@ -320,7 +322,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
           input: "choice", options: FIRST_OPTIONS, fp: fpOf(ev.day, ev.res), toData: last,
         });
       if (!res || res === "集計対象外") return;
-      countFirst(ev.day, res, item(ev.day, `一次 ${ev.day}・${res}（${ev.src}）`));
+      const noShow = res === "落ち" && /入室な[しい]|入室無し/.test(`${ev.src} ${r.dropout_reason ?? ""}`);
+      countFirst(ev.day, res, item(ev.day, `一次 ${ev.day}・${res}${noShow ? "（入室なし）" : ""}（${ev.src}）`), noShow);
       if (res === "通過" && !passDay) passDay = ev.day;
       if (res === "落ち" && ev.day === day) {
         let reason = (r.dropout_reason ?? "").trim();
@@ -338,6 +341,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
     // --- OB設置・OB結果：TimeTreeの二次面談（黄・紫）の予定で数える ---
     let obDay = parseDay(r.second_interview_at, ref);
+    const obDay0 = obDay;
     if (ttOb) {
       const obEvs = obBy.get(r.id) ?? [];
       const v = (r.ob_visit ?? "").trim();
@@ -361,6 +365,11 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         obDay = ev.day;
         if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
       });
+      if (!obEvs.some((e) => e.day < today && (e.res || e === obEvs[obEvs.length - 1])) && obDay0 && obDay0 < today && (appRes || v === "来社" || r.visited)) {
+        const res0 = appRes ?? "未決";
+        const od = obDay0;
+        each(od, (p) => (p.ob[res0] ??= []).push({ ...item(od, `OB ${od}・${res0}（スプシ・アプリ。TimeTreeに過去のOBの結果なし）`), base: firstDay ?? applyDay }));
+      }
       if (passDay && inRange(passDay, mRange))
         trace.push(
           `${name}｜通過 ${passDay}｜OB：${obEvs.map((e) => `${e.day} ${e.res ?? "結果なし"}「${e.title}」`).join(" / ") || "TimeTreeにOBの予定なし"}｜スプシ・アプリ：${[v, r.ob_result, r.close_result].filter(Boolean).join("・") || "なし"}`
@@ -501,7 +510,11 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     L.push("", `■ 一次面談結果（計${total(fr, firstKeys)}件）`);
     const f = resLine(fr, firstKeys);
     if (f.length) L.push(f.join(" / "));
-    if (!daily) L.push(`実施人数：${p.firstDone.length}名`);
+    if (!daily) {
+      L.push(`実施人数：${p.firstDone.length}名`);
+      const ns = (p.first["落ち"] ?? []).filter((x) => /（入室なし）/.test(x.note)).length;
+      if (ns) L.push(`落ち${p.first["落ち"].length}名のうち、入室なしでの見送り${ns}名は実施人数から除外`);
+    }
     if (daily && p.fallen.length) {
       L.push("", "■ 一次落ち詳細");
       p.fallen.forEach((x, i) => {
@@ -538,7 +551,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       { label: "通過率", r: rate(p.apply.OB設置.length, p.firstSet.length) },
       { label: "来社率", r: rate(visited, p.apply.OB設置.length) },
       { label: "クローズ率", r: rate(p.ob["クローズ"]?.length ?? 0, visited) },
-      { label: "スタート率", r: rate(p.start.length, p.ob["クローズ"]?.length ?? 0) },
+      // 当月にOBをした人のスタートだけ（過去月OBの人は除く）
+      { label: "スタート率", r: rate(p.start.filter((x) => !(x.base && x.base < p.range[0])).length, p.ob["クローズ"]?.length ?? 0) },
     ];
   };
   const kp = kpiOf(prev), kc = kpiOf(month);

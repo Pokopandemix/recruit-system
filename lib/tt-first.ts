@@ -3,7 +3,7 @@
 //   グレーの予定が一次面談。（仮）はとりあえず置いているだけなので一次の予定として扱わない
 import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
 import { normKana, normName } from "@/lib/supabase";
-import type { TTFirst, TTOb } from "@/lib/report";
+import { parseDay, type TTFirst, type TTOb } from "@/lib/report";
 
 const JST = 9 * 3600e3;
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
@@ -32,7 +32,7 @@ export function obResultOf(title: string): string | null {
   return null;
 }
 
-type P = { id: string; name_kanji: string; name_kana: string | null; age: string | null };
+type P = { id: string; name_kanji: string; name_kana: string | null; age: string | null; apply_date?: string | null; created_at?: string };
 
 // 件名・メモから名前で応募者を探す（3文字以上。同名は年齢で絞る）
 function matcher(people: P[]) {
@@ -49,8 +49,16 @@ function matcher(people: P[]) {
     const key = keys.find((n) => text.includes(n));
     let rows = key ? index.get(key)! : [];
     if (rows.length > 1) {
-      const age = /[(（](\d{2})[)）]/.exec(title)?.[1];
-      rows = age ? rows.filter((r) => r.age === age) : [];
+      const age = /[(（](\d{2})[)）]/.exec(title.normalize("NFKC"))?.[1];
+      const same = age ? rows.filter((r) => (r.age ?? "").normalize("NFKC").trim() === age) : [];
+      if (same.length) rows = same;
+      // 同じ人が何度も応募しているときは、予定の日より前でいちばん新しい応募
+      if (rows.length > 1) {
+        const at = ms(e);
+        const day = (r: P) => +new Date(parseDay(r.apply_date, new Date(at + JST).toISOString().slice(0, 10)) ?? (r.created_at ?? "").slice(0, 10));
+        const before = rows.filter((r) => day(r) <= at).sort((a, b) => day(b) - day(a));
+        rows = before.length ? [before[0]] : [];
+      }
     }
     const p = rows.length === 1 ? rows[0] : null;
     const label = (/名前[：:]\s*([^\s　]+(?:[\s　][^\s　]+)?)\s*年齢/.exec(e.note ?? "")?.[1] ?? title.replace(/^[^：:]*[：:]/, "").replace(/電話.*$/, "")).replace(/🔥/g, "").replace(/^(Antrace|Universe|庄司|丸山由理|\s)+/gi, "").trim();
