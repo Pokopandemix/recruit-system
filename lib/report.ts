@@ -298,8 +298,10 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     }
 
     // --- OB設置（設置日で数える。一次通過＝設置） ---
-    const isOb = r.pass_first || !!r.second_interview_at;
+    // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
     const obDay = parseDay(r.second_interview_at, ref);
+    const obHasRecord = !!(r.ob_visit ?? "").trim() || r.visited || r.hired || !!obMap(r.close_result) || !!obMap(r.ob_result);
+    const isOb = r.pass_first || (!!obDay && (obHasRecord || obDay >= today));
     if (isOb) {
       let setDay = histSet(r.id);
       let why = "アプリで一次通過にした日";
@@ -332,10 +334,10 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
             lines: [`${md(obDay)} OB`, `クロ面結果：${r.close_result}`, `OB結果：${r.ob_result}`, "どちらが正しいですか？"],
             input: "choice", options: OB_OPTIONS, fp: fpOf(r.close_result, r.ob_result, r.ob_visit, r.hired), toData: false,
           });
-        else if (!res && obDay < today)
+        else if (!res && obDay < today && (v === "来社" || r.visited))
           res = ask({
             kind: "ob", applicantId: r.id, name, day: obDay, title: "OB結果",
-            lines: [`${md(obDay)} OB${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`, v === "来社" || r.visited ? "来社の記録はありますが、結果が登録されていません。" : "OBの予定はありますが、結果が登録されていません。"],
+            lines: [`${md(obDay)} OB${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`, "来社の記録はありますが、結果が登録されていません。"],
             input: "choice", options: OB_OPTIONS, fp: fpOf(r.ob_visit, r.close_result, r.ob_result, r.hired, r.second_interview_at), toData: false,
           });
       }
