@@ -231,7 +231,7 @@ function appAppend_(d) {
     const colDate = sh.getRange(1, C.date, sh.getLastRow(), 1).getValues();
     let last = 1;
     colDate.forEach((r, i) => {
-      if (r[0] instanceof Date || /^\d{1,2}\/\d{1,2}/.test(String(r[0]))) last = i + 1;
+      if (r[0] instanceof Date || /^(\d{4}\/)?\d{1,2}\/\d{1,2}/.test(String(r[0]))) last = i + 1;
     });
     const row = last + 1;
     const nextVals = sh.getRange(row, 1, 1, APP_WIDTH).getDisplayValues()[0];
@@ -245,7 +245,7 @@ function appAppend_(d) {
     const set = (col, val) => {
       if (col >= 1 && col <= APP_WIDTH) v[col - 1] = val == null ? "" : String(val);
     };
-    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "M/d"));
+    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd"));
     set(C.source, d.source);
     set(C.job, d.desired_job);
     set(C.name, d.name_kanji);
