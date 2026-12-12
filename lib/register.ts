@@ -3,7 +3,7 @@
 import { supabase, normKana, normPhone, type EntryData } from "@/lib/supabase";
 import { blocksEntry, findInApp, type Hit } from "@/lib/dup";
 import { callGas } from "@/lib/gas";
-import { loadGuys, matchGuys } from "@/lib/guys";
+import { finishMemos, loadGuys, matchGuys } from "@/lib/guys";
 import { ttLogin, ttCalendarId, ttCreateEvents } from "@/lib/timetree";
 import { ttNote, ttTitle } from "@/lib/messages";
 
@@ -56,13 +56,15 @@ export async function registerEntry(
   // 一次通過済みの人だけ登録しない。それ以外は過去に応募があってもアプリ・スプシに新しく登録
   if (hits.some(blocksEntry)) return { done: `${who} は一次通過済みのため登録しませんでした`, hits, sheetErr };
   // ガイズマスタ（VS入社済み）・ブラックリストの人は対象外。スプシのSTに書き、行を青／紫にする
-  const guy = (await loadGuys().then((d) => matchGuys(f, d)).catch(() => []))[0];
+  const g0 = (await loadGuys().then((d) => matchGuys(f, d)).catch(() => []))[0];
+  const guy = g0 ? (await finishMemos([g0]).catch(() => [g0]))[0] : undefined;
   if (guy) exclude = exclude ?? guy.kind;
   const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true, in_call: true }; // 対応中タブへ
 
   const payload = Object.fromEntries(
     Object.entries(f).map(([k, v]) => [k, k === "phone" ? normPhone(v) || null : k === "name_kana" ? normKana(v) || null : v?.trim() || null])
   );
+  if (guy) payload.memo = [payload.memo, guy.memo].filter(Boolean).join("\n"); // アプリのメモにも残す
   const { error } = await supabase.from("applicants").insert({ ...payload, stage: "応募", ...ng, sources: "応募管理アプリ" });
   if (error) return { done: "", error: error.message, hits, sheetErr };
   const again = hits.some((h) => h.matches.includes("電話") || h.matches.length >= 2);
@@ -74,12 +76,12 @@ export async function registerEntry(
     try {
       const { json: j } = await callGas({
         action: "append",
-        // スプシのメモ欄には書かない（メモになる項目は送らない）
+        // スプシのメモ欄には書かない（メモになる項目は送らない）。ガイズ・ブラックリストの要約だけは書く
         data: {
           ...f,
           phone: normPhone(f.phone),
           name_kana: normKana(f.name_kana),
-          memo: "",
+          memo: guy?.memo ?? "", // ガイズ・ブラックリストの要約だけメモ欄に書く
           days_per_week: "",
           job: "",
           other_applications: "",
