@@ -39,6 +39,7 @@ export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
 
 // TimeTreeの「電話」予定（一次面談）。id はアプリの応募者に一致したときだけ
+export type TTOb = { id: string | null; name: string; day: string; time: string; at: number; res: string | null; area: string; title: string; created: string | null };
 export type TTFirst = { id: string | null; name: string; day: string; time: string; at: number; res: string | null; title: string };
 export type Hist = { applicant_id: string; stage: string; changed_at: string };
 export type Answer = { applicant_id: string; kind: string; ref: string; answer: string; note: string | null; fp: string; created_at?: string };
@@ -191,7 +192,7 @@ const emptyPeriod = (range: [string, string]): Period => ({
 // 回答の照合用（元データが変わったら再確認）
 const fpOf = (...xs: (string | boolean | null | undefined)[]) => xs.map((x) => String(x ?? "")).join("|");
 
-export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}): ReportResult {
+export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}, ttOb: TTOb[] | null = null): ReportResult {
   const today = jstDay(now);
   const mRange: [string, string] = [monthStart(day), day];
   const pRange = prevMonthRange(day);
@@ -236,6 +237,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     for (const p of Object.values(periods)) if (inRange(d, p.range)) fn(p);
   };
 
+  const obBy = new Map<string, TTOb[]>();
+  for (const e of ttOb ?? []) if (e.id) obBy.set(e.id, [...(obBy.get(e.id) ?? []), e]);
   const ttBy = new Map<string, TTFirst[]>();
   for (const e of tt) if (e.id) ttBy.set(e.id, [...(ttBy.get(e.id) ?? []), e]);
   const countFirst = (d: string, res: string, it: Item) =>
@@ -245,6 +248,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       if (["通過", "落ち", "未決"].includes(res)) p.firstDone.push(it);
     });
 
+  const nowHmAll = new Date(+now + JST).toISOString().slice(11, 16);
   for (const r of rows) {
     if (s.companies && !s.companies.includes(companyOf(r.company))) continue;
     const ref = jstDay(new Date(r.created_at));
@@ -319,56 +323,95 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     });
     const firstDay = evs.length ? evs[0].day : null;
 
-    // --- OB設置（設置日で数える。一次通過＝設置） ---
-    // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
-    const obDay = parseDay(r.second_interview_at, ref);
-    const obHasRecord = !!(r.ob_visit ?? "").trim() || r.visited || r.hired || !!obMap(r.close_result) || !!obMap(r.ob_result);
-    const isOb = r.pass_first || (!!obDay && (obHasRecord || obDay >= today));
-    if (isOb) {
-      let setDay = histSet(r.id);
-      let why = "アプリで一次通過にした日";
-      // 設置日がわからない人は応募日で数える（確認は出さない）
-      if (!setDay && parseDay(r.setup_date, ref)) {
-        setDay = parseDay(r.setup_date, ref);
-        why = "スプシの設置日";
-      }
-      if (!setDay && applyDay) {
-        setDay = applyDay;
-        why = "設置日不明のため応募日";
-      }
-      each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}`), media, area));
-      // Wantedly：OB設置を一次実施・通過として数える（一次の記録がある人は二重に数えない）
-      if (s.wantedlyObAsFirst && media === "Wantedly" && !firstDay && setDay)
-        each(setDay, (p) => {
-          const it = item(setDay, `WantedlyのOB設置 ${setDay}（一次実施・通過扱い）`);
-          (p.first["通過"] ??= []).push(it);
-          p.firstSet.push(it);
-          p.firstDone.push(it);
-        });
-    }
-
-    // --- OB結果（OBの日で数える） ---
-    if (obDay && obDay <= today) {
+    // --- OB設置・OB結果：TimeTreeの二次面談（黄・紫）の予定で数える ---
+    let obDay = parseDay(r.second_interview_at, ref);
+    if (ttOb) {
+      const obEvs = obBy.get(r.id) ?? [];
       const v = (r.ob_visit ?? "").trim();
-      const c = obMap(r.close_result), o = obMap(r.ob_result);
-      let res: string | null = ["来社なし", "辞退", "リスケ"].includes(v) ? v : r.hired ? "クローズ" : c ?? o;
-      const conflict = !["来社なし", "辞退", "リスケ"].includes(v) && c && o && c !== o && !r.hired;
-      if (inRange(obDay, wide)) {
-        if (conflict)
+      const appRes = ["来社なし", "辞退", "リスケ"].includes(v) ? v : r.hired ? "クローズ" : obMap(r.close_result) ?? obMap(r.ob_result);
+      let setDone = false;
+      obEvs.forEach((ev, i) => {
+        const last = i === obEvs.length - 1;
+        const past = ev.day < today || (ev.day === today && ev.time <= nowHm);
+        let res = ev.res ?? (last && past ? appRes : null);
+        if (!res && past && last && inRange(ev.day, wide) && (v === "来社" || r.visited))
           res = ask({
-            kind: "ob_conflict", applicantId: r.id, name, day: obDay, title: "OB結果の不一致",
-            lines: [`${md(obDay)} OB`, `クロ面結果：${r.close_result}`, `OB結果：${r.ob_result}`, "どちらが正しいですか？"],
-            input: "choice", options: OB_OPTIONS, fp: fpOf(r.close_result, r.ob_result, r.ob_visit, r.hired), toData: false,
+            kind: "ob", applicantId: r.id, name, day: ev.day, title: "OB結果",
+            lines: [`${md(ev.day)} OB（TimeTree「${ev.title}」）`, "来社の記録はありますが、結果が書いてありません。"],
+            input: "choice", options: OB_OPTIONS, fp: fpOf(ev.day, ev.res), toData: false,
           });
-        else if (!res && obDay < today && (v === "来社" || r.visited))
-          res = ask({
-            kind: "ob", applicantId: r.id, name, day: obDay, title: "OB結果",
-            lines: [`${md(obDay)} OB${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`, "来社の記録はありますが、結果が登録されていません。"],
-            input: "choice", options: OB_OPTIONS, fp: fpOf(r.ob_visit, r.close_result, r.ob_result, r.hired, r.second_interview_at), toData: false,
+        // 結果のない過去のOBは一次通過していない扱い（数えない）
+        if (!res && past) return;
+        if (res === "集計対象外") return;
+        obDay = ev.day;
+        if (!setDone) {
+          setDone = true;
+          const passDay = [...(ttBy.get(r.id) ?? [])].reverse().find((f) => f.res === "通過" && f.day <= ev.day)?.day;
+          const setDay = ev.created ?? passDay ?? histSet(r.id) ?? ev.day;
+          const why = ev.created ? "TimeTreeにOBを入れた日" : passDay ? "TimeTreeの一次通過の日" : "OBの日";
+          const obArea = area === "不明" ? ev.area : area;
+          each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（TimeTree「${ev.title}」）`), media, obArea));
+          if (s.wantedlyObAsFirst && media === "Wantedly" && !firstDay)
+            each(setDay, (p) => {
+              const it = item(setDay, `WantedlyのOB設置 ${setDay}（一次実施・通過扱い）`);
+              (p.first["通過"] ??= []).push(it);
+              p.firstSet.push(it);
+              p.firstDone.push(it);
+            });
+        }
+        if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
+      });
+    } else {
+      // --- OB設置（設置日で数える。一次通過＝設置） ---
+      // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
+      const obHasRecord = !!(r.ob_visit ?? "").trim() || r.visited || r.hired || !!obMap(r.close_result) || !!obMap(r.ob_result);
+      const isOb = r.pass_first || (!!obDay && (obHasRecord || obDay >= today));
+      if (isOb) {
+        let setDay = histSet(r.id);
+        let why = "アプリで一次通過にした日";
+        // 設置日がわからない人は応募日で数える（確認は出さない）
+        if (!setDay && parseDay(r.setup_date, ref)) {
+          setDay = parseDay(r.setup_date, ref);
+          why = "スプシの設置日";
+        }
+        if (!setDay && applyDay) {
+          setDay = applyDay;
+          why = "設置日不明のため応募日";
+        }
+        each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}`), media, area));
+        // Wantedly：OB設置を一次実施・通過として数える（一次の記録がある人は二重に数えない）
+        if (s.wantedlyObAsFirst && media === "Wantedly" && !firstDay && setDay)
+          each(setDay, (p) => {
+            const it = item(setDay, `WantedlyのOB設置 ${setDay}（一次実施・通過扱い）`);
+            (p.first["通過"] ??= []).push(it);
+            p.firstSet.push(it);
+            p.firstDone.push(it);
           });
       }
-      if (res && res !== "集計対象外")
-        each(obDay, (p) => (p.ob[res!] ??= []).push({ ...item(obDay, `OB ${obDay}・${res}${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`), base: firstDay ?? applyDay }));
+
+      // --- OB結果（OBの日で数える） ---
+      if (obDay && obDay <= today) {
+        const v = (r.ob_visit ?? "").trim();
+        const c = obMap(r.close_result), o = obMap(r.ob_result);
+        let res: string | null = ["来社なし", "辞退", "リスケ"].includes(v) ? v : r.hired ? "クローズ" : c ?? o;
+        const conflict = !["来社なし", "辞退", "リスケ"].includes(v) && c && o && c !== o && !r.hired;
+        if (inRange(obDay, wide)) {
+          if (conflict)
+            res = ask({
+              kind: "ob_conflict", applicantId: r.id, name, day: obDay, title: "OB結果の不一致",
+              lines: [`${md(obDay)} OB`, `クロ面結果：${r.close_result}`, `OB結果：${r.ob_result}`, "どちらが正しいですか？"],
+              input: "choice", options: OB_OPTIONS, fp: fpOf(r.close_result, r.ob_result, r.ob_visit, r.hired), toData: false,
+            });
+          else if (!res && obDay < today && (v === "来社" || r.visited))
+            res = ask({
+              kind: "ob", applicantId: r.id, name, day: obDay, title: "OB結果",
+              lines: [`${md(obDay)} OB${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`, "来社の記録はありますが、結果が登録されていません。"],
+              input: "choice", options: OB_OPTIONS, fp: fpOf(r.ob_visit, r.close_result, r.ob_result, r.hired, r.second_interview_at), toData: false,
+            });
+        }
+        if (res && res !== "集計対象外")
+          each(obDay, (p) => (p.ob[res!] ??= []).push({ ...item(obDay, `OB ${obDay}・${res}${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`), base: firstDay ?? applyDay }));
+      }
     }
 
     // --- スタート（実際に始めた日。スタートのチェックが入っている人だけ） ---
@@ -392,6 +435,21 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     if (e.id || !e.res) continue;
     countFirst(e.day, e.res, { id: "", name: e.name, date: e.day, src: "不明", note: `一次 ${e.day}・${e.res}（TimeTree「${e.title}」・アプリに該当者なし）` });
     if (e.res === "落ち" && e.day === day) periods.daily.fallen.push({ name: e.name, gender: "", age: null, reason: "" });
+  }
+
+  // TimeTreeのOBで、アプリの応募者に一致しなかったもの（名前だけで数える）
+  const seenOb = new Set<string>();
+  for (const e of ttOb ?? []) {
+    if (e.id) continue;
+    const past = e.day < today || (e.day === today && e.time <= nowHmAll);
+    if (!e.res && past) continue;
+    const it = (d: string, note: string): Item => ({ id: "", name: e.name, date: d, src: "不明", note: `${note}（TimeTree「${e.title}」・アプリに該当者なし）` });
+    if (!seenOb.has(e.name)) {
+      seenOb.add(e.name);
+      const setDay = e.created ?? e.day;
+      each(setDay, (p) => add(p, "OB設置", it(setDay, `OB設置 ${setDay}`), "不明", e.area));
+    }
+    if (e.res && past && e.res !== "集計対象外") each(e.day, (p) => (p.ob[e.res!] ??= []).push({ ...it(e.day, `OB ${e.day}・${e.res}`), base: null }));
   }
 
   // --- 文章 ---

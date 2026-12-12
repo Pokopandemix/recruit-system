@@ -162,3 +162,23 @@ t("TimeTreeの電話予定：件名の結果で一次面談を数える（（仮
   assert.match(r.dailyText, /一次面談結果（計2件）/);
   assert.match(r.monthlyText, /入室なし・不通1/);
 });
+
+t("TimeTreeの二次面談（黄・紫）でOB設置・OB結果を数える（アプリのOBデータは使わない）", () => {
+  const a = base({ apply_date: "2026/12/01", pass_first: true, close_result: "クローズ" }); // アプリの値は見ない
+  const b = base({ apply_date: "2026/12/02" });
+  const c = base({ apply_date: "2026/12/03", pass_first: true }); // TimeTreeにOBなし → OB設置に数えない
+  const d = base({ apply_date: "2026/12/03" }); // 過去のOBで結果なし → 数えない
+  const ob = [
+    { id: a.id, name: a.name_kanji, day: "2026-12-10", time: "14:00", at: 1, res: "アンクロ", area: "東京", title: "アンクロ：A", created: "2026-12-05" },
+    { id: b.id, name: b.name_kanji, day: "2026-12-11", time: "15:00", at: 2, res: "来社なし", area: "大阪", title: "来ず：B", created: "2026-12-11" },
+    { id: d.id, name: d.name_kanji, day: "2026-12-09", time: "15:00", at: 3, res: null, area: "東京", title: "D", created: "2026-12-04" },
+    { id: null, name: "ヤマダタロウ", day: "2026-12-20", time: "15:00", at: 4, res: null, area: "東京", title: "ヤマダタロウ(25)", created: "2026-12-11" },
+  ];
+  const r = buildReport([a, b, c, d], [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, [], {}, ob);
+  assert.equal(r.month.apply.OB設置.length, 3); // a(12/5) b(12/11) ヤマダ(12/11)
+  assert.equal(r.daily.apply.OB設置.length, 2);
+  assert.equal(r.month.ob["アンクロ"].length, 1);
+  assert.equal(r.month.ob["来社なし"].length, 1);
+  assert.equal(r.month.ob["クローズ"], undefined);
+  assert.equal(r.questions.length, 0);
+});

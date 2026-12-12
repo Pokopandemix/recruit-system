@@ -1,8 +1,8 @@
 // 日報・月報：データを読んで集計し、履歴に保存する（サーバー側だけ）
 import { supabase } from "@/lib/supabase";
-import { fetchTtFirsts, loadTtFirsts } from "@/lib/tt-first";
+import { fetchTtFirsts, loadTtFirsts, loadTtObs } from "@/lib/tt-first";
 import { polishReasons } from "@/lib/polish";
-import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
+import { buildReport, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type TTOb, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function all<T>(table: string, cols: string, filter?: (q: any) => any): Promise<T[]> {
@@ -43,6 +43,7 @@ export async function computeReport(day: string): Promise<Loaded> {
   ]);
   // TimeTreeの一次面談（先月の初めから）
   let tt: TTFirst[] = [];
+  let ttOb: TTOb[] | null = null;
   let ttError = "";
   try {
     const fetched = await ttFetch;
@@ -50,21 +51,26 @@ export async function computeReport(day: string): Promise<Loaded> {
     const d = new Date(`${day}T00:00:00+09:00`);
     const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
     tt = await loadTtFirsts(rows, from, fetched);
+    try {
+      ttOb = await loadTtObs(rows, from, fetched);
+    } catch (e) {
+      ttError = (e as Error).message;
+    }
   } catch (e) {
     ttError = (e as Error).message;
   }
-  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt);
+  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, ttOb);
   // 一次落ち理由をAIで整える（失敗したら元の文のまま）
   const reasons = result.daily.fallen.map((f) => f.reason).filter(Boolean);
   if (reasons.length) {
     try {
       const polish = await polishReasons(reasons);
-      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish);
+      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish, ttOb);
     } catch (e) {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }
   }
-  if (ttError) result.notes.push(`TimeTreeの一次面談が読めませんでした（${ttError}）。アプリの一次の日時だけで数えています`);
+  if (ttError) result.notes.push(`TimeTreeの一次面談が読めませんでした（${ttError}）。アプリのデータで数えています`);
   const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
   return { result, settings, fetchedAt: new Date().toISOString(), companies, areas };
