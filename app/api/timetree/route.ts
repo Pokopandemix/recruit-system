@@ -106,7 +106,13 @@ export async function POST() {
         c.notes.push(`スタート予定日 ${fmt(e, false)}`);
       } else if (k === "phone") {
         // 一次面談の日時（アプリに入っていない人だけ。リスケは新しい予定で上書き）
-        if (!p.first_at && !/リスケ|キャンセル/.test(title)) {
+        // （仮）はとりあえず置いているだけで、一次の予定ではない。前にそこから入れた日時は消す
+        if (/[(（]仮[)）]/.test(title)) {
+          if (p.first_at === new Date(ms(e)).toISOString() && c.patch.first_at === undefined) {
+            c.patch.first_at = null;
+            c.notes.push("（仮）の一次日時を消しました");
+          }
+        } else if (!p.first_at && !/リスケ|キャンセル/.test(title)) {
           c.patch.first_at = new Date(ms(e)).toISOString();
           c.notes.push(`一次面談 ${fmt(e)}`);
         }
