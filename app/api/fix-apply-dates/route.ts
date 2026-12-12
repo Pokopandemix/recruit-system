@@ -20,8 +20,9 @@ export async function GET(req: Request) {
   const idx = { phone: new Map<string, Set<string>>(), kana: new Map<string, Set<string>>(), kanji: new Map<string, Set<string>>() };
   const put = (m: Map<string, Set<string>>, k: string, d: string) => k && (m.get(k) ?? m.set(k, new Set()).get(k)!).add(d);
   for (const r of sheet) {
-    const d = parseDay(r.date, "2026-01-01");
-    if (!d || !/^\d{4}\//.test(r.date) || (!r.old && d < "2025-01-01")) continue; // 年がわかる日付だけ使う（2026年のスプシの2021年などは入力ミスなので使わない。合格者最新版の古い年はそのまま）
+    let d = parseDay(r.date, "2026-01-01");
+    if (!d || !/^\d{4}\//.test(r.date)) continue;
+    if (!r.old && d < "2025-01-01") d = "2026" + d.slice(4); // 2026年スプシの「2021/6/22」などは年の打ち間違い → 2026年（合格者最新版の古い年はそのまま）
     const ph = normPhone(r.phone), ka = normKana(r.kana), kj = normName(r.name);
     if (ph.length >= 10) put(idx.phone, ph, d);
     if (ka.length >= 4) put(idx.kana, ka, d);

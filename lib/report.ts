@@ -1,5 +1,6 @@
 // 採用日報・月報の集計（数字はすべてここで計算する。文章生成には頼らない）
 // 日付はすべて日本時間。日付だけの値は「その日」、時刻つきは日本時間に直して日付を取る
+const IMPORT_DAY = "2026-12-06";
 export const RULE_VERSION = "2026-12-r1";
 
 export type ReportRow = {
@@ -244,7 +245,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
     // --- 応募（応募日で数える） ---
     let applyDay = parseDay(r.apply_date, ref);
-    if (!applyDay && inRange(ref, wide)) {
+    // 12/6の一括登録（スプシからの移行）で応募日がわからない人は、確認せず応募に数えない
+    if (!applyDay && inRange(ref, wide) && ref !== IMPORT_DAY) {
       const a = ask({
         kind: "apply", applicantId: r.id, name, day: ref, title: "応募日",
         lines: [`登録日 ${md(ref)}`, "応募日が入っていません。応募日を選んでください。"],
