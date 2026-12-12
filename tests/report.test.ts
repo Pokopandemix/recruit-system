@@ -64,7 +64,7 @@ t("一次結果・落ち詳細・結果未登録は確認事項", () => {
   assert.equal(r.daily.firstDone.length, 2);
 });
 
-t("回答すると確認事項が消え、元データが変わると再確認", () => {
+t("回答すると確認事項が消え、一次結果はデータが変わっても聞き直さない", () => {
   const c = base({ first_at: "2026-12-11T07:00:00Z" });
   const q = run([c]).questions.find((x) => x.kind === "first")!;
   const ans: Answer = { applicant_id: c.id, kind: "first", ref: "2026-12-11", answer: "入室なし", note: null, fp: q.fp };
@@ -73,7 +73,7 @@ t("回答すると確認事項が消え、元データが変わると再確認",
   assert.equal(r.daily.first["入室なし"].length, 1);
   assert.equal(r.daily.firstDone.length, 0); // 入室なしは実施に入れない
   const c2 = { ...c, hold_since: null, end_type: "x" };
-  assert.equal(run([c2], [], [ans]).questions.length, 1);
+  assert.equal(run([c2], [], [ans]).questions.length, 0);
 });
 
 t("OB設置：応募から一次通過にした日。前月応募→今月設置", () => {
