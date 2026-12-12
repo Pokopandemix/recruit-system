@@ -142,7 +142,7 @@ export type Question = {
   suggest?: { label: string; value: string }[]; // 日付のワンタップ候補（決めるのは回答する人）
   prev?: { answer: string; note: string | null }; // 元データが変わったので再確認
 };
-export type Item = { id: string; name: string; date: string | null; src: string; note: string };
+export type Item = { id: string; name: string; date: string | null; src: string; note: string; base?: string | null }; // base：OB結果は一次の日、スタートはOBの日
 type Counts = { 応募: Item[]; 有効: Item[]; OB設置: Item[] };
 export type Period = {
   range: [string, string];
@@ -344,7 +344,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
           });
       }
       if (res && res !== "集計対象外")
-        each(obDay, (p) => (p.ob[res!] ??= []).push(item(obDay, `OB ${obDay}・${res}${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`)));
+        each(obDay, (p) => (p.ob[res!] ??= []).push({ ...item(obDay, `OB ${obDay}・${res}${/zoom/i.test(r.meet_type ?? "") ? "（Zoom）" : ""}`), base: firstDay ?? applyDay }));
     }
 
     // --- スタート（実際に始めた日。スタートのチェックが入っている人だけ） ---
@@ -359,7 +359,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
             input: "date", fp: fpOf(r.start_date, r.start_available), toData: true,
           });
       }
-      each(sd, (p) => p.start.push(item(sd, `スタート ${sd}`)));
+      each(sd, (p) => p.start.push({ ...item(sd, `スタート ${sd}`), base: obDay }));
     }
   }
 
@@ -375,30 +375,49 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   const total = (rec: Record<string, Item[]>, keys: string[]) => keys.reduce((n, k) => n + (rec[k]?.length ?? 0), 0);
   const circled = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
 
+  const firstKeys = ["通過", "落ち", "辞退", "入室なし・不通", "リスケ", "未決"];
+  const firstRec = (p: Period) => ({ ...p.first, "入室なし・不通": [...(p.first["入室なし"] ?? []), ...(p.first["電話不通"] ?? [])] });
+  const obLine = (rec: Record<string, Item[]>) => resLine(rec, ["来社なし", "辞退", "アンクロ", "クローズ", "リスケ", "検討", "未決"], { 未決: "未決（保留含む）" }).join(" / ");
+  const visitedOf = (rec: Record<string, Item[]>) => VISITED.reduce((n, k) => n + (rec[k]?.length ?? 0), 0);
+  const split = (rec: Record<string, Item[]>, from: string, past: boolean) =>
+    Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, v.filter((x) => (!!x.base && x.base < from) === past)]));
+
   const body = (p: Period, daily: boolean) => {
     const L: string[] = [];
     L.push("■ " + (daily ? "応募状況" : "累計応募状況"));
     L.push(`応募${p.apply.応募.length}件 / 有効${p.apply.有効.length}件 / OB設置${p.apply.OB設置.length}件`);
-    const m = breakdown(p.media, nameOrder);
-    if (m.length) L.push("", daily ? "■ 媒体別（応募 / 有効応募/OB設置数）" : "■ 媒体別（応募 / 有効 / OB）", ...m);
     const a = breakdown(p.area, areaOrder);
     if (a.length) L.push("", "■ 地域別（応募 / 有効 / OB設置）", ...a);
-    L.push("", `■ 一次面談結果（計${total(p.first, FIRST_SHOW)}件）`);
-    const f = resLine(p.first, FIRST_SHOW);
+    const m = breakdown(p.media, nameOrder);
+    if (m.length) L.push("", daily ? "■ 媒体別（応募 / 有効応募 / OB設置数）" : "■ 媒体別（応募 / 有効 / OB）", ...m);
+    const fr = firstRec(p);
+    L.push("", `■ 一次面談結果（計${total(fr, firstKeys)}件）`);
+    const f = resLine(fr, firstKeys);
     if (f.length) L.push(f.join(" / "));
+    if (!daily) L.push(`実施人数：${p.firstDone.length}名`);
     if (daily && p.fallen.length) {
       L.push("", "■ 一次落ち詳細");
       p.fallen.forEach((x, i) => {
-        const attr = [x.gender, x.age != null ? `${x.age}歳` : ""].filter(Boolean).join("・");
-        L.push(`${circled[i] ?? `(${i + 1})`} ${x.name}${attr ? `（${attr}）` : ""}${x.reason ? `：${x.reason}` : ""}`);
+        const attr = `${x.gender}${x.age != null ? `${x.age}歳` : ""}`;
+        L.push(`${circled[i] ?? `(${i + 1})`} ${x.name}さん${attr ? `・${attr}` : ""}${x.reason ? `：${x.reason}` : ""}`);
       });
     }
-    L.push("", `■ OB結果（計${total(p.ob, OB_SHOW)}件）`);
-    const o1 = resLine(p.ob, ["来社なし", "辞退", "アンクロ", "クローズ"]);
-    const o2 = resLine(p.ob, ["リスケ", "検討", "未決"]);
-    if (o1.length) L.push(o1.join(" / "));
-    if (o2.length) L.push(o2.join(" / "));
-    L.push("", `${daily ? "本日スタート" : "スタート"}：${p.start.length}名`);
+    if (daily) {
+      L.push("", `■ OB結果（計${total(p.ob, OB_SHOW)}件）`);
+      const o = obLine(p.ob);
+      if (o) L.push(o);
+      L.push(`来社人数：${visitedOf(p.ob)}名`);
+    } else {
+      const from = p.range[0];
+      const cur = split(p.ob, from, false), past = split(p.ob, from, true);
+      L.push("", `■ OB結果（${Number(from.slice(5, 7))}月一次面談対象者・計${total(cur, OB_SHOW)}件）`);
+      const o = obLine(cur);
+      if (o) L.push(o);
+      L.push(`来社人数：${visitedOf(cur)}名`);
+      const op = obLine(past);
+      L.push("", "■ 過去月の一次面談対象者の当月OB結果", op || "なし");
+      L.push("", "■ スタート", `当月の実スタート：${p.start.length}名`, `過去月OB実施者：${p.start.filter((x) => !!x.base && x.base < from).length}名`);
+    }
     return L;
   };
 
@@ -421,12 +440,12 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     if (k.prev.v == null || k.cur.v == null) return `${k.label}：${pct(k.prev)} → ${pct(k.cur)}`;
     const d = Math.round((k.cur.v - k.prev.v) * 10) / 10;
     const ds = Math.abs(d).toFixed(1);
-    const arrow = d > 0 ? `📈（+${ds}pt↑）` : d < 0 ? `📉（-${ds}pt↓）` : "➡️（0.0pt→）";
-    return `${k.label}：${pct(k.prev)} → ${pct(k.cur)} ${arrow}`;
+    const [icon, diff] = d > 0 ? ["📈", `+${ds}pt↑`] : d < 0 ? ["📉", `-${ds}pt↓`] : ["➡️", "0.0pt→"];
+    return `${icon} ${k.label}：${pct(k.prev)} → ${pct(k.cur)}（${diff}）`;
   };
 
-  const dailyText = [`【採用日報｜${md(day)}】`, ...body(daily, true)].join("\n");
-  const monthlyText = [`【採用月報｜${md(mRange[0])}〜${md(day)}】`, ...body(month, false), "", "■ KPI比較（先月全体 → 今月累計）", ...kpi.map(kpiLine)].join("\n");
+  const dailyText = [`【採用日報｜${md(day)}】`, "", ...body(daily, true)].join("\n");
+  const monthlyText = [`【採用月報｜${md(mRange[0])}〜${md(day)}】`, "", ...body(month, false), "", "■ KPI比較（先月全体 → 今月累計）", ...kpi.map(kpiLine)].join("\n");
 
   // 合計の検証（媒体別・地域別の合計＝全体）
   const checks: string[] = [];

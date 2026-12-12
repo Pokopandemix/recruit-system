@@ -60,7 +60,7 @@ t("一次結果・落ち詳細・結果未登録は確認事項", () => {
   const c = base({ first_at: "2026-12-11T07:00:00Z" }); // 結果なし
   const r = run([a, b, c]);
   assert.equal(r.questions.filter((q) => q.kind === "first").length, 1);
-  assert.match(r.dailyText, /① 人\d+（女性・22歳）：勤務日数が合わない/);
+  assert.match(r.dailyText, /① 人\d+さん・女性22歳：勤務日数が合わない/);
   assert.equal(r.daily.firstDone.length, 2);
 });
 
@@ -119,7 +119,7 @@ t("スタート：チェックがある人だけ、スタート日で", () => {
   const a = base({ started: true, start_date: "12/11(木)" });
   const b = base({ started: false, start_date: "12/11(木)" });
   const r = run([a, b]);
-  assert.match(r.dailyText, /本日スタート：1名/);
+  assert.match(r.monthlyText, /当月の実スタート：1名/);
 });
 
 t("KPI：分母0は算出不可、100%超えもそのまま、差分", () => {
