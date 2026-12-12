@@ -59,6 +59,7 @@ export async function computeReport(day: string): Promise<Loaded> {
   } catch (e) {
     ttError = (e as Error).message;
   }
+  if (ttError) throw new Error(`TimeTreeが読めませんでした（${ttError}）。少し待ってからもう一度「集計」を押してください`);
   let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, ttOb);
   // 一次落ち理由をAIで整える（失敗したら元の文のまま）
   const reasons = result.daily.fallen.map((f) => f.reason).filter(Boolean);
@@ -70,7 +71,6 @@ export async function computeReport(day: string): Promise<Loaded> {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }
   }
-  if (ttError) result.notes.push(`TimeTreeの一次面談が読めませんでした（${ttError}）。アプリのデータで数えています`);
   const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
   return { result, settings, fetchedAt: new Date().toISOString(), companies, areas };

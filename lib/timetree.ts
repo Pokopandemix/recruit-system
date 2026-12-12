@@ -14,7 +14,29 @@ export type TTEvent = {
   created_at?: number | string;
 };
 
+// ログインはしすぎると止められる（-495）ので、セッションを使い回す。
+// サーバーのメモリ → Supabase（report_settings の key="tt_session"）→ 新しくログイン の順
+let sessMemo: { sid: string; checked: number } | null = null;
+async function sessionWorks(sid: string): Promise<boolean> {
+  const res = await fetch(`${BASE}/calendars?since=0`, { headers: { ...HEADERS, Cookie: `_session_id=${sid}` } }).catch(() => null);
+  return !!res?.ok;
+}
 export async function ttLogin(email: string, password: string): Promise<string> {
+  if (sessMemo && Date.now() - sessMemo.checked < 10 * 60e3) return sessMemo.sid;
+  const { supabase } = await import("@/lib/supabase");
+  const saved = await supabase.from("report_settings").select("value").eq("key", "tt_session").maybeSingle().then((r) => (r.data?.value as { sid?: string } | null)?.sid ?? null, () => null);
+  for (const sid of [sessMemo?.sid, saved]) {
+    if (sid && (await sessionWorks(sid))) {
+      sessMemo = { sid, checked: Date.now() };
+      return sid;
+    }
+  }
+  const sid = await ttLoginFresh(email, password);
+  sessMemo = { sid, checked: Date.now() };
+  await supabase.from("report_settings").upsert({ key: "tt_session", value: { sid, at: new Date().toISOString() } }).then(() => null, () => null);
+  return sid;
+}
+async function ttLoginFresh(email: string, password: string): Promise<string> {
   const res = await fetch(`${BASE}/auth/email/signin`, {
     method: "PUT",
     headers: HEADERS,
