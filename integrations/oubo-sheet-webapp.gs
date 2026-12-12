@@ -593,11 +593,42 @@ function appApplyDates_() {
 }
 
 // 日報・月報用：応募管理（Antrace）と合格者スプシの行を返す。from（yyyy-MM-dd）より前の応募日の行は省く
-function appReportSheets_(from) {
+// 応募日に年が書いていない（「12/10」だけ）ので、下の行（新しい）から上へたどって年を決める
+//   一番下＝今年。上へ行って月が大きく戻ったら（1月→12月）前の年
+function appYears_(vals, disp, col) {
   const tz = "Asia/Tokyo";
-  const fromMs = from ? new Date(from + "T00:00:00+09:00").getTime() : 0;
-  const fmt = (v, d) => (v instanceof Date ? Utilities.formatDate(v, tz, "yyyy/MM/dd") : String(d || "").trim());
-  const old = (v) => v instanceof Date && v.getTime() < fromMs;
+  const out = new Array(vals.length).fill("");
+  const now = new Date();
+  let y = Number(Utilities.formatDate(now, tz, "yyyy"));
+  let m = Number(Utilities.formatDate(now, tz, "M"));
+  for (let r = vals.length - 1; r >= 1; r--) {
+    const v = vals[r][col];
+    let yy = null, mm = null, dd = null;
+    if (v instanceof Date) {
+      yy = Number(Utilities.formatDate(v, tz, "yyyy"));
+      mm = Number(Utilities.formatDate(v, tz, "M"));
+      dd = Number(Utilities.formatDate(v, tz, "d"));
+    } else {
+      const t = String(disp[r][col] || "").normalize("NFKC").trim();
+      let k = t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/);
+      if (k) {
+        yy = +k[1]; mm = +k[2]; dd = +k[3];
+      } else if ((k = t.match(/^(\d{1,2})[\/月](\d{1,2})/))) {
+        mm = +k[1]; dd = +k[2];
+        if (mm > m + 6) y -= 1; // 上へ行って 1月 → 12月 になった
+        yy = y;
+      }
+    }
+    if (!yy || !mm || !dd || mm > 12 || dd > 31) continue;
+    y = yy;
+    m = mm;
+    out[r] = yy + "/" + ("0" + mm).slice(-2) + "/" + ("0" + dd).slice(-2);
+  }
+  return out;
+}
+
+function appReportSheets_(from) {
+  const fromKey = from ? from.replace(/-/g, "/") : "";
   const apply = [];
   const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
   const C = appCols_(sh);
@@ -605,10 +636,11 @@ function appReportSheets_(from) {
   if (last >= 2) {
     const vals = sh.getRange(1, 1, last, APP_WIDTH).getValues();
     const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+    const days = appYears_(vals, disp, C.date - 1);
     for (let r = 1; r < last; r++) {
       const d = disp[r];
-      if (old(vals[r][C.date - 1]) || !(d[C.name - 1] || d[C.kana - 1])) continue;
-      apply.push([fmt(vals[r][C.date - 1], d[C.date - 1]), d[C.source - 1], d[C.name - 1], d[C.kana - 1], d[C.gender - 1], d[C.age - 1], d[C.phone - 1], d[C.st - 1], d[C.area - 1]]);
+      if (!days[r] || days[r] < fromKey || !(d[C.name - 1] || d[C.kana - 1])) continue;
+      apply.push([days[r], d[C.source - 1], d[C.name - 1], d[C.kana - 1], d[C.gender - 1], d[C.age - 1], d[C.phone - 1], d[C.st - 1], d[C.area - 1]]);
     }
   }
   const passer = [];
@@ -620,10 +652,11 @@ function appReportSheets_(from) {
     const vals = ps.getRange(1, 1, pl, head.length).getValues();
     const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
     const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ"].map(col);
+    const days = appYears_(vals, disp, keys[0]);
     for (let r = 1; r < pl; r++) {
       const d = disp[r];
-      if (old(vals[r][keys[0]]) || !d[keys[1]]) continue;
-      passer.push(keys.map((k, i) => (k < 0 ? "" : i === 0 ? fmt(vals[r][k], d[k]) : d[k])));
+      if (!days[r] || days[r] < fromKey || !d[keys[1]]) continue;
+      passer.push(keys.map((k, i) => (k < 0 ? "" : i === 0 ? days[r] : d[k])));
     }
   }
   return { apply: apply, passer: passer };

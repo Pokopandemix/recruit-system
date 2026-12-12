@@ -42,6 +42,7 @@ export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
 
 // TimeTreeの「電話」予定（一次面談）。id はアプリの応募者に一致したときだけ
+export type TTStart = { id: string | null; name: string; day: string; title: string };
 export type TTOb = { id: string | null; name: string; day: string; time: string; at: number; res: string | null; area: string; title: string; created: string | null };
 export type TTFirst = { id: string | null; name: string; day: string; time: string; at: number; res: string | null; title: string };
 export type Hist = { applicant_id: string; stage: string; changed_at: string };
@@ -196,7 +197,7 @@ const emptyPeriod = (range: [string, string]): Period => ({
 // 回答の照合用（元データが変わったら再確認）
 const fpOf = (...xs: (string | boolean | null | undefined)[]) => xs.map((x) => String(x ?? "")).join("|");
 
-export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}, ttOb: TTOb[] | null = null): ReportResult {
+export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}, ttOb: TTOb[] | null = null, ttStart: TTStart[] | null = null): ReportResult {
   const today = jstDay(now);
   const mRange: [string, string] = [monthStart(day), day];
   const pRange = prevMonthRange(day);
@@ -247,6 +248,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   };
 
   const trace: string[] = [];
+  const obDayBy = new Map<string, string | null>(); // スタートの「過去月OB」判定用
   const obBy = new Map<string, TTOb[]>();
   for (const e of ttOb ?? []) if (e.id) obBy.set(e.id, [...(obBy.get(e.id) ?? []), e]);
   const ttBy = new Map<string, TTFirst[]>();
@@ -441,8 +443,9 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       }
     }
 
-    // --- スタート（実際に始めた日。スタートのチェックが入っている人だけ） ---
-    if (r.started) {
+    obDayBy.set(r.id, obDay);
+    // --- スタート（実際に始めた日。スタートのチェックが入っている人だけ）。TimeTreeが読めたらそちらで数える ---
+    if (r.started && !ttStart) {
       let sd = parseDay(r.start_date, ref) ?? parseDay(r.start_available, ref);
       if (!sd) {
         const hs = histStart(r.id);
@@ -462,6 +465,18 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     if (e.id || !e.res) continue;
     countFirst(e.day, e.res, { id: "", name: e.name, date: e.day, src: "不明", note: `一次 ${e.day}・${e.res}（TimeTree「${e.title}」・アプリに該当者なし）` });
     if (e.res === "落ち" && e.day === day) periods.daily.fallen.push({ name: e.name, gender: "", age: null, reason: "" });
+  }
+
+  // スタート：TimeTreeの「スタート」の予定（1人1回）。OBの日がわからない人は過去月のOBとみなす
+  const seenStart = new Set<string>();
+  for (const e of ttStart ?? []) {
+    if (e.day > today) continue;
+    const key = e.id ?? `name:${e.name}`;
+    if (seenStart.has(key)) continue;
+    seenStart.add(key);
+    const ob = e.id ? obDayBy.get(e.id) ?? null : null;
+    const nm = e.id ? rows.find((x) => x.id === e.id)?.name_kanji ?? e.name : e.name;
+    each(e.day, (p) => p.start.push({ id: e.id ?? "", name: nm, date: e.day, src: "", note: `スタート ${e.day}（TimeTree「${e.title}」${ob ? `・OB ${ob}` : "・OBの日不明"}）`, base: ob ?? "0000-00-00" }));
   }
 
   // TimeTreeのOBで、アプリの応募者に一致しなかったもの（名前だけで数える）

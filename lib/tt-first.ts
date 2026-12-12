@@ -3,7 +3,7 @@
 //   グレーの予定が一次面談。（仮）はとりあえず置いているだけなので一次の予定として扱わない
 import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
 import { normKana, normName } from "@/lib/supabase";
-import { parseDay, type TTFirst, type TTOb } from "@/lib/report";
+import { parseDay, type TTFirst, type TTOb, type TTStart } from "@/lib/report";
 
 const JST = 9 * 3600e3;
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
@@ -130,4 +130,22 @@ export async function loadTtObs(people: P[], fromDay: string, fetched?: Fetched)
     });
   }
   return out.sort((a, b) => a.at - b.at);
+}
+
+// TimeTreeの「スタート」の予定（辞退・落ち・（仮）は除く）
+export async function loadTtStarts(people: P[], fromDay: string, fetched?: Fetched): Promise<TTStart[]> {
+  const { all } = fetched ?? (await fetchTtFirsts());
+  const from = new Date(`${fromDay}T00:00:00+09:00`).getTime();
+  const match = matcher(people);
+  const out: TTStart[] = [];
+  for (const e of all) {
+    const title = e.title ?? "";
+    if (!/スタート/.test(title) || /辞退|落ち|来ず|キャンセル|飛び|[(（]仮[)）]/.test(title)) continue;
+    const t = ms(e);
+    if (t < from) continue;
+    const j = new Date(t + JST).toISOString();
+    const { p, label } = match(e);
+    out.push({ id: p?.id ?? null, name: p?.name_kanji ?? label.replace(/スタート[：:]?/g, "").trim(), day: j.slice(0, 10), title });
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day));
 }
