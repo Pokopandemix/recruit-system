@@ -208,11 +208,15 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   // OB設置日：アプリで「応募」から先へ進めた日（最初の記録が「応募」より先なら、登録した時点で進んでいたので使わない）
   const byApp = new Map<string, Hist[]>();
   for (const h of hist) (byApp.get(h.applicant_id) ?? byApp.set(h.applicant_id, []).get(h.applicant_id)!).push(h);
+  const imported = new Set(rows.filter((r) => jstDay(new Date(r.created_at)) === IMPORT_DAY).map((r) => r.id));
   const histSet = (id: string): string | null => {
     const hs = (byApp.get(id) ?? []).slice().sort((a, b) => a.changed_at.localeCompare(b.changed_at));
     if (!hs.length || hs[0].stage !== "応募") return null;
     const up = hs.find((h) => h.stage !== "応募");
-    return up ? jstDay(new Date(up.changed_at)) : null;
+    const d = up ? jstDay(new Date(up.changed_at)) : null;
+    // 12/6の一括登録で入った人の記録（その日に一斉に一次通過になっている）は設置日に使わない
+    if (d === IMPORT_DAY && imported.has(id)) return null;
+    return d;
   };
   const histStart = (id: string): string | null => {
     const hs = (byApp.get(id) ?? []).slice().sort((a, b) => a.changed_at.localeCompare(b.changed_at));
