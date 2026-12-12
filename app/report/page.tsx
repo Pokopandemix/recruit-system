@@ -15,11 +15,10 @@ const time = (iso: string) => new Date(iso).toLocaleString("ja-JP", { timeZone: 
 
 export default function ReportPage() {
   const toast = useToast();
-  const [day, setDay] = useState(todayJst());
+  const [day, setDay] = useState(addDays(todayJst(), -1)); // 開いたときは昨日
   const [data, setData] = useState<Data | null>(null);
   const [status, setStatus] = useState<Status>("未作成");
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"日報" | "月報">("日報");
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -53,10 +52,11 @@ export default function ReportPage() {
     },
     []
   );
+  // 日付を変えたら自動で集計
   useEffect(() => {
     setData(null);
-    setStatus("未作成");
-  }, [day]);
+    void load(day);
+  }, [day, load]);
 
   const r = data?.result;
   const pending = r?.questions.length ?? 0;
@@ -111,22 +111,9 @@ export default function ReportPage() {
             ›
           </button>
         </div>
-        <div className="flex gap-2">
-          {[["今日", todayJst()], ["昨日", addDays(todayJst(), -1)]].map(([l, d]) => (
-            <button key={l} onClick={() => setDay(d)} className={`press rounded-full px-3 py-1 text-[13px] font-semibold ${day === d ? "bg-accent text-white" : "bg-fill/[0.12] text-label2"}`}>
-              {l}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[13px] text-label2">{md(day)}</span>
-        </div>
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <button onClick={() => void load(day)} disabled={/中$/.test(status)} className="tile press py-3 text-[16px]">
-            日報作成{pending ? `（確認待ち ${pending}件）` : ""}
-          </button>
-          <button onClick={() => void load(day, true)} disabled={!data || /中$/.test(status)} className="tile tile-off press px-4 py-3 text-[14px]">
-            再集計
-          </button>
-        </div>
+        <button onClick={() => void load(day, !!data)} disabled={/中$/.test(status)} className="tile press w-full py-3 text-[16px]">
+          {/中$/.test(status) ? "集計中…" : "集計"}{pending ? `（確認待ち ${pending}件）` : ""}
+        </button>
         <p className="text-[13px] text-label2">
           状態：<b className={status === "取得エラー" ? "text-ios-red" : status === "確認待ち" ? "text-ios-orange" : "text-label"}>{status === "確認待ち" ? `確認待ち（残り${pending}件）` : status}</b>
           {data && ` · データ取得 ${time(data.fetchedAt)}（アプリの最新データ）`}
@@ -137,7 +124,7 @@ export default function ReportPage() {
         <div className="rounded-2xl bg-ios-red/10 p-4 text-[14px] text-ios-red">
           <p className="font-semibold">【取得エラー】</p>
           <p>{error}</p>
-          <p className="mt-1 text-label2">通信状況を確認して「日報作成」をもう一度押してください。続く場合はこの文面を送ってください。</p>
+          <p className="mt-1 text-label2">通信状況を確認して「集計」をもう一度押してください。続く場合はこの文面を送ってください。</p>
         </div>
       )}
 
@@ -163,36 +150,22 @@ export default function ReportPage() {
         </section>
       )}
 
-      {r && r.notes.length > 0 && (
-        <div className="rounded-2xl bg-fill/[0.1] p-3 text-[13px] text-label2">
-          {r.notes.map((n) => <p key={n}>【注意】{n}</p>)}
-        </div>
-      )}
-
       {/* 日報・月報 */}
       {r && (
         <section className="space-y-3">
-          <div className="flex gap-1 rounded-full bg-fill/[0.12] p-1">
-            {(["日報", "月報"] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`press flex-1 rounded-full py-1.5 text-[14px] font-semibold ${tab === t ? "bg-surface text-label shadow-sm" : "text-label2"}`}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <pre className={`card whitespace-pre-wrap p-4 font-sans text-[15px] leading-relaxed ${ready ? "" : "opacity-60"}`}>{tab === "日報" ? r.dailyText : r.monthlyText}</pre>
+          <pre className={`card whitespace-pre-wrap p-4 font-sans text-[15px] leading-relaxed ${ready ? "" : "opacity-60"}`}>{`${r.dailyText}\n${SEP}\n${r.monthlyText}`}</pre>
           {!ready && <p className="px-1 text-[13px] text-ios-orange">確認事項に回答すると完成版になり、コピーできます（今の表示は仮の数字です）</p>}
-          <div className="grid grid-cols-3 gap-2">
-            <button disabled={!ready} onClick={() => void copy(r.dailyText, "日報")} className="tile press py-2.5 text-[14px]">日報コピー</button>
-            <button disabled={!ready} onClick={() => void copy(r.monthlyText, "月報")} className="tile press py-2.5 text-[14px]">月報コピー</button>
-            <button disabled={!ready} onClick={() => void copy(`${r.dailyText}\n${SEP}\n${r.monthlyText}`, "日報と月報")} className="tile press py-2.5 text-[14px]" style={{ "--c": "var(--green)" } as React.CSSProperties}>
-              一括コピー
-            </button>
-          </div>
+          <button disabled={!ready} onClick={() => void copy(`${r.dailyText}\n${SEP}\n${r.monthlyText}`, "日報と月報")} className="tile press w-full py-3 text-[15px]" style={{ "--c": "var(--green)" } as React.CSSProperties}>
+            コピー
+          </button>
 
           {/* 根拠 */}
-          <Collapsible title={`数字の根拠（${tab}）`} open={!!open.basis} onToggle={() => setOpen((o) => ({ ...o, basis: !o.basis }))}>
-            <Basis p={tab === "日報" ? r.daily : r.month} />
-            {tab === "月報" && (
+          <Collapsible title="数字の根拠" open={!!open.basis} onToggle={() => setOpen((o) => ({ ...o, basis: !o.basis }))}>
+            <p className="px-1 pt-1 text-[13px] font-semibold text-label2">日報</p>
+            <Basis p={r.daily} />
+            <p className="px-1 pt-3 text-[13px] font-semibold text-label2">月報</p>
+            <Basis p={r.month} />
+            {(
               <div className="card mt-2 space-y-1 p-3 text-[13px]">
                 <p className="font-semibold text-label2">KPIの分子 / 分母（先月 → 今月）</p>
                 {r.kpi.map((k) => (
