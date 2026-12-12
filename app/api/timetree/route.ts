@@ -1,6 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
 import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
-import { normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
+import { supabase as sb, normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
 import { callGas } from "@/lib/gas";
 
 export const runtime = "nodejs";
@@ -49,7 +48,7 @@ export async function POST() {
       .filter((e) => ms(e) > now - 60 * 864e5 && ms(e) < now + 90 * 864e5)
       .sort((a, b) => ms(a) - ms(b)); // 古い順に処理し、新しい予定で上書き
 
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+    // 読み書きはサーバーの鍵で（ログイン必須の設定にしたため、公開鍵だと0人に見える）
     const people: Row[] = [];
     const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", "first_at", ...STEPS.map((s) => s.key)];
     for (let from = 0; ; from += 1000) {
@@ -166,7 +165,7 @@ export async function POST() {
         sheet = { error: (e as Error).message };
       }
     }
-    return Response.json({ total: events.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet });
+    return Response.json({ total: events.length, people: people.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
