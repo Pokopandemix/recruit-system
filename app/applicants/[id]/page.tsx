@@ -40,6 +40,7 @@ import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { BlacklistButton } from "@/components/BlacklistButton";
+import { GuysAlert } from "@/components/GuysAlert";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, Co } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
@@ -361,6 +362,8 @@ export default function ApplicantDetailPage() {
           <StartChip a={a} size="md" />
         </div>
       )}
+
+      <GuysAlert p={a} />
 
       {error && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{error}</p>}
 

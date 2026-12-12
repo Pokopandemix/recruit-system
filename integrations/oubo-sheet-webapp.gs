@@ -64,6 +64,7 @@ function doPost(e) {
     if (body.action === "setjob") return appOut_(appSetJob_(body.items || []));
     if (body.action === "fallen") return appOut_(appFallen_());
     if (body.action === "reportSheets") return appOut_(appReportSheets_(body.from || ""));
+    if (body.action === "guys") return appOut_(appGuys_());
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -998,4 +999,69 @@ function appFallen_() {
     });
   }
   return { rows: rows };
+}
+
+// ===== ガイズマスタ／ブラックリスト（中継スプシ：IMPORTRANGEで元を取り込んだもの）を読む =====
+// 見出しで判別：「ガイズコード」があるタブ＝ガイズマスタ、「ブラックリスト対象者」があるタブ＝ブラックリスト
+const APP_GUYS_ID = "11iCsUD937B3FFQIcGxpRrhi3QwdwrtV7ICeRqyMRkkY";
+function appGuys_() {
+  const ss = SpreadsheetApp.openById(APP_GUYS_ID);
+  const master = [], black = [];
+  ss.getSheets().forEach((sh) => {
+    const v = sh.getDataRange().getDisplayValues();
+    const top = v.slice(0, 5);
+    const headRow = (re) => top.findIndex((r) => r.some((c) => re.test(String(c))));
+    const colIn = (rows, re) => {
+      for (const r of rows) {
+        const i = r.findIndex((c) => re.test(String(c).trim()));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    if (headRow(/ガイズコード/) >= 0) {
+      const c = {
+        code: colIn(top, /^ガイズコード$/),
+        status: colIn(top, /^ステータス$/),
+        pos: colIn(top, /^ポジション$/),
+        name: colIn(top, /^姓名$/),
+        last: colIn(top, /^性$|^姓$/),
+        first: colIn(top, /^名$/),
+        joined: colIn(top, /^入社日$/),
+        old: colIn(top, /^旧氏名$/),
+        left: colIn(top, /^退職日$/),
+      };
+      const g = (r, i) => (i >= 0 ? String(r[i] || "").trim() : "");
+      v.forEach((r) => {
+        if (!/^GU/i.test(g(r, c.code))) return;
+        const name = g(r, c.name) || g(r, c.last) + g(r, c.first);
+        if (!name && !g(r, c.old)) return;
+        master.push([name, g(r, c.old), g(r, c.status), g(r, c.pos), g(r, c.joined), g(r, c.left), g(r, c.code)]);
+      });
+    } else {
+      const h = headRow(/ブラックリスト対象者/);
+      if (h < 0) return;
+      const head = v[h];
+      const col = (re) => head.findIndex((x) => re.test(String(x)));
+      const c = {
+        date: col(/タイムスタンプ/),
+        writer: col(/記入者/),
+        last: col(/苗字・漢字/),
+        first: col(/名前・漢字/),
+        lastKana: col(/苗字・フリガナ/),
+        firstKana: col(/名前・フリガナ/),
+        phone: col(/電話/),
+        age: col(/年齢/),
+        media: col(/^媒体名/),
+        status: col(/ブラックステータス/),
+        reason: col(/ブラック理由\(/),
+        detail: col(/詳細/),
+      };
+      const g = (r, i) => (i >= 0 ? String(r[i] || "").trim() : "");
+      v.slice(h + 1).forEach((r) => {
+        const row = [g(r, c.last), g(r, c.first), g(r, c.lastKana), g(r, c.firstKana), g(r, c.phone), g(r, c.age), g(r, c.media), g(r, c.status), g(r, c.reason), g(r, c.detail), g(r, c.writer), g(r, c.date)];
+        if (row[0] || row[1] || row[2] || row[3] || row[4]) black.push(row);
+      });
+    }
+  });
+  return { master: master, black: black };
 }

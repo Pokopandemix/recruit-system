@@ -10,6 +10,7 @@ import SwipeRow from "@/components/SwipeRow";
 import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
 import { autoExclude, findInApp, sameHit, type Hit } from "@/lib/dup";
+import { GuysAlert } from "@/components/GuysAlert";
 import {
   supabase,
   ENTRY_FIELDS,
@@ -530,6 +531,7 @@ function EntryCard({
           {c.sheetErr && <p className="mt-1 text-[12px] text-ios-red">スプシ確認できず: {c.sheetErr}</p>}
         </div>
       )}
+      <GuysAlert p={c.f} />
       {c.warn && <p className="px-4 text-[14px] font-semibold text-ios-orange">⚠ {c.warn}</p>}
       {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 
