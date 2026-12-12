@@ -9,6 +9,7 @@ const JST = 9 * 3600e3;
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
 
 export function firstResultOf(title: string): string | null {
+  if (/留守/.test(title)) return "集計対象外"; // 留守＝まだ電話がつながっていない（一次面談に数えない）
   if (/リスケ/.test(title)) return "リスケ";
   if (/通過/.test(title)) return "通過";
   if (/入室なし|入室無し/.test(title)) return "入室なし";
