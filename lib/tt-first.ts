@@ -1,7 +1,7 @@
 // 日報・月報：TimeTreeの「電話」予定（一次面談）を読む。件名の頭に結果が書いてある
 //   例「通過：カワシモコウキ(27)電話」「落ち：Antrace クスノキヨウコ(36) 電話」「入室なし:…」「リスケ：…」
-//   （仮）はとりあえず置いているだけなので一次の予定として扱わない
-import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
+//   グレーの予定が一次面談。（仮）はとりあえず置いているだけなので一次の予定として扱わない
+import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
 import { normKana, normName } from "@/lib/supabase";
 import type { TTFirst } from "@/lib/report";
 
@@ -25,7 +25,8 @@ export async function loadTtFirsts(people: P[], fromDay: string): Promise<TTFirs
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
   if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) throw new Error("TimeTreeの設定がありません");
   const session = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
-  const all = await ttEvents(session, await ttCalendarId(session, TIMETREE_CALENDAR));
+  const calId = await ttCalendarId(session, TIMETREE_CALENDAR);
+  const [all, roles] = await Promise.all([ttEvents(session, calId), ttRoleLabels(session, calId).catch(() => ({ first: null, tokyo: null, osaka: null }))]);
   const from = new Date(`${fromDay}T00:00:00+09:00`).getTime();
 
   const index = new Map<string, P[]>();
@@ -39,9 +40,9 @@ export async function loadTtFirsts(people: P[], fromDay: string): Promise<TTFirs
   const out: TTFirst[] = [];
   for (const e of all) {
     const title = e.title ?? "";
-    // 一次面談の予定：件名に「電話」、またはメモに「電話番号」（🔥＝来社・スタートは除く）
-    const isFirst = /電話/.test(title) || /電話番号/.test(e.note ?? "");
-    if (!isFirst || /🔥|来社|二次|スタート/.test(title) || /[(（]仮[)）]/.test(title)) continue;
+    // 一次面談の予定＝グレーの予定（黄色＝東京二次・紫＝大阪二次）。（仮）は電話もつながっていない仮置きなので数えない
+    const isFirst = roles.first != null ? Number(e.label_id) === roles.first : /電話/.test(title) && !/🔥|来社|二次/.test(title);
+    if (!isFirst || /スタート/.test(title) || /[(（]仮[)）]/.test(title)) continue;
     const t = ms(e);
     if (t < from) continue;
     const j = new Date(t + JST).toISOString();

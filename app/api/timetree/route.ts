@@ -1,4 +1,4 @@
-import { ttLogin, ttCalendarId, ttEvents, type TTEvent } from "@/lib/timetree";
+import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
 import { supabase as sb, normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
 import { callGas } from "@/lib/gas";
 
@@ -23,8 +23,11 @@ function fmt(e: TTEvent, withTime = true) {
 
 // 件名から予定の種類を判定
 //  「スタート」→ スタート予定日 / 「電話」→ 一次面談（通過なら一次通過）/ 🔥 → 来社（二次面接）
-function kind(title: string, note = ""): "start" | "phone" | "visit" | null {
+function kind(title: string, note = "", label?: number, roles?: { first: number | null; tokyo: number | null; osaka: number | null }): "start" | "phone" | "visit" | null {
   if (/スタート/.test(title)) return "start";
+  // 色で判定：グレー＝一次、黄色・紫＝二次
+  if (roles?.first != null && label === roles.first) return "phone";
+  if (label != null && (label === roles?.tokyo || label === roles?.osaka)) return "visit";
   if (/電話/.test(title)) return "phone";
   if (/🔥|来社|二次/.test(title)) return "visit";
   if (/電話番号/.test(note)) return "phone"; // 件名に「電話」がない一次面談（メモに電話番号がある）
@@ -42,7 +45,7 @@ export async function POST() {
   try {
     const session = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
     const calId = await ttCalendarId(session, TIMETREE_CALENDAR);
-    const all = await ttEvents(session, calId);
+    const [all, roles] = await Promise.all([ttEvents(session, calId), ttRoleLabels(session, calId).catch(() => undefined)]);
 
     const now = Date.now();
     const events = all
@@ -78,7 +81,7 @@ export async function POST() {
 
     for (const e of events) {
       const title = e.title ?? "";
-      const k = kind(title, e.note ?? "");
+      const k = kind(title, e.note ?? "", e.label_id != null ? Number(e.label_id) : undefined, roles);
       if (!k) continue; // 担当者のシフト等は無視
       const text = normKana(`${title} ${e.note ?? ""}`);
       const key = keys.find((n) => text.includes(n));

@@ -148,6 +148,12 @@ export function ttObLabels(labels: Label[]): { tokyo: number | null; osaka: numb
   const id = (l: Label | null) => (l ? Number(l.id) : null);
   return { tokyo: id(pickLabel(labels, "yellow", null)), osaka: id(pickLabel(labels, "purple", null)) };
 }
+// 色の役割：グレー＝一次面談、黄色＝東京二次、紫＝大阪二次
+export async function ttRoleLabels(session: string, calendarId: string): Promise<{ first: number | null; tokyo: number | null; osaka: number | null }> {
+  const { gray, all } = await ttGrayLabel(session, calendarId);
+  const g = pickLabel(all, "gray", gray);
+  return { first: g ? Number(g.id) : null, ...ttObLabels(all) };
+}
 // 配列・{labels:[...]}・{id: {...}} のどの形でも配列にする
 function toLabels(x: unknown): Label[] {
   if (Array.isArray(x)) return x.filter((l) => l && typeof l === "object" && "id" in l) as Label[];
