@@ -3,6 +3,7 @@
 import { supabase, normKana, normPhone, type EntryData } from "@/lib/supabase";
 import { blocksEntry, findInApp, type Hit } from "@/lib/dup";
 import { callGas } from "@/lib/gas";
+import { loadGuys, matchGuys } from "@/lib/guys";
 import { ttLogin, ttCalendarId, ttCreateEvents } from "@/lib/timetree";
 import { ttNote, ttTitle } from "@/lib/messages";
 
@@ -54,6 +55,9 @@ export async function registerEntry(
   }
   // 一次通過済みの人だけ登録しない。それ以外は過去に応募があってもアプリ・スプシに新しく登録
   if (hits.some(blocksEntry)) return { done: `${who} は一次通過済みのため登録しませんでした`, hits, sheetErr };
+  // ガイズマスタ（VS入社済み）・ブラックリストの人は対象外。スプシの行は青にする
+  const guy = (await loadGuys().then((d) => matchGuys(f, d)).catch(() => []))[0];
+  if (guy) exclude = exclude ?? guy.kind;
   const ng = exclude ? { active: false, end_type: "不採用", dropout_reason: `対象外（${exclude}）` } : { active: true, in_call: true }; // 対応中タブへ
 
   const payload = Object.fromEntries(
@@ -83,6 +87,7 @@ export async function registerEntry(
           visit_at: "",
           impression: "",
           st: exclude ? "対象外" : "",
+          blue: !!guy,
         },
       });
       return j.error ? `・スプシ追記失敗: ${j.error}` : `・スプシ${j.row}行目に追記`;

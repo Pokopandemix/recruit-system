@@ -11,6 +11,7 @@ import SmsButton from "@/components/SmsSheet";
 import { slotStart, ttNote, ttTitle } from "@/lib/messages";
 import { autoExclude, findInApp, sameHit, type Hit } from "@/lib/dup";
 import { GuysAlert } from "@/components/GuysAlert";
+import type { GuysHit } from "@/lib/guys";
 import {
   supabase,
   ENTRY_FIELDS,
@@ -421,7 +422,8 @@ function EntryCard({
   onRetryTT: () => void;
 }) {
   const dup = c.hits.length > 0;
-  const auto = autoExclude(c.f);
+  const [guys, setGuys] = useState<GuysHit[]>([]);
+  const auto = autoExclude(c.f) ?? guys[0]?.kind ?? null; // ガイズ・ブラックリストの人も対象外
   if (c.done)
     return (
       <div className="animate-fade-up flex items-center gap-2 rounded-2xl bg-ios-green/10 px-4 py-3 text-[15px] text-green-700 dark:text-green-300">
@@ -531,7 +533,7 @@ function EntryCard({
           {c.sheetErr && <p className="mt-1 text-[12px] text-ios-red">スプシ確認できず: {c.sheetErr}</p>}
         </div>
       )}
-      <GuysAlert p={c.f} />
+      <GuysAlert p={c.f} onHits={setGuys} />
       {c.warn && <p className="px-4 text-[14px] font-semibold text-ios-orange">⚠ {c.warn}</p>}
       {c.error && <p className="px-4 text-[14px] text-ios-red">{c.error}</p>}
 

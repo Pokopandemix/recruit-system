@@ -295,6 +295,8 @@ function appAppend_(d) {
 
     // 右側の重複チェック列（Z〜AE）の数式を上の行からコピー
     if (f.some(Boolean)) sh.getRange(row, 26, 1, 6).setFormulasR1C1([f]);
+    // ガイズマスタ（VS入社済み）・ブラックリストの人は行全体を青に
+    if (d.blue) sh.getRange(row, 1, 1, sh.getMaxColumns()).setBackground("#9fc5e8");
 
     // 覚えている照合用の一覧にも足す（行を挿入したときは行番号がずれるので作り直し）
     const K = appKeysCached_();

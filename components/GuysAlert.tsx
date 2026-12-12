@@ -5,12 +5,16 @@ import type { GuysHit } from "@/lib/guys";
 
 type P = { name_kanji?: string | null; name_kana?: string | null; phone?: string | null };
 
-export function GuysAlert({ p }: { p: P }) {
+export function GuysAlert({ p, onHits }: { p: P; onHits?: (h: GuysHit[]) => void }) {
   const [hits, setHits] = useState<GuysHit[]>([]);
   const [err, setErr] = useState("");
   const key = [p.name_kanji, p.name_kana, p.phone].map((s) => (s ?? "").trim()).join("|");
   useEffect(() => {
-    if (key === "||") return setHits([]);
+    if (key === "||") {
+      setHits([]);
+      onHits?.([]);
+      return;
+    }
     let live = true;
     const t = setTimeout(async () => {
       try {
@@ -18,6 +22,7 @@ export function GuysAlert({ p }: { p: P }) {
         const j = await r.json();
         if (!live) return;
         setHits(j.hits ?? []);
+        onHits?.(j.hits ?? []);
         setErr(j.error ? `ガイズ／ブラックリストを確認できませんでした（${j.error}）` : "");
       } catch {
         if (live) setErr("ガイズ／ブラックリストを確認できませんでした");
