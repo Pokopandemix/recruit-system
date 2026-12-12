@@ -1032,13 +1032,15 @@ function appGuys_() {
         joined: colIn(top, /^入社日$/),
         old: colIn(top, /^旧氏名$/),
         left: colIn(top, /^退職日$/),
+        office: colIn(top, /^オフィス名$/),
+        project: colIn(top, /^稼働中案件$/),
       };
       const g = (r, i) => (i >= 0 ? String(r[i] || "").trim() : "");
       v.forEach((r) => {
         if (!/^GU/i.test(g(r, c.code))) return;
         const name = g(r, c.name) || g(r, c.last) + g(r, c.first);
         if (!name && !g(r, c.old)) return;
-        master.push([name, g(r, c.old), g(r, c.status), g(r, c.pos), g(r, c.joined), g(r, c.left), g(r, c.code)]);
+        master.push([name, g(r, c.old), g(r, c.status), g(r, c.pos), g(r, c.joined), g(r, c.left), g(r, c.code), g(r, c.office), g(r, c.project)]);
       });
     } else {
       const h = headRow(/ブラックリスト対象者/);
