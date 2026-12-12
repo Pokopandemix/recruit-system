@@ -301,7 +301,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
               : null;
     const nowHm = new Date(+now + JST).toISOString().slice(11, 16);
     const evs: { day: string; time: string; res: string | null; src: string }[] = (ttBy.get(r.id) ?? []).map((e) => ({ day: e.day, time: e.time, res: e.res, src: `TimeTree「${e.title}」` }));
-    if (!evs.length) {
+    // 一次面談の「いつ・何件」はTimeTreeのグレーの予定だけで数える（アプリ・スプシは結果が空欄のときだけ使う）
+    if (!evs.length && !ttOb) {
       const d = parseDay(r.first_at, ref) ?? parseDay(r.phone_date, ref);
       const v = r.first_at ?? "";
       const time = !isNaN(+new Date(v)) && /^\d{4}-/.test(v) ? new Date(+new Date(v) + JST).toISOString().slice(11, 16) : (/(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "");
@@ -358,34 +359,24 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
         if (!res && past) return;
         if (res === "集計対象外") return;
         obDay = ev.day;
-        if (!setDone) {
-          setDone = true;
-          const setDay = ev.created ?? histSet(r.id) ?? ev.day;
-          const why = ev.created ? "TimeTreeにOBを入れた日" : histSet(r.id) ? "アプリで一次通過にした日" : "OBの日";
-          const obArea = area === "不明" ? ev.area : area;
-          each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（TimeTree「${ev.title}」）`), media, obArea));
-          if (s.wantedlyObAsFirst && media === "Wantedly" && !firstDay)
-            each(setDay, (p) => {
-              const it = item(setDay, `WantedlyのOB設置 ${setDay}（一次実施・通過扱い）`);
-              (p.first["通過"] ??= []).push(it);
-              p.firstSet.push(it);
-              p.firstDone.push(it);
-            });
-        }
         if (res && past) each(ev.day, (p) => (p.ob[res!] ??= []).push({ ...item(ev.day, `OB ${ev.day}・${res}（TimeTree「${ev.title}」）`), base: firstDay ?? applyDay }));
       });
       if (passDay && inRange(passDay, mRange))
         trace.push(
           `${name}｜通過 ${passDay}｜OB：${obEvs.map((e) => `${e.day} ${e.res ?? "結果なし"}「${e.title}」`).join(" / ") || "TimeTreeにOBの予定なし"}｜スプシ・アプリ：${[v, r.ob_result, r.close_result].filter(Boolean).join("・") || "なし"}`
         );
-      // TimeTreeにOBがない・結果がない人でも、合格者スプシに載っていればOB設置（一次通過）
-      if (!setDone && r.passer) {
-        const setDay = histSet(r.id) ?? applyDay;
-        const why = histSet(r.id) ? "アプリで一次通過にした日" : "合格者スプシ・設置日不明のため応募日";
-        each(setDay, (p) => add(p, "OB設置", item(setDay, `${why} ${setDay}（合格者スプシ）`), media, area));
-        // OBの日がわかれば（TimeTreeにない人はアプリのOB日）スプシの結果で数える
-        if (!obEvs.length && obDay && obDay < today && appRes)
-          each(obDay, (p) => (p.ob[appRes] ??= []).push({ ...item(obDay!, `OB ${obDay}・${appRes}（合格者スプシ・OB日はアプリ）`), base: firstDay ?? applyDay }));
+      // Wantedly：一次面談がないので、OBの予定が入った人を一次通過・OB設置として数える
+      if (!setDone && s.wantedlyObAsFirst && media === "Wantedly" && !firstDay) {
+        const ev = obEvs.find((e) => e.res || e.day >= today);
+        const sd = ev ? ev.created ?? ev.day : null;
+        if (sd)
+          each(sd, (p) => {
+            add(p, "OB設置", item(sd, `WantedlyのOB ${sd}（一次実施・通過扱い）`), media, area);
+            const it = item(sd, `WantedlyのOB設置 ${sd}（一次実施・通過扱い）`);
+            (p.first["通過"] ??= []).push(it);
+            p.firstSet.push(it);
+            p.firstDone.push(it);
+          });
       }
     } else {
       // --- OB設置（設置日で数える。一次通過＝設置） ---
@@ -476,11 +467,6 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     const past = e.day < today || (e.day === today && e.time <= nowHmAll);
     if (!e.res && past) continue;
     const it = (d: string, note: string): Item => ({ id: "", name: e.name, date: d, src: "不明", note: `${note}（TimeTree「${e.title}」・アプリに該当者なし）` });
-    if (!seenOb.has(e.name)) {
-      seenOb.add(e.name);
-      const setDay = e.created ?? e.day;
-      each(setDay, (p) => add(p, "OB設置", it(setDay, `OB設置 ${setDay}`), "不明", e.area));
-    }
     if (e.res && past && e.res !== "集計対象外") each(e.day, (p) => (p.ob[e.res!] ??= []).push({ ...it(e.day, `OB ${e.day}・${e.res}`), base: null }));
   }
 

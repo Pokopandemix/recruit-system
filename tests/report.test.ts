@@ -174,9 +174,10 @@ t("TimeTreeの二次面談（黄・紫）でOB設置・OB結果を数える（�
     { id: d.id, name: d.name_kanji, day: "2026-12-09", time: "15:00", at: 3, res: null, area: "東京", title: "D", created: "2026-12-04" },
     { id: null, name: "ヤマダタロウ", day: "2026-12-20", time: "15:00", at: 4, res: null, area: "東京", title: "ヤマダタロウ(25)", created: "2026-12-11" },
   ];
-  const r = buildReport([a, b, c, d], [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, [], {}, ob);
-  assert.equal(r.month.apply.OB設置.length, 3); // a(12/5) b(12/11) ヤマダ(12/11)
-  assert.equal(r.daily.apply.OB設置.length, 2);
+  const firsts = [{ id: a.id, name: a.name_kanji, day: "2026-12-05", time: "12:00", at: 0, res: "通過", title: "通過：A電話" }];
+  const r = buildReport([a, b, c, d], [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, firsts, {}, ob);
+  assert.equal(r.month.apply.OB設置.length, 1); // OB設置＝TimeTreeの一次通過だけ（a）
+  assert.equal(r.month.first["通過"].length, 1); // c はスプシ・アプリで通過でも、TimeTreeに一次がないので数えない
   assert.equal(r.month.ob["アンクロ"].length, 1);
   assert.equal(r.month.ob["来社なし"].length, 1);
   assert.equal(r.month.ob["クローズ"], undefined);
@@ -203,6 +204,6 @@ t("スプシを重ねる：合格者スプシ＞応募スプシ＞アプリ、�
   assert.equal(B.close_result, "クローズ");
   assert.equal(m.added.length, 1);
   const r = buildReport(m.rows, [], [], DEFAULT_SETTINGS, "2026-12-11", NOW, [], {}, []);
-  assert.equal(r.month.apply.OB設置.length, 1); // 合格者スプシの佐藤
+  assert.equal(r.month.apply.OB設置.length, 0); // TimeTreeに一次通過がなければOB設置にしない
   assert.equal(r.month.apply.応募.length, 3);
 });
