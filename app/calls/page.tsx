@@ -198,8 +198,8 @@ function CallRow({ r }: { r: Row }) {
           <span className="block truncate text-[16px] font-medium">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
+            {a.phone && <span className="ml-2 text-[13px] font-normal tabular-nums text-label2">{telText(a.phone)}</span>}
           </span>
-          {a.phone && <span className="block truncate text-[13px] tabular-nums text-label2">{telText(a.phone)}</span>}
           <span className="block truncate text-[12px] text-label2">
             <Co a={a} className="mr-1" />
             {a.next_call_at ? (
