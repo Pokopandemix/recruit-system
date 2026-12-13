@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { supabase, type Applicant } from "@/lib/supabase";
 import { ttNote, ttTitle } from "@/lib/messages";
 import { daysSinceApply, fmt, logCall, type Call } from "@/lib/calls";
@@ -39,6 +40,8 @@ export default function ContactPanel({
   const [done, flash] = useDone(900);
   const [err, setErr] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const router = useRouter();
+  const fromCalls = (usePathname() ?? "").startsWith("/calls/"); // 対応中から開いたときは、留守を押したらすぐ一覧へ戻る
 
   const loadCalls = async () => {
     const { data } = await supabase.from("calls").select("*").eq("applicant_id", a.id).order("at", { ascending: false });
@@ -74,13 +77,24 @@ export default function ContactPanel({
     }
   }
 
-  const doRusu = () =>
-    run("留守", async () => {
-      await logCall(a.id, "留守", memo);
-      // 時節の時間にかけて留守なら、時節は外す（また組み直す）
-      if (a.next_call_at && new Date(a.next_call_at).getTime() < Date.now() + 10 * 60000) await upd({ next_call_at: null });
-      return `留守を記録しました（${rusu + 1}回目）`;
-    });
+  const rusuSave = async () => {
+    await logCall(a.id, "留守", memo);
+    // 時節の時間にかけて留守なら、時節は外す（また組み直す）
+    if (a.next_call_at && new Date(a.next_call_at).getTime() < Date.now() + 10 * 60000) await upd({ next_call_at: null });
+    return `留守を記録しました（${rusu + 1}回目）`;
+  };
+  const doRusu = async () => {
+    if (!fromCalls) return run("留守", rusuSave);
+    setBusy("留守");
+    setErr(null);
+    try {
+      onMsg(await rusuSave());
+      router.replace("/calls");
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy("");
+    }
+  };
   const doJisetsu = () =>
     run("時節", async () => {
       const d = new Date(at);

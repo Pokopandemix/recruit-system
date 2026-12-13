@@ -30,6 +30,14 @@ function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
   );
 }
 
+// 電話番号を見やすく（090-1234-5678 / 03-1234-5678）
+const telText = (s: string) => {
+  const d = s.replace(/\D/g, "");
+  if (/^0[789]0\d{8}$/.test(d)) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  if (/^0\d{9}$/.test(d)) return `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}`;
+  return s;
+};
+
 export default function CallsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -191,6 +199,7 @@ function CallRow({ r }: { r: Row }) {
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
           </span>
+          {a.phone && <span className="block truncate text-[13px] tabular-nums text-label2">{telText(a.phone)}</span>}
           <span className="block truncate text-[12px] text-label2">
             <Co a={a} className="mr-1" />
             {a.next_call_at ? (
