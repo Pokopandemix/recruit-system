@@ -71,13 +71,13 @@ export async function computeReport(day: string): Promise<Loaded> {
     ttError = (e as Error).message;
   }
   if (ttError) throw new Error(`TimeTreeが読めませんでした（${ttError}）。少し待ってからもう一度「集計」を押してください`);
-  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, ttOb, ttStart);
+  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, ttOb, ttStart, merged.applies);
   // 一次落ち理由をAIで整える（失敗したら元の文のまま）
   const reasons = result.daily.fallen.map((f) => f.reason).filter(Boolean);
   if (reasons.length) {
     try {
       const polish = await polishReasons(reasons);
-      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish, ttOb, ttStart);
+      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish, ttOb, ttStart, merged.applies);
     } catch (e) {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }

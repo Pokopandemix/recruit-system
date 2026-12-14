@@ -5,6 +5,8 @@ import { normKana, normName, normPhone } from "@/lib/supabase";
 import { parseDay, type ReportRow } from "@/lib/report";
 
 export type Sheets = { apply: string[][]; passer: string[][] };
+// 応募管理スプシの1行＝応募1件（日報の応募数・有効応募数はこれで数える）
+export type SheetApply = { id: string; name: string; day: string; source: string | null; age: string | null; area: string | null; out: boolean };
 
 let cache: { at: number; from: string; v: Promise<Sheets> } | null = null;
 export function fetchSheets(from: string): Promise<Sheets> {
@@ -21,7 +23,7 @@ export function fetchSheets(from: string): Promise<Sheets> {
 
 const set = (v: string | undefined) => ((v ?? "").trim() ? (v ?? "").trim() : null);
 
-export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { rows: ReportRow[]; added: string[]; matched: number } {
+export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { rows: ReportRow[]; added: string[]; matched: number; applies: SheetApply[] } {
   const out = rows.map((r) => ({ ...r }));
   const by = { phone: new Map<string, ReportRow[]>(), kana: new Map<string, ReportRow[]>(), kanji: new Map<string, ReportRow[]>() };
   const put = (m: Map<string, ReportRow[]>, k: string, r: ReportRow) => k.length >= 2 && m.set(k, [...(m.get(k) ?? []), r]);
@@ -54,6 +56,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     return null;
   };
   const added: string[] = [];
+  const applies: SheetApply[] = [];
   let matched = 0;
   const blank = (id: string, date: string, kanji: string, kana: string): ReportRow => {
     const r: ReportRow = {
@@ -81,12 +84,16 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     r.age = set(age) ?? r.age;
     r.location = set(area) ?? r.location;
     const s = (st ?? "").normalize("NFKC").trim();
-    if (/^[〇○o0]$/i.test(s)) r.sheet_first = "通過";
-    else if (/落ち/.test(s)) r.sheet_first = "落ち";
-    else if (/対象外|ブラックリスト|入社済/.test(s)) {
+    const out = /対象外|ブラックリスト|入社済/.test(s);
+    if (/^[〇○o0]$/i.test(s)) {
+      r.sheet_first = "通過";
+      r.apply_pass = true;
+    } else if (/落ち/.test(s)) r.sheet_first = "落ち";
+    else if (out) {
       r.sheet_first = "集計対象外";
       r.dropout_reason = "対象外";
     }
+    if (d) applies.push({ id: r.id, name: (kanji || kana || "").trim() || "（名前なし）", day: d, source: set(source), age: set(age), area: set(area), out });
   });
 
   // 合格者スプシ：載っている人＝一次通過（OB設置）。OBの来社・結果
@@ -113,5 +120,5 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     }
     r.meet_type = set(meet) ?? r.meet_type;
   });
-  return { rows: out, added, matched };
+  return { rows: out, added, matched, applies };
 }

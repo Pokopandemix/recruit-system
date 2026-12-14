@@ -1,3 +1,4 @@
+import type { SheetApply } from "@/lib/report-sheets";
 // 採用日報・月報の集計（数字はすべてここで計算する。文章生成には頼らない）
 // 日付はすべて日本時間。日付だけの値は「その日」、時刻つきは日本時間に直して日付を取る
 const IMPORT_DAY = "2026-12-06";
@@ -37,6 +38,7 @@ export type ReportRow = {
   sheet_first?: string | null; // スプシの一次結果（合格者スプシ＝通過、応募管理のST）
   passer?: boolean; // 合格者スプシに載っている（一次通過＝OB設置）
   sheet?: boolean; // アプリにいない、スプシだけの人
+  apply_pass?: boolean; // 応募管理スプシのSTが〇（日報の通過数＝OB設置はこの人だけ）
 };
 export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
@@ -197,7 +199,7 @@ const emptyPeriod = (range: [string, string]): Period => ({
 // 回答の照合用（元データが変わったら再確認）
 const fpOf = (...xs: (string | boolean | null | undefined)[]) => xs.map((x) => String(x ?? "")).join("|");
 
-export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}, ttOb: TTOb[] | null = null, ttStart: TTStart[] | null = null): ReportResult {
+export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], s: ReportSettings, day: string, now = new Date(), tt: TTFirst[] = [], polish: Record<string, string> = {}, ttOb: TTOb[] | null = null, ttStart: TTStart[] | null = null, sheetApplies: SheetApply[] | null = null): ReportResult {
   const today = jstDay(now);
   const mRange: [string, string] = [monthStart(day), day];
   const pRange = prevMonthRange(day);
@@ -261,6 +263,23 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       if (["通過", "落ち", "未決"].includes(res) && !noShow) p.firstDone.push(it);
     });
 
+  // --- 応募・有効応募：応募管理スプシの行（応募日）で数える ---
+  for (const a of sheetApplies ?? []) {
+    if (s.companies && !s.companies.includes(companyOf("Antrace"))) break;
+    const media = sourceOf(a.source);
+    const loc = (a.area ?? "").trim();
+    const area = loc === "東京" || loc === "大阪" ? loc : s.areaMap[loc] ?? "不明";
+    const age = ageOf(a.age);
+    const it: Item = { id: a.id.startsWith("sheet:") ? "" : a.id, name: a.name, date: a.day, src: media, note: `応募日 ${a.day}（応募管理スプシ）` };
+    each(a.day, (p) => {
+      add(p, "応募", it, media, area);
+      if (!a.out && (s.ageMax == null || age == null || age <= s.ageMax))
+        add(p, "有効", { ...it, note: `応募日 ${a.day}${age == null ? "・年齢不明" : `・${age}歳`}（応募管理スプシ）` }, media, area);
+    });
+  }
+
+  // 応募管理スプシが読めたときは、STが〇の人だけ通過（OB設置）に数える
+  const passOk = (r: ReportRow) => !sheetApplies || !!r.apply_pass;
   const nowHmAll = new Date(+now + JST).toISOString().slice(11, 16);
   for (const r of rows) {
     if (s.companies && !s.companies.includes(companyOf(r.company))) continue;
@@ -277,7 +296,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     // --- 応募（応募日で数える） ---
     let applyDay = parseDay(r.apply_date, ref);
     // 12/6の一括登録（スプシからの移行）で応募日がわからない人は、確認せず応募に数えない
-    if (!applyDay && inRange(ref, wide) && ref !== IMPORT_DAY) {
+    if (!applyDay && !sheetApplies && inRange(ref, wide) && ref !== IMPORT_DAY) {
       const a = ask({
         kind: "apply", applicantId: r.id, name, day: ref, title: "応募日",
         lines: [`登録日 ${md(ref)}`, "応募日が入っていません。応募日を選んでください。"],
@@ -286,7 +305,8 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       applyDay = a;
     }
     // スプシにだけいる人（アプリに登録されていない）は応募に数えない（TimeTreeとの照合にだけ使う）
-    if (!r.sheet) each(applyDay, (p) => {
+    // 応募管理スプシが読めたときは、応募・有効はスプシの行だけで数える（下でまとめて）
+    if (!r.sheet && !sheetApplies) each(applyDay, (p) => {
       add(p, "応募", item(applyDay, `応募日 ${applyDay}`), media, area);
       if (effective) add(p, "有効", item(applyDay, `応募日 ${applyDay}${age == null ? "・年齢不明" : `・${age}歳`}`), media, area);
     });
@@ -350,7 +370,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       const appRes = ["来社なし", "辞退", "リスケ"].includes(v) ? v : r.hired ? "クローズ" : obMap(r.close_result) ?? obMap(r.ob_result);
       let setDone = false;
       // 一次通過した人は、通過した日にOB設置（OBの予定がまだなくても数える）
-      if (passDay) {
+      if (passDay && passOk(r)) {
         setDone = true;
         const pd = passDay;
         each(pd, (p) => add(p, "OB設置", item(pd, `一次通過の日 ${pd}`), media, area === "不明" && obEvs[0] ? obEvs[0].area : area));
@@ -395,7 +415,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
       const obHasRecord = !!(r.ob_visit ?? "").trim() || r.visited || r.hired || !!obMap(r.close_result) || !!obMap(r.ob_result);
       const isOb = r.pass_first || (!!obDay && (obHasRecord || obDay >= today));
-      if (isOb) {
+      if (isOb && passOk(r)) {
         let setDay = histSet(r.id);
         let why = "アプリで一次通過にした日";
         // 設置日がわからない人は応募日で数える（確認は出さない）
@@ -485,6 +505,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
     for (const e of tt) {
       if (e.id || e.res !== "通過") continue;
       seenOb.add(e.name);
+      if (sheetApplies) continue; // 応募管理スプシにいない人は通過に数えない
       each(e.day, (p) => add(p, "OB設置", { id: "", name: e.name, date: e.day, src: "不明", note: `一次通過の日 ${e.day}（TimeTree「${e.title}」・アプリに該当者なし）` }, "不明", "不明"));
     }
   for (const e of ttOb ?? []) {
