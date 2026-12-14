@@ -203,6 +203,14 @@ export default function ObPage() {
               setEdit(null);
               load();
             }}
+            onMoved={(t) => {
+              // リスケ後：新しい日に移動して、予定もすぐ新しい日時に置き直す（裏でTimeTreeも読み直す）
+              const d = new Date(t);
+              d.setHours(0, 0, 0, 0);
+              setDay(d.getTime());
+              setEvents((ev) => ev?.map((e) => (e.applicant_id === editRow.a.id ? { ...e, start: t } : e)) ?? ev);
+              loadTT(true);
+            }}
           />,
           document.body
         )}
@@ -435,7 +443,7 @@ async function toSheet(a: Applicant, data: Record<string, string | null>) {
   if (j.error) throw new Error(`アプリには保存しました。スプシ失敗: ${j.error}`);
 }
 
-function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; onClose: () => void; onSaved: () => void }) {
+function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: string[]; onClose: () => void; onSaved: () => void; onMoved: (t: number) => void }) {
   // 押した状況はすぐ画面に出す（みんなの画面へはリアルタイム更新で反映）
   const [mine, setMine] = useState<Partial<Applicant>>({});
   const a = { ...r.a, ...mine } as Applicant;
@@ -500,6 +508,10 @@ function ObSheet({ r, people, onClose, onSaved }: { r: Row; people: string[]; on
       const j = await res?.json().catch(() => ({}));
       if (!res?.ok || !j?.ok) throw new Error(`リスケ：${j?.error ?? "失敗しました"}`);
       if (/見つかりません/.test(j.message ?? "")) throw new Error(j.message);
+      // 日時を変えたら「リスケ」の印は外す（スプシの実施/未実施も空に戻す）
+      await upd({ ob_visit: null });
+      await toSheet(a, { interview_done: "" }).catch(() => {});
+      onMoved(new Date(`${at}:00+09:00`).getTime());
     }, true);
 
   const save = () =>
