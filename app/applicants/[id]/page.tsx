@@ -212,6 +212,7 @@ export default function ApplicantDetailPage() {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
     if (STEPS[index].key === "pass_first" || patch.pass_first !== a.pass_first) ttDirty.current = true;
     patchNow(patch, `${STEPS[index].label}を${checked ? "チェック" : "解除"}`);
+    if (patch.pass_first !== a.pass_first) void pushFirstSheet(a, patch.pass_first ? "通過" : null);
   }
 
   // 一次通過前に「不採用」「保留」にしたら、TimeTreeの一次面談の予定にも「落ち：」「保留：」を付ける
@@ -221,8 +222,12 @@ export default function ApplicantDetailPage() {
     if (!a.pass_first && type === "不採用") {
       reasonSent.current = (a.dropout_reason ?? "").trim();
       void pushFirstTT(a.id, "落ち", a.dropout_reason);
+      void pushFirstSheet(a, "落ち");
     }
-    if (!a.pass_first && type === null && firstRes(a)) void pushFirstTT(a.id, null);
+    if (!a.pass_first && type === null && firstRes(a)) {
+      void pushFirstTT(a.id, null);
+      void pushFirstSheet(a, null);
+    }
   };
   const setHold = async (on: boolean, msg?: string) => {
     if (!a) return;
@@ -233,6 +238,32 @@ export default function ApplicantDetailPage() {
   // 一次の結果：アプリに記録して、TimeTreeの一次面談の予定（タイトル冒頭・メモ）にも反映
   const firstRes = (x: Applicant): string | null =>
     x.pass_first ? "通過" : !x.active ? (/辞退/.test(x.dropout_reason ?? "") ? "辞退" : x.end_type === "不採用" ? "落ち" : null) : isHold(x) ? "保留" : null;
+  // 一次の結果を応募管理のSTに書く（通過→〇・落ち→落ち・それ以外→空）。通過なら合格表にも行を作る
+  async function pushFirstSheet(x: Applicant, result: string | null) {
+    const post = (body: object) =>
+      fetch("/api/sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then((r) => r.json())
+        .catch((e) => ({ error: (e as Error).message }));
+    const who = { name_kanji: x.name_kanji, name_kana: x.name_kana, phone: x.phone };
+    const [st, ps] = await Promise.all([
+      post({ action: "firstResult", data: { ...who, result } }),
+      result === "通過"
+        ? post({
+            action: "passerSet",
+            data: {
+              ...who, gender: x.gender, age: x.age, source: x.source, location: x.location, apply_date: x.apply_date,
+              values: {}, dates: [], job: x.job_title ?? x.desired_job,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+    const msg = [
+      st.error ? `応募管理：${st.error}` : st.skipped ? `応募管理：STが「${st.st}」なので変えていません` : `応募管理${st.row}行目のSTを「${st.st || "空欄"}」に`,
+      ps ? (ps.error ? `合格表：${ps.error}` : `合格表${ps.row}行目${ps.added ? "に追加" : "にあり"}`) : "",
+    ].filter(Boolean).join("・");
+    if (st.error || ps?.error) setError(msg);
+    else toast.show(msg);
+  }
   async function pushFirstTT(id: string, result: string | null, reason?: string | null) {
     const r = await fetch("/api/timetree/first-result", {
       method: "POST",
@@ -240,7 +271,8 @@ export default function ApplicantDetailPage() {
       body: JSON.stringify({ id, result, reason: reason ?? undefined }),
     }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
-    toast.show(r?.ok ? `TimeTree：${j?.title ?? "反映しました"}${j?.message ?? ""}` : `TimeTree：${j?.error ?? "反映できませんでした"}`);
+    // 一次面談はスプシで管理するので、TimeTreeに予定がない人はなにも出さない
+    if (r?.ok) toast.show(`TimeTree：${j?.title ?? "反映しました"}${j?.message ?? ""}`);
   }
   async function setFirst(r: "通過" | "保留" | "落ち" | "辞退") {
     if (!a) return;
@@ -262,6 +294,7 @@ export default function ApplicantDetailPage() {
     await patchNow(patch, `一次：${r}にしました`);
     if (r === "落ち") reasonSent.current = (patch.dropout_reason ?? a.dropout_reason ?? "").trim();
     void pushFirstTT(a.id, r, patch.dropout_reason ?? a.dropout_reason);
+    void pushFirstSheet(a, r);
   }
   // 落ちの理由は、書き終えて入力欄を離れたときに1回だけTimeTreeへ送る（打っている途中では送らない＝コメントが何個も付かない）
   const reasonSent = useRef<string | null>(null);

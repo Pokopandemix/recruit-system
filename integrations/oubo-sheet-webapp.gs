@@ -66,6 +66,7 @@ function doPost(e) {
     if (body.action === "fallen") return appOut_(appFallen_());
     if (body.action === "reportSheets") return appOut_(appReportSheets_(body.from || ""));
     if (body.action === "guys") return appOut_(appGuys_());
+    if (body.action === "firstResult") return appOut_(appFirstResult_(body.data || {}));
     return appOut_({ error: "unknown action" });
   } catch (err) {
     return appOut_({ error: String(err) });
@@ -632,6 +633,39 @@ function appYears_(vals, disp, col) {
     out[r] = yy + "/" + ("0" + mm).slice(-2) + "/" + ("0" + dd).slice(-2);
   }
   return out;
+}
+
+// アプリで一次の結果を付けたら、応募管理のSTに書く（通過→〇、落ち→落ち、それ以外→〇・落ちを消す）
+// 電話番号→漢字→カナの順で、いちばん下（新しい）の行を探す。対象外・ブラックリスト・入社済みの行は変えない
+function appFirstResult_(d) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+    const C = appCols_(sh);
+    const last = sh.getLastRow();
+    if (last < 2) return { error: "行がありません" };
+    const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+    const phone = appPhone_(d.phone), name = appName_(d.name_kanji), kana = appKata_(d.name_kana);
+    let row = -1;
+    const tests = [
+      (r) => phone.length >= 10 && appPhone_(r[C.phone - 1]) === phone,
+      (r) => name.length >= 2 && appName_(r[C.name - 1]) === name,
+      (r) => kana.length >= 2 && appKata_(r[C.kana - 1]) === kana,
+    ];
+    for (const t of tests) {
+      for (let i = last - 1; i >= 1 && row < 0; i--) if (t(disp[i])) row = i + 1;
+      if (row > 0) break;
+    }
+    if (row < 0) return { error: "応募管理に見つかりませんでした" };
+    const cur = String(disp[row - 1][C.st - 1] || "").trim();
+    if (/対象外|ブラックリスト|入社済/.test(cur)) return { row: row, st: cur, skipped: true };
+    const st = d.result === "通過" ? "〇" : d.result === "落ち" ? "落ち" : /^(〇|○|落ち)$/.test(cur) ? "" : cur;
+    if (st !== cur) sh.getRange(row, C.st).setValue(st);
+    return { row: row, st: st };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function appReportSheets_(from) {
