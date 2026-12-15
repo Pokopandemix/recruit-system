@@ -8,7 +8,7 @@
  *    実行ユーザー: 自分 / アクセスできるユーザー: 全員 → デプロイ → URLを控える
  */
 const APP_TAB = "Antrace";
-const APP_WIDTH = 14; // 読み取る列数（A〜N）
+const APP_WIDTH = 15; // 読み取る列数（A〜O）
 
 // 1行目の見出しから列を探す（見つからなければ既定の列）
 function appCols_(sh, headRow) {
@@ -33,6 +33,7 @@ function appCols_(sh, headRow) {
     area: find(["面接"], 12),
     residence: find(["住まい"], 13),
     memo: find(["メモ"], 14),
+    firstDay: find(["一次面談日"], 15), // 一次面談の日（応募が来た日＝一次面談の日）
   };
   c.date = c.source > 1 ? c.source - 1 : 1;
   return c;
@@ -246,7 +247,9 @@ function appAppend_(d) {
     const set = (col, val) => {
       if (col >= 1 && col <= APP_WIDTH) v[col - 1] = val == null ? "" : String(val);
     };
-    set(C.date, d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd"));
+    const applyDay = d.apply_date || Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd");
+    set(C.date, applyDay);
+    set(C.firstDay, applyDay); // 一次面談日＝応募日
     set(C.source, d.source);
     set(C.job, d.desired_job);
     set(C.name, d.name_kanji);
@@ -641,10 +644,11 @@ function appReportSheets_(from) {
     const vals = sh.getRange(1, 1, last, APP_WIDTH).getValues();
     const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
     const days = appYears_(vals, disp, C.date - 1);
+    const firsts = appYears_(vals, disp, C.firstDay - 1);
     for (let r = 1; r < last; r++) {
       const d = disp[r];
       if (!days[r] || days[r] < fromKey || !(d[C.name - 1] || d[C.kana - 1])) continue;
-      apply.push([days[r], d[C.source - 1], d[C.name - 1], d[C.kana - 1], d[C.gender - 1], d[C.age - 1], d[C.phone - 1], d[C.st - 1], d[C.area - 1]]);
+      apply.push([days[r], d[C.source - 1], d[C.name - 1], d[C.kana - 1], d[C.gender - 1], d[C.age - 1], d[C.phone - 1], d[C.st - 1], d[C.area - 1], firsts[r]]);
     }
   }
   const passer = [];

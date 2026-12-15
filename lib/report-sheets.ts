@@ -72,7 +72,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
   };
 
   // 応募管理スプシ：応募日・媒体・性別・年齢・面接地域・ST（〇＝一次通過／落ち／対象外）
-  sh.apply.forEach(([date, source, kanji, kana, gender, age, phone, st, area], i) => {
+  sh.apply.forEach(([date, source, kanji, kana, gender, age, phone, st, area, first], i) => {
     const d = dayOf(date);
     let r = find(d, phone, kana, kanji, age);
     if (r) matched++;
@@ -85,6 +85,9 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     r.location = set(area) ?? r.location;
     const s = (st ?? "").normalize("NFKC").trim();
     const out = /対象外|ブラックリスト|入社済/.test(s);
+    // 一次面談：応募管理の「一次面談日」（空なら応募日）とSTの結果
+    r.apply_first_day = (first ? dayOf(first) : null) ?? d ?? r.apply_first_day ?? null;
+    r.apply_st_res = /^[〇○o0]$/i.test(s) ? "通過" : /落ち/.test(s) ? "落ち" : out ? "集計対象外" : null;
     if (/^[〇○o0]$/i.test(s)) {
       r.sheet_first = "通過";
       r.apply_pass = true;

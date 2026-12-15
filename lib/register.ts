@@ -1,11 +1,9 @@
-// 応募者の登録（サーバー側）：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録→新しい人はTimeTreeにも
+// 応募者の登録（サーバー側）：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録（一次面談はスプシの一次面談日で管理。TimeTreeには入れない）
 // 画面を閉じても最後まで進むよう、API側で全部やる
 import { supabase, normKana, normPhone, type EntryData } from "@/lib/supabase";
 import { blocksEntry, findInApp, type Hit } from "@/lib/dup";
 import { callGas } from "@/lib/gas";
 import { finishMemos, loadGuys, matchGuys } from "@/lib/guys";
-import { ttLogin, ttCalendarId, ttCreateEvents } from "@/lib/timetree";
-import { ttNote, ttTitle } from "@/lib/messages";
 
 export type RegisterResult = { done: string; tt?: string; ttFailed?: boolean; hits?: Hit[]; sheetErr?: string | null; error?: string };
 
@@ -16,24 +14,6 @@ async function sheetCheck(f: EntryData): Promise<{ hits: Hit[]; err: string | nu
     return { hits: ((j.hits as Hit[]) ?? []).map((h) => ({ ...h, where: "応募管理スプシ" as const })), err: null };
   } catch {
     return { hits: [], err: "スプシに接続できませんでした" };
-  }
-}
-
-async function addTT(f: EntryData, start: number): Promise<{ ok: boolean; text: string }> {
-  const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
-  if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) return { ok: false, text: "TimeTreeの設定がありません" };
-  try {
-    const s = await ttLogin(TIMETREE_EMAIL, TIMETREE_PASSWORD);
-    const id = await ttCalendarId(s, TIMETREE_CALENDAR);
-    const j = (await ttCreateEvents(s, id, [
-      { title: ttTitle(f).slice(0, 100), note: ttNote(f).slice(0, 3000), start, minutes: 10, color: "gray" },
-    ])) as { results?: { ok: boolean; error?: string }[]; label?: string; labels?: string[] };
-    const r = j.results?.[0];
-    if (!r?.ok) return { ok: false, text: r?.error ?? "TimeTree失敗" };
-    const label = j.label ? `（ラベル: ${j.label}）` : `（グレーのラベルが見つからず: ${(j.labels ?? []).join(" / ")}）`;
-    return { ok: true, text: `TimeTreeに登録しました${label}` };
-  } catch (e) {
-    return { ok: false, text: `TimeTree失敗: ${(e as Error).message}` };
   }
 }
 
@@ -69,7 +49,6 @@ export async function registerEntry(
   if (error) return { done: "", error: error.message, hits, sheetErr };
   const again = hits.some((h) => h.matches.includes("電話") || h.matches.length >= 2);
   const appNote = exclude ? `対象外（${exclude}）でアプリに不採用登録` : again ? "過去の応募あり・アプリに新しく登録しました" : "アプリに登録しました";
-  const isNew = !exclude; // TimeTreeは対象外以外
 
   const sheetJob = (async () => {
     if (sheetErr) return `・スプシ未確認のため追記していません（${sheetErr}）`;
@@ -97,6 +76,6 @@ export async function registerEntry(
       return "・スプシ追記失敗";
     }
   })();
-  const [sheetNote, tt] = await Promise.all([sheetJob, isNew ? addTT(f, start) : Promise.resolve(null)]);
-  return { done: `${who}：${appNote}${sheetNote}`, tt: tt?.text, ttFailed: tt ? !tt.ok : false, hits, sheetErr };
+  const sheetNote = await sheetJob;
+  return { done: `${who}：${appNote}${sheetNote}`, hits, sheetErr };
 }

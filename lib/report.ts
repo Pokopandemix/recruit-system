@@ -38,6 +38,8 @@ export type ReportRow = {
   sheet_first?: string | null; // スプシの一次結果（合格者スプシ＝通過、応募管理のST）
   passer?: boolean; // 合格者スプシに載っている（一次通過＝OB設置）
   sheet?: boolean; // アプリにいない、スプシだけの人
+  apply_first_day?: string | null; // 応募管理スプシの一次面談日
+  apply_st_res?: string | null; // 応募管理スプシのSTの一次結果（通過・落ち・集計対象外）
   apply_pass?: boolean; // 応募管理スプシのSTが〇（日報の通過数＝OB設置はこの人だけ）
 };
 export const REPORT_COLUMNS =
@@ -280,6 +282,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
   // 応募管理スプシが読めたときは、STが〇の人だけ通過（OB設置）に数える
   const passOk = (r: ReportRow) => !sheetApplies || !!r.apply_pass;
+  const diffs: string[] = []; // 一次結果がスプシとアプリで違う人
   const nowHmAll = new Date(+now + JST).toISOString().slice(11, 16);
   for (const r of rows) {
     if (s.companies && !s.companies.includes(companyOf(r.company))) continue;
@@ -324,9 +327,23 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
               ? "未決"
               : null;
     const nowHm = new Date(+now + JST).toISOString().slice(11, 16);
-    const evs: { day: string; time: string; res: string | null; src: string }[] = (ttBy.get(r.id) ?? []).map((e) => ({ day: e.day, time: e.time, res: e.res, src: `TimeTree「${e.title}」` }));
+    const evs: { day: string; time: string; res: string | null; src: string }[] = sheetApplies
+      ? []
+      : (ttBy.get(r.id) ?? []).map((e) => ({ day: e.day, time: e.time, res: e.res, src: `TimeTree「${e.title}」` }));
+    if (sheetApplies) {
+      // 一次面談は応募管理スプシで数える：日＝一次面談日、結果＝ST（空欄ならアプリの結果）
+      const appRes = r.pass_first ? "通過" : !r.active && /辞退/.test(r.dropout_reason ?? "") ? "辞退" : !r.active && r.end_type === "不採用" ? "落ち" : null;
+      const res = r.apply_st_res ?? appRes;
+      // STもアプリも結果がない人は一次面談に数えない
+      if (r.apply_first_day && res) {
+        evs.push({ day: r.apply_first_day, time: "00:00", res, src: r.apply_st_res ? "応募管理スプシ" : "アプリ（スプシのSTは空欄）" });
+        // スプシとアプリで結果が違う人
+        if (r.apply_st_res && appRes && r.apply_st_res !== appRes && r.apply_st_res !== "集計対象外" && inRange(r.apply_first_day, wide))
+          diffs.push(`${name}（${md(r.apply_first_day)}）スプシ：${r.apply_st_res}／アプリ：${appRes}`);
+      }
+    }
     // 一次面談の「いつ・何件」はTimeTreeのグレーの予定だけで数える（アプリ・スプシは結果が空欄のときだけ使う）
-    if (!evs.length && !ttOb) {
+    if (!evs.length && !ttOb && !sheetApplies) {
       const d = parseDay(r.first_at, ref) ?? parseDay(r.phone_date, ref);
       const v = r.first_at ?? "";
       const time = !isNaN(+new Date(v)) && /^\d{4}-/.test(v) ? new Date(+new Date(v) + JST).toISOString().slice(11, 16) : (/(\d{1,2}):(\d{2})/.exec(v)?.[0].padStart(5, "0") ?? "");
@@ -482,7 +499,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
 
   // TimeTreeの一次面談で、アプリの応募者に一致しなかったもの（名前だけで数える）
   for (const e of tt) {
-    if (e.id || !e.res) continue;
+    if (e.id || !e.res || sheetApplies) continue;
     countFirst(e.day, e.res, { id: "", name: e.name, date: e.day, src: "不明", note: `一次 ${e.day}・${e.res}（TimeTree「${e.title}」・アプリに該当者なし）` });
     if (e.res === "落ち" && e.day === day) periods.daily.fallen.push({ name: e.name, gender: "", age: null, reason: "" });
   }
@@ -615,6 +632,7 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       if (sm !== p.apply[k].length || sa !== p.apply[k].length) checks.push(`${label}の${k}：全体${p.apply[k].length} / 媒体別${sm} / 地域別${sa} が一致しません`);
     }
 
+  if (diffs.length) notes.push(`一次結果が応募管理スプシとアプリで違う人（スプシの結果で数えています）：${diffs.join("、")}`);
   if (daily.apply.応募.some((x) => x.src === "不明")) notes.push("媒体が入っていない応募があります（媒体別では「不明」に入れています）");
   if (Object.keys(month.area).includes("不明")) notes.push("地域（大阪or東京）が入っていない応募があります（地域別では「不明」に入れています）");
 
