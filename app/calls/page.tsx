@@ -11,18 +11,19 @@ import { daysSinceApply, fmt, logCall, syncEntryToCalls, type Call } from "@/lib
 import { enablePush, pushState } from "@/lib/push-client";
 
 const COLS =
-  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual";
+  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual,hold_since";
 const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたらその人の画面を開く）
 
 type Row = { a: Applicant; calls: Call[]; rusu: number };
 
-// 左の小さな札：時節 ／ 留守N（どちらでもなければ空き）
+// 左の小さな札：保留（面談済み・結果待ち）／ 時節 ／ 留守N（どれでもなければ空き）
 function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
-  const t = r.a.next_call_at ? "時節" : r.rusu > 0 ? `留守${r.rusu}` : "";
+  const hold = !!r.a.hold_since;
+  const t = hold ? "保留" : r.a.next_call_at ? "時節" : r.rusu > 0 ? `留守${r.rusu}` : "";
   return (
     <span
       className={`inline-block w-[3.4rem] rounded-md py-1 text-center text-[11px] font-bold ${
-        r.a.next_call_at ? "bg-accent text-white" : r.rusu > 0 ? "bg-ios-orange text-white" : ""
+        hold ? "bg-ios-purple text-white" : r.a.next_call_at ? "bg-accent text-white" : r.rusu > 0 ? "bg-ios-orange text-white" : ""
       } ${className}`}
     >
       {t || "\u00a0"}
