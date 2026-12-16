@@ -357,6 +357,8 @@ function appPasser_(items) {
     const names = kanjiCol.map((r, i) => [r[0], kanaCol[i][0]]);
     const dates = sh.getRange(1, cDate, last, 1).getDisplayValues();
     const sts = sh.getRange(1, cSt, last, 1).getDisplayValues();
+    const cOb = head.indexOf("二次面接日") + 1;
+    const obs = cOb ? sh.getRange(1, cOb, last, 1).getDisplayValues() : [];
     const updated = [];
     const notFound = [];
     items.forEach((it) => {
@@ -374,6 +376,10 @@ function appPasser_(items) {
       if (it.start && dates[row][0] !== it.start) {
         sh.getRange(row + 1, cDate).setNumberFormat("@").setValue(it.start);
         notes.push("開始可能日 " + it.start);
+      }
+      if (cOb && it.ob && obs[row][0] !== it.ob) {
+        sh.getRange(row + 1, cOb).setValue(it.ob);
+        notes.push("二次面接日 " + it.ob);
       }
       if (it.started && !sts[row][0]) {
         sh.getRange(row + 1, cSt).setValue("スタート");
@@ -396,6 +402,7 @@ const APP_OB_COLS = [
   ["close_person", "クロ面者"],
   ["close_result", "クロ面結果"],
   ["pass_contact", "合格連絡"],
+  ["ob_day", "二次面接日"], // 二次面接（OB）の日（yyyy/MM/dd）
 ];
 const APP_OB_FREE = ["OB者", "クロ面者", "OB結果"]; // 自由記述（OB結果は ○△×）
 
@@ -693,7 +700,7 @@ function appReportSheets_(from) {
   if (pl >= 2) {
     const vals = ps.getRange(1, 1, pl, head.length).getValues();
     const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
-    const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ"].map(col);
+    const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ", "二次面接日"].map(col);
     const days = appYears_(vals, disp, keys[0]);
     for (let r = 1; r < pl; r++) {
       const d = disp[r];

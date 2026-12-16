@@ -100,7 +100,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
   });
 
   // 合格者スプシ：載っている人＝一次通過（OB設置）。OBの来社・結果
-  sh.passer.forEach(([date, kanji, kana, gender, age, source, base, done, meet, obRes, closeRes], i) => {
+  sh.passer.forEach(([date, kanji, kana, gender, age, source, base, done, meet, obRes, closeRes, startDay, phase, obDay], i) => {
     const d = dayOf(date);
     let r = find(d, "", kana, kanji, age);
     if (r) matched++;
@@ -122,6 +122,10 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
       r.hired = /クローズ/.test(closeRes) && !/アンクロ/.test(closeRes);
     }
     r.meet_type = set(meet) ?? r.meet_type;
+    // 二次面接日（OB結果を数える日）・スタート（フェーズが「スタート」）
+    if (set(obDay)) r.second_interview_at = set(obDay);
+    if (/スタート/.test(phase ?? "")) r.started = true;
+    if (set(startDay)) r.start_date = set(startDay);
   });
   return { rows: out, added, matched, applies };
 }

@@ -1,9 +1,8 @@
 // 日報・月報：データを読んで集計し、履歴に保存する（サーバー側だけ）
 import { supabase } from "@/lib/supabase";
-import { fetchTtFirsts, loadTtFirsts, loadTtObs, loadTtStarts } from "@/lib/tt-first";
 import { polishReasons } from "@/lib/polish";
 import { fetchSheets, mergeSheets } from "@/lib/report-sheets";
-import { buildReport, todayJst, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type TTOb, type TTStart, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
+import { buildReport, todayJst, DEFAULT_SETTINGS, REPORT_COLUMNS, RULE_VERSION, type Answer, type Hist, type TTFirst, type ReportResult, type ReportRow, type ReportSettings } from "@/lib/report";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function all<T>(table: string, cols: string, filter?: (q: any) => any): Promise<T[]> {
@@ -34,8 +33,6 @@ export async function loadSettings(): Promise<ReportSettings> {
 
 export type Loaded = { result: ReportResult; settings: ReportSettings; fetchedAt: string; companies: string[]; areas: string[] };
 export async function computeReport(day: string): Promise<Loaded> {
-  // TimeTreeの取得はDBの読み込みと同時に始める（読めなくても集計は続ける）
-  const ttFetch = fetchTtFirsts().catch((e: Error) => e);
   // スプシ（応募管理・合格者）も同時に読む（前月の2か月前から）
   const d0 = new Date(`${day}T00:00:00+09:00`);
   const sheetFrom = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 3, 1)).toISOString().slice(0, 10);
@@ -50,34 +47,15 @@ export async function computeReport(day: string): Promise<Loaded> {
   if (sheets instanceof Error) throw new Error(`スプシが読めませんでした（${sheets.message}）`);
   const merged = mergeSheets(appRows, sheets, todayJst());
   const rows = merged.rows;
-  // TimeTreeの一次面談（先月の初めから）
-  let tt: TTFirst[] = [];
-  let ttOb: TTOb[] | null = null;
-  let ttStart: TTStart[] | null = null;
-  let ttError = "";
-  try {
-    const fetched = await ttFetch;
-    if (fetched instanceof Error) throw fetched;
-    const d = new Date(`${day}T00:00:00+09:00`);
-    const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
-    tt = await loadTtFirsts(rows, from, fetched);
-    try {
-      ttOb = await loadTtObs(rows, from, fetched);
-      ttStart = await loadTtStarts(rows, from, fetched);
-    } catch (e) {
-      ttError = (e as Error).message;
-    }
-  } catch (e) {
-    ttError = (e as Error).message;
-  }
-  if (ttError) throw new Error(`TimeTreeが読めませんでした（${ttError}）。少し待ってからもう一度「集計」を押してください`);
-  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, ttOb, ttStart, merged.applies);
+  // 日報は応募管理スプシ・合格表（＋アプリ）だけで出す。TimeTreeはアプリが毎朝取り込んでいるので、ここでは読まない
+  const tt: TTFirst[] = [];
+  let result = buildReport(rows, hist, answers, settings, day, new Date(), tt, {}, null, null, merged.applies);
   // 一次落ち理由をAIで整える（失敗したら元の文のまま）
   const reasons = result.daily.fallen.map((f) => f.reason).filter(Boolean);
   if (reasons.length) {
     try {
       const polish = await polishReasons(reasons);
-      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish, ttOb, ttStart, merged.applies);
+      result = buildReport(rows, hist, answers, settings, day, new Date(), tt, polish, null, null, merged.applies);
     } catch (e) {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }

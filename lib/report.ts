@@ -2,7 +2,7 @@ import type { SheetApply } from "@/lib/report-sheets";
 // 採用日報・月報の集計（数字はすべてここで計算する。文章生成には頼らない）
 // 日付はすべて日本時間。日付だけの値は「その日」、時刻つきは日本時間に直して日付を取る
 const IMPORT_DAY = "2026-12-06";
-export const RULE_VERSION = "2026-12-r1";
+export const RULE_VERSION = "2026-12-r2"; // r2：応募管理スプシ・合格表だけで集計（TimeTreeは読まない）
 
 export type ReportRow = {
   id: string;
@@ -432,7 +432,11 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       // OBの予定だけで結果も来社記録もない人は、一次通過していない扱い（OB設置に数えない）
       const obHasRecord = !!(r.ob_visit ?? "").trim() || r.visited || r.hired || !!obMap(r.close_result) || !!obMap(r.ob_result);
       const isOb = r.pass_first || (!!obDay && (obHasRecord || obDay >= today));
-      if (isOb && passOk(r)) {
+      if (sheetApplies) {
+        // 応募管理スプシ：STが〇の人を、一次面談日にOB設置として数える
+        const pd = passDay as string | null;
+        if (pd && r.apply_pass) each(pd, (p) => add(p, "OB設置", item(pd, `一次通過 ${pd}（応募管理スプシ）`), media, area));
+      } else if (isOb && passOk(r)) {
         let setDay = histSet(r.id);
         let why = "アプリで一次通過にした日";
         // 設置日がわからない人は応募日で数える（確認は出さない）

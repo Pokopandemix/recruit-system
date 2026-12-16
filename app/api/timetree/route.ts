@@ -75,7 +75,7 @@ export async function POST() {
     }
     const keys = [...index.keys()].sort((a, b) => b.length - a.length);
 
-    const changes = new Map<string, { p: Row; patch: Partial<Applicant>; notes: string[]; startAt?: number }>();
+    const changes = new Map<string, { p: Row; patch: Partial<Applicant>; notes: string[]; startAt?: number; obAt?: number }>();
     const unmatched: string[] = [];
     const ambiguous: string[] = [];
 
@@ -127,6 +127,7 @@ export async function POST() {
       } else if (k === "visit") {
         c.patch.second_interview_at = fmt(e);
         c.patch.visit_at = fmt(e);
+        c.obAt = ms(e); // 合格表の「二次面接日」にも書く（新しい予定で上書き）
         c.notes.push(`二次面接 ${fmt(e)}`);
         const notCame = /来ず|リスケ|仮|辞退|キャンセル/.test(title);
         if (past && !notCame && !cur.visited) {
@@ -143,9 +144,15 @@ export async function POST() {
 
     // スタート予定日になったら「スタート」にする（進行中の人だけ）
     const today = jstDay(now);
-    const passers: { kanji: string; kana: string | null; start: string; started: boolean }[] = [];
+    const passers: { kanji: string; kana: string | null; start?: string; started?: boolean; ob?: string }[] = [];
+    const ymdSlash = (t: number) => jstDay(t).replace(/-/g, "/");
     for (const c of changes.values()) {
-      if (c.startAt == null || c.p.active === false || (c.p.start && !/スタート/.test(c.p.start))) continue; // 辞退などは触らない
+      const ob = c.obAt != null ? ymdSlash(c.obAt) : undefined;
+      if (c.startAt == null || c.p.active === false || (c.p.start && !/スタート/.test(c.p.start))) {
+        // 辞退などはスタートは触らない（二次面接日だけ書く）
+        if (ob) passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, ob });
+        continue;
+      }
       const started = jstDay(c.startAt) <= today;
       const cur = { ...c.p, ...c.patch } as Row;
       if (started && !cur.started) {
@@ -153,7 +160,7 @@ export async function POST() {
         c.notes.push("スタート✓");
       }
       if (started && !cur.start) c.patch.start = "スタート";
-      passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, start: md(c.startAt), started });
+      passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, start: md(c.startAt), started, ob });
     }
 
     const updated: { name: string; notes: string }[] = [];
@@ -166,7 +173,7 @@ export async function POST() {
       if (error) throw new Error(error.message);
       updated.push({ name: p.name_kanji, notes: [...new Set(notes)].join(" / ") });
     }
-    // 合格者スプシ（採用管理タブ）にもスタート予定日・スタートを書く
+    // 合格者スプシにもスタート予定日・スタート・二次面接日を書く
     let sheet: Record<string, unknown> = {};
     if (passers.length) {
       try {

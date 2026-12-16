@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, toIsoDate, type Applicant } from "@/lib/supabase";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -427,6 +427,7 @@ async function toSheet(a: Applicant, data: Record<string, string | null>) {
     body: JSON.stringify({
       action: "ob",
       data: {
+        ob_day: toIsoDate(a.second_interview_at).replace(/-/g, "/") || undefined, // 合格表の二次面接日
         ...data,
         name_kanji: a.name_kanji,
         name_kana: a.name_kana,
@@ -510,7 +511,7 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
       if (/見つかりません/.test(j.message ?? "")) throw new Error(j.message);
       // 日時を変えたら「リスケ」の印は外す（スプシの実施/未実施も空に戻す）
       await upd({ ob_visit: null });
-      await toSheet(a, { interview_done: "" }).catch(() => {});
+      await toSheet(a, { interview_done: "", ob_day: at.slice(0, 10).replace(/-/g, "/") }).catch(() => {});
       onMoved(new Date(`${at}:00+09:00`).getTime());
     }, true);
 
