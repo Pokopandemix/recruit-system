@@ -31,20 +31,29 @@ export default function SmsButton({ p, className = "" }: { p: P; className?: str
 
 // 保留の人へ「一次通過」のSMS（次の土日のTimeTreeの空き枠を候補に入れる）
 export function PassSmsButton({ p, className = "" }: { p: P; className?: string }) {
-  const [text, setText] = useState<string | null>(null);
+  const [choose, setChoose] = useState(false);
+  const [sheet, setSheet] = useState<{ text: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  async function open() {
+  // 1通目：次の土日のTimeTreeの空き枠を読んでから開く
+  async function first() {
+    setChoose(false);
     setBusy(true);
     try {
       const r = await fetch(`/api/timetree/free?loc=${encodeURIComponent(p.location === "大阪" ? "大阪" : "東京")}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setNote(`空き枠を読めませんでした（${j.error ?? r.status}）。日時を手で入れてください`);
       else setNote(j.slots.length ? "" : "次の土日に空き枠がありません。日時を手で入れてください");
-      setText(passFirstText(p, r.ok ? j.slots : []));
+      setSheet({ text: passFirstText(p, r.ok ? j.slots : []), title: "一次通過・1通目（日程の候補）" });
     } finally {
       setBusy(false);
     }
+  }
+  // 2通目：TimeTreeは読まない
+  function second() {
+    setChoose(false);
+    setNote("");
+    setSheet({ text: passFirstText2(p), title: "一次通過・2通目（日時確定）" });
   }
   return (
     <>
@@ -54,27 +63,27 @@ export function PassSmsButton({ p, className = "" }: { p: P; className?: string 
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          open();
+          setChoose(true);
         }}
         className={`btn bg-ios-purple/15 px-2.5 py-0.5 text-[13px] text-purple-700 dark:text-purple-300 ${className}`}
       >
         {busy ? "空き枠を確認中…" : "通過SMS"}
       </button>
-      {text !== null &&
+      {choose &&
         createPortal(
-          <SmsSheet
-            p={p}
-            initial={text}
-            title="一次通過のご連絡"
-            warn={note}
-            tabs={[
-              { label: "1通目（日程の候補）", text },
-              { label: "2通目（日時が決まったら）", text: passFirstText2(p) },
-            ]}
-            onClose={() => setText(null)}
-          />,
+          <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+            <button aria-label="閉じる" onClick={() => setChoose(false)} className="animate-fade-in absolute inset-0 bg-black/30" />
+            <div className="glass animate-sheet-up relative w-full max-w-md space-y-2 rounded-2.5xl p-4">
+              <p className="text-[15px] font-semibold">通過SMS · {displayName(p)}</p>
+              <button onClick={first} className="btn-tinted w-full py-3">1通目（日程の候補を送る）</button>
+              <button onClick={second} className="btn-tinted w-full py-3">2通目（日時が決まったら）</button>
+              <button onClick={() => setChoose(false)} className="w-full py-2 text-[15px] text-accent">閉じる</button>
+            </div>
+          </div>,
           document.body
         )}
+      {sheet &&
+        createPortal(<SmsSheet p={p} initial={sheet.text} title={sheet.title} warn={note} onClose={() => setSheet(null)} />, document.body)}
     </>
   );
 }
