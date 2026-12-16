@@ -3,7 +3,7 @@
 import { ImeTextarea } from "@/components/ImeInput";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { smsLink, smsText, passFirstText, displayName } from "@/lib/messages";
+import { smsLink, smsText, passFirstText, passFirstText2, displayName } from "@/lib/messages";
 import type { EntryData } from "@/lib/supabase";
 
 type P = EntryData & { pass_first?: boolean };
@@ -61,15 +61,32 @@ export function PassSmsButton({ p, className = "" }: { p: P; className?: string 
         {busy ? "空き枠を確認中…" : "通過SMS"}
       </button>
       {text !== null &&
-        createPortal(<SmsSheet p={p} initial={text} title="一次通過のご連絡" warn={note} onClose={() => setText(null)} />, document.body)}
+        createPortal(
+          <SmsSheet
+            p={p}
+            initial={text}
+            title="一次通過のご連絡"
+            warn={note}
+            tabs={[
+              { label: "1通目（日程の候補）", text },
+              { label: "2通目（日時が決まったら）", text: passFirstText2(p) },
+            ]}
+            onClose={() => setText(null)}
+          />,
+          document.body
+        )}
     </>
   );
 }
 
-function SmsSheet({ p, onClose, initial, title, warn }: { p: P; onClose: () => void; initial?: string; title?: string; warn?: string }) {
+function SmsSheet({ p, onClose, initial, title, warn, tabs }: { p: P; onClose: () => void; initial?: string; title?: string; warn?: string; tabs?: { label: string; text: string }[] }) {
   const [text, setText] = useState(() => initial ?? smsText(p));
+  const [tab, setTab] = useState(0);
   const [copied, setCopied] = useState(false);
-  useEffect(() => setText(initial ?? smsText(p)), [p, initial]);
+  useEffect(() => {
+    setText(initial ?? smsText(p));
+    setTab(0);
+  }, [p, initial]);
 
   async function copy() {
     try {
@@ -99,6 +116,22 @@ function SmsSheet({ p, onClose, initial, title, warn }: { p: P; onClose: () => v
             閉じる
           </button>
         </div>
+        {tabs && (
+          <div className="grid grid-cols-2 rounded-xl bg-fill/[0.12] p-0.5 text-[13px] font-semibold">
+            {tabs.map((t, i) => (
+              <button
+                key={t.label}
+                onClick={() => {
+                  setTab(i);
+                  setText(t.text);
+                }}
+                className={`rounded-lg py-1.5 ${tab === i ? "bg-surface shadow-sm" : "text-label2"}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
         <ImeTextarea
           value={text}
           onValue={setText}
