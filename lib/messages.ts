@@ -49,23 +49,33 @@ export function smsText(p: P): string {
 // 保留にしていた人へ、翌日に送る一次通過のご連絡（最終面接の候補日時つき）
 export function passFirstText(p: P, slots: number[]): string {
   const name = displayName(p) || "〇〇";
-  const list = slots.length
-    ? slots
-        .map((t, i) => {
-          const d = new Date(t + 9 * 3600e3);
-          return `${"①②③④⑤⑥⑦⑧⑨⑩⑪⑫"[i] ?? `${i + 1}.`} ${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}〜`;
-        })
-        .join("\n")
-    : "〇/〇（〇）〇:〇〇〜";
+  // 同じ日の枠はまとめて、続いている枠は「9:00〜13:00」のようにつなげる（1枠2時間）
+  const hm = (t: number) => {
+    const d = new Date(t + 9 * 3600e3);
+    return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  };
+  const byDay = new Map<string, [number, number][]>();
+  for (const t of [...slots].sort((x, y) => x - y)) {
+    const d = new Date(t + 9 * 3600e3);
+    const key = `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）`;
+    const ranges = byDay.get(key) ?? [];
+    const last = ranges[ranges.length - 1];
+    if (last && last[1] === t) last[1] = t + 2 * 3600e3;
+    else ranges.push([t, t + 2 * 3600e3]);
+    byDay.set(key, ranges);
+  }
+  const list = byDay.size
+    ? [...byDay].map(([day, rs]) => `・${day}${rs.map(([x, y]) => `${hm(x)}〜${hm(y)}`).join("／")}`).join("\n")
+    : "・〇/〇（〇）〇:〇〇〜〇:〇〇";
   return `${name}様
 
 株式会社${company(p)} 採用担当の${SENDER}です。
 先日は一次面談のご対応ありがとうございました。
 選考の結果、一次面談は【通過】となりました！
 
-最終面接の日程を、下記からお選びください。
+最終面接の日程を、下記の中からお選びください（面接は約2時間です）。
 ${list}
-ご希望の番号をこのSMSにご返信ください。
+ご希望の日にちと開始時間を、このSMSにご返信ください。
 
 【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
 【服装・持ち物】指定なし（私服可・持ち物不要）
