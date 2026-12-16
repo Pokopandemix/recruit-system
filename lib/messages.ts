@@ -46,6 +46,39 @@ export function smsText(p: P): string {
 何卒宜しくお願い致します。`;
 }
 
+// 保留にしていた人へ、翌日に送る一次通過のご連絡（最終面接の候補日時つき）
+export function passFirstText(p: P, slots: number[]): string {
+  const name = displayName(p) || "〇〇";
+  const list = slots.length
+    ? slots
+        .map((t, i) => {
+          const d = new Date(t + 9 * 3600e3);
+          return `${"①②③④⑤⑥⑦⑧"[i] ?? `${i + 1}.`} ${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}〜`;
+        })
+        .join("\n")
+    : "〇/〇（〇）〇:〇〇〜";
+  return `${name}様
+
+株式会社${company(p)} 採用担当の${SENDER}です。
+先日は一次面談のご対応ありがとうございました。
+選考の結果、一次面談は【通過】となりました！
+
+最終面接の日程を、下記からお選びください。
+${list}
+ご希望の番号をこのSMSにご返信ください。
+
+【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
+【服装・持ち物】指定なし（私服可・持ち物不要）
+
+当社は価値観を大切にした採用を行っています。現場のスタッフと楽しくお話しいただければ大丈夫ですので、緊張せずにお越しください。
+
+面接当日の朝、担当スタッフからショートメッセージをお送りしますので、ご返信をお願いいたします。
+
+恐れ入りますが、無断欠席・無断遅刻の場合は、弊社グループ各社での採用を見送らせていただきます。欠席・遅刻の際は、必ず事前にご連絡ください。
+
+何卒よろしくお願いいたします。`;
+}
+
 // OB当日の朝のリマインド（担当スタッフから）
 export function obRemindText(p: P & { ob_person?: string | null; meet_type?: string | null }): string {
   const name = displayName(p) || "〇〇";

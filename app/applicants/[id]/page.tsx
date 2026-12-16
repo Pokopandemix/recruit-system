@@ -31,7 +31,7 @@ import {
   passerSheetValues,
 } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
-import SmsButton from "@/components/SmsSheet";
+import SmsButton, { PassSmsButton } from "@/components/SmsSheet";
 import CallHistory from "@/components/CallHistory";
 import Reschedule from "@/components/Reschedule";
 import ContactPanel from "@/components/ContactPanel";
@@ -367,7 +367,12 @@ export default function ApplicantDetailPage() {
     <div className="space-y-6">
       {toast.node}
       <div>
-        <PageHeader title={a.name_kanji || "（無題）"} back={home} right={<SmsButton p={a as never} />} />
+        <PageHeader title={a.name_kanji || "（無題）"} back={home} right={
+            <span className="flex items-center gap-1.5">
+              {isHold(a) && !a.pass_first && <PassSmsButton p={a as never} />}
+              <SmsButton p={a as never} />
+            </span>
+          } />
         <div className="flex items-center gap-1.5 text-[15px] text-label2">
           <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
           <span className="min-w-0 truncate">
