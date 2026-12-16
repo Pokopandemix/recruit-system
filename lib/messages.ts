@@ -53,7 +53,7 @@ export function passFirstText(p: P, slots: number[]): string {
     ? slots
         .map((t, i) => {
           const d = new Date(t + 9 * 3600e3);
-          return `${"①②③④⑤⑥⑦⑧"[i] ?? `${i + 1}.`} ${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}〜`;
+          return `${"①②③④⑤⑥⑦⑧⑨⑩⑪⑫"[i] ?? `${i + 1}.`} ${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}〜`;
         })
         .join("\n")
     : "〇/〇（〇）〇:〇〇〜";

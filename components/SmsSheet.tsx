@@ -29,7 +29,7 @@ export default function SmsButton({ p, className = "" }: { p: P; className?: str
   );
 }
 
-// 保留の人へ「一次通過」のSMS（次の日曜日のTimeTreeの空き枠を候補に入れる）
+// 保留の人へ「一次通過」のSMS（次の土日のTimeTreeの空き枠を候補に入れる）
 export function PassSmsButton({ p, className = "" }: { p: P; className?: string }) {
   const [text, setText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export function PassSmsButton({ p, className = "" }: { p: P; className?: string 
       const r = await fetch(`/api/timetree/free?loc=${encodeURIComponent(p.location === "大阪" ? "大阪" : "東京")}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setNote(`空き枠を読めませんでした（${j.error ?? r.status}）。日時を手で入れてください`);
-      else setNote(j.slots.length ? "" : "次の日曜日に空き枠がありません。日時を手で入れてください");
+      else setNote(j.slots.length ? "" : "次の土日に空き枠がありません。日時を手で入れてください");
       setText(passFirstText(p, r.ok ? j.slots : []));
     } finally {
       setBusy(false);
