@@ -74,8 +74,7 @@ export function passFirstText(p: P, slots: number[]): string {
 選考の結果、一次面談は【通過】となりました。
 
 最終面接のご案内です。
-【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
-【服装・持ち物】指定なし（私服可・持ち物不要）
+【場所】${p.location === "大阪" ? "梅田駅から徒歩5分" : "池袋駅から徒歩5分"}（詳しい住所は日時が決まり次第お送りします）
 
 最終面接の日程を、下記の中からお選びください（面接は1〜2時間ほどです）。
 ${list}
@@ -91,6 +90,8 @@ ${list}
 export function passFirstText2(p: P): string {
   return `承知致しました。
 【日時】${interviewText(p.second_interview_at || p.visit_at)}
+【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
+【服装・持ち物】指定なし（私服可・持ち物不要）
 
 面接当日の朝、担当スタッフからショートメッセージをお送りしますので、ご返信をお願いいたします。
 
