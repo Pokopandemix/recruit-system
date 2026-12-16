@@ -41,11 +41,12 @@ export default function ReportPage() {
     },
     []
   );
-  // 日付を変えたら自動で集計
+  // 日付を変えたら表示を消すだけ（集計は「集計」ボタンを押したときだけ）
   useEffect(() => {
     setData(null);
-    void load(day);
-  }, [day, load]);
+    setError(null);
+    setStatus("未作成");
+  }, [day]);
 
   const r = data?.result;
   const pending = r?.questions.length ?? 0;
