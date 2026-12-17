@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, useToast } from "@/components/ui";
-import { addDays, todayJst, type Question, type ReportResult, type ReportSettings } from "@/lib/report";
+import { addDays, todayJst, type Item, type Period, type Question, type ReportResult, type ReportSettings } from "@/lib/report";
 
 type Run = { id: string; created_at: string; status: string; pending: number; daily: string | null; monthly: string | null; auto: boolean; error: string | null };
 type Data = { result: ReportResult; settings: ReportSettings; fetchedAt: string; companies: string[]; areas: string[]; runs: Run[] };
@@ -144,6 +144,7 @@ export default function ReportPage() {
       {r && (
         <section className="space-y-3">
           <pre className={`card whitespace-pre-wrap p-4 font-sans text-[15px] leading-relaxed ${ready ? "" : "opacity-60"}`}>{`${r.dailyText}\n${SEP}\n${r.monthlyText}`}</pre>
+          <Breakdown p={r.daily} />
           {!ready && <p className="px-1 text-[13px] text-ios-orange">確認事項に回答すると完成版になり、コピーできます（今の表示は仮の数字です）</p>}
           <button disabled={!ready} onClick={() => void copy(`${r.dailyText}\n${SEP}\n${r.monthlyText}`, "日報と月報")} className="tile press w-full py-3 text-[15px]" style={{ "--c": "var(--green)" } as React.CSSProperties}>
             コピー
@@ -193,5 +194,35 @@ function QuestionCard({ q, d, set, onSave, saving }: { q: Question; d: Draft; se
         </button>
       </div>
     </div>
+  );
+}
+
+// 今日の内訳：どの人が数えられているか（名前を押すと詳細へ）
+function Breakdown({ p }: { p: Period }) {
+  const rows: [string, Item[]][] = [
+    ...Object.entries(p.first).map(([k, v]) => [`一次 ${k}`, v] as [string, Item[]]),
+    ["OB設置", p.apply.OB設置],
+    ...Object.entries(p.ob).map(([k, v]) => [`OB ${k}`, v] as [string, Item[]]),
+    ["スタート", p.start],
+  ];
+  const list = rows.filter(([, v]) => v?.length);
+  if (!list.length) return null;
+  return (
+    <details className="card p-4">
+      <summary className="text-[15px] font-semibold text-accent">今日の内訳（名前）</summary>
+      <div className="mt-2 space-y-2">
+        {list.map(([k, v]) => (
+          <div key={k}>
+            <p className="text-[13px] font-semibold text-label2">{k}（{v.length}）</p>
+            {v.map((it, i) => (
+              <p key={`${it.id}${i}`} className="text-[14px]">
+                {it.id.startsWith("sheet:") ? it.name : <Link href={`/applicants/${it.id}`} className="text-accent">{it.name}</Link>}
+                <span className="text-label2">　{it.note}</span>
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
