@@ -240,13 +240,15 @@ export default function ApplicantDetailPage() {
     x.pass_first ? "通過" : !x.active ? (/辞退/.test(x.dropout_reason ?? "") ? "辞退" : x.end_type === "不採用" ? "落ち" : null) : isHold(x) ? "保留" : null;
   // 一次の結果を応募管理のSTに書く（通過→〇・落ち→落ち・それ以外→空）。通過なら合格表にも行を作る
   async function pushFirstSheet(x: Applicant, result: string | null) {
+    // 保留にしていた人を通過にしたら、一次面談日を今日にする（日報は今日の通過として数える）
+    const day = result === "通過" && isHold(x) ? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) : undefined;
     const post = (body: object) =>
       fetch("/api/sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         .then((r) => r.json())
         .catch((e) => ({ error: (e as Error).message }));
     const who = { name_kanji: x.name_kanji, name_kana: x.name_kana, phone: x.phone };
     const [st, ps] = await Promise.all([
-      post({ action: "firstResult", data: { ...who, result } }),
+      post({ action: "firstResult", data: { ...who, result, day } }),
       result === "通過"
         ? post({
             action: "passerSet",
@@ -258,7 +260,7 @@ export default function ApplicantDetailPage() {
         : Promise.resolve(null),
     ]);
     const msg = [
-      st.error ? `応募管理：${st.error}` : st.skipped ? `応募管理：STが「${st.st}」なので変えていません` : `応募管理${st.row}行目のSTを「${st.st || "空欄"}」に`,
+      st.error ? `応募管理：${st.error}` : st.skipped ? `応募管理：STが「${st.st}」なので変えていません` : `応募管理${st.row}行目のSTを「${st.st || "空欄"}」に${st.day ? `・一次面談日を${st.day.slice(5).replace("-", "/")}に` : ""}`,
       ps ? (ps.error ? `合格表：${ps.error}` : `合格表${ps.row}行目${ps.added ? "に追加" : "にあり"}`) : "",
     ].filter(Boolean).join("・");
     if (st.error || ps?.error) setError(msg);

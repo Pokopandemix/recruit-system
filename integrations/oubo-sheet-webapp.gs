@@ -642,7 +642,7 @@ function appYears_(vals, disp, col) {
   return out;
 }
 
-// アプリで一次の結果を付けたら、応募管理のSTに書く（通過→〇、落ち→落ち、それ以外→〇・落ちを消す）
+// アプリで一次の結果を付けたら、応募管理のSTに書く（通過→〇、落ち→落ち、それ以外→〇・落ちを消す）。day があれば一次面談日も書く
 // 電話番号→漢字→カナの順で、いちばん下（新しい）の行を探す。対象外・ブラックリスト・入社済みの行は変えない
 function appFirstResult_(d) {
   const lock = LockService.getScriptLock();
@@ -669,7 +669,9 @@ function appFirstResult_(d) {
     if (/対象外|ブラックリスト|入社済/.test(cur)) return { row: row, st: cur, skipped: true };
     const st = d.result === "通過" ? "〇" : d.result === "落ち" ? "落ち" : /^(〇|○|落ち)$/.test(cur) ? "" : cur;
     if (st !== cur) sh.getRange(row, C.st).setValue(st);
-    return { row: row, st: st };
+    // 保留から通過にしたときは、一次面談日を通過にした日にする（日報はこの日で数える）
+    if (d.result === "通過" && d.day && C.firstDay) sh.getRange(row, C.firstDay).setValue(String(d.day).replace(/-/g, "/"));
+    return { row: row, st: st, day: d.result === "通過" && d.day ? d.day : undefined };
   } finally {
     lock.releaseLock();
   }
