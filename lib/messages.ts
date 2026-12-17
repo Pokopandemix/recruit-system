@@ -86,7 +86,7 @@ ${list}
 
 // 一次通過のご連絡の2通目（日時の返信が来たあと）
 export function passFirstText2(p: P): string {
-  return `承知致しました。
+  return `ご確認ありがとうございます。承知致しました。
 【日時】${interviewText(p.second_interview_at || p.visit_at)}
 【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
 【服装・持ち物】指定なし（私服可・持ち物不要）
