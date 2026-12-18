@@ -57,7 +57,11 @@ function doPost(e) {
   try {
     if (body.action === "check") return appOut_(appCheck_(body.data || {}));
     if (body.action === "append") return appOut_(appAppend_(body.data || {}));
-    if (body.action === "passer") return appOut_(appPasser_(body.items || []));
+    if (body.action === "passer") {
+      const res = appPasser_(body.items || []);
+      res.bases = appSyncBases_();
+      return appOut_(res);
+    }
     if (body.action === "ob") return appOut_(appOb_(body.data || {}));
     if (body.action === "applyDates") return appOut_(appApplyDates_());
     if (body.action === "passerJobs") return appOut_(appPasserJobs_(body.items || []));
@@ -463,13 +467,19 @@ function appPasserRow_(sh, head, d) {
       ["性別", /女/.test(d.gender || "") ? "女" : /男/.test(d.gender || "") ? "男" : ""],
       ["年齢", d.age],
       ["媒体名", d.source],
-      ["場所", d.location],
     ];
     base.forEach(([n, v]) => {
       const c = head.indexOf(n) + 1;
       if (c && v) sh.getRange(row, c).setNumberFormat("@").setValue(String(v));
     });
     added = true;
+  }
+  // 対応拠点：応募管理の「面接」（東京/大阪）に合わせる（応募管理が空欄なら、合格表が空欄のときだけアプリの拠点）
+  const cBase = head.indexOf("対応拠点") + 1;
+  if (cBase) {
+    const now = String(sh.getRange(row, cBase).getDisplayValue()).trim();
+    const area = appApplyArea_(d) || (!now && /東京|大阪/.test(d.location || "") ? (/東京/.test(d.location) ? "東京" : "大阪") : "");
+    if (area && area !== now) sh.getRange(row, cBase).setValue(area);
   }
   // 業種：アプリに表示している職種をそのまま入れる（毎回上書き）
   const cJob = head.indexOf("業種") + 1;
@@ -644,6 +654,76 @@ function appYears_(vals, disp, col) {
 
 // アプリで一次の結果を付けたら、応募管理のSTに書く（通過→〇、落ち→落ち、それ以外→〇・落ちを消す）。day があれば一次面談日も書く
 // 電話番号→漢字→カナの順で、いちばん下（新しい）の行を探す。対象外・ブラックリスト・入社済みの行は変えない
+// 応募管理で、電話→漢字→カナの順に下から探して行番号を返す（見つからなければ -1）
+function appFindApplyRow_(disp, C, d) {
+  const phone = appPhone_(d.phone), name = appName_(d.name_kanji), kana = appKata_(d.name_kana);
+  const tests = [
+    (r) => phone.length >= 10 && appPhone_(r[C.phone - 1]) === phone,
+    (r) => name.length >= 2 && appName_(r[C.name - 1]) === name,
+    (r) => kana.length >= 2 && appKata_(r[C.kana - 1]) === kana,
+  ];
+  for (const t of tests) for (let i = disp.length - 1; i >= 1; i--) if (t(disp[i])) return i + 1;
+  return -1;
+}
+// 合格表の「対応拠点」を応募管理の「面接」（東京/大阪）に合わせる（応募日が直近90日の行だけ。毎朝の自動実行で呼ばれる）
+function appSyncBases_() {
+  try {
+    const ash = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+    const AC = appCols_(ash);
+    if (ash.getLastRow() < 2) return [];
+    const adisp = ash.getRange(1, 1, ash.getLastRow(), APP_WIDTH).getDisplayValues();
+    const sh = appPasserSheet_();
+    const head = appPasserHead_(sh);
+    const col = (n) => head.indexOf(n) + 1;
+    const c = { apply: col("応募日"), kanji: col("名前（漢字）"), kana: col("名前(カタカナ)"), base: col("対応拠点") };
+    if (!c.kanji || !c.base) return [];
+    const last = sh.getLastRow();
+    const vals = sh.getRange(1, 1, last, head.length).getValues();
+    const disp = sh.getRange(1, 1, last, head.length).getDisplayValues();
+    const limit = new Date(Date.now() - 90 * 864e5);
+    const changed = [];
+    for (let i = 1; i < last; i++) {
+      const name = String(disp[i][c.kanji - 1]).trim();
+      if (!name) continue;
+      // 応募日：日付ならそのまま、「12/6」のような文字は今年（未来なら去年）として読む
+      let d = c.apply ? vals[i][c.apply - 1] : null;
+      if (!(d instanceof Date)) {
+        const m = String(disp[i][c.apply - 1] || "").normalize("NFKC").match(/^(?:(\d{4})\D)?(\d{1,2})\D(\d{1,2})/);
+        if (!m) continue;
+        const now = new Date();
+        d = new Date(m[1] ? +m[1] : now.getFullYear(), +m[2] - 1, +m[3]);
+        if (!m[1] && d > now) d.setFullYear(d.getFullYear() - 1);
+      }
+      if (d < limit) continue;
+      const ar = appFindApplyRow_(adisp, AC, { name_kanji: name, name_kana: c.kana ? disp[i][c.kana - 1] : "" });
+      const area = ar > 0 ? String(adisp[ar - 1][AC.area - 1] || "").trim() : "";
+      if (!/^(東京|大阪)$/.test(area)) continue;
+      if (area === String(disp[i][c.base - 1]).trim()) continue;
+      sh.getRange(i + 1, c.base).setValue(area);
+      changed.push(i + 1 + "行目 " + name + "：" + area);
+    }
+    return changed;
+  } catch (e) {
+    return ["エラー：" + e.message];
+  }
+}
+
+// 応募管理の「面接」（東京/大阪）
+function appApplyArea_(d) {
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(APP_TAB);
+    const C = appCols_(sh);
+    const last = sh.getLastRow();
+    if (last < 2) return "";
+    const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
+    const row = appFindApplyRow_(disp, C, d);
+    const area = row > 0 ? String(disp[row - 1][C.area - 1] || "").trim() : "";
+    return /^(東京|大阪)$/.test(area) ? area : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 function appFirstResult_(d) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -653,17 +733,7 @@ function appFirstResult_(d) {
     const last = sh.getLastRow();
     if (last < 2) return { error: "行がありません" };
     const disp = sh.getRange(1, 1, last, APP_WIDTH).getDisplayValues();
-    const phone = appPhone_(d.phone), name = appName_(d.name_kanji), kana = appKata_(d.name_kana);
-    let row = -1;
-    const tests = [
-      (r) => phone.length >= 10 && appPhone_(r[C.phone - 1]) === phone,
-      (r) => name.length >= 2 && appName_(r[C.name - 1]) === name,
-      (r) => kana.length >= 2 && appKata_(r[C.kana - 1]) === kana,
-    ];
-    for (const t of tests) {
-      for (let i = last - 1; i >= 1 && row < 0; i--) if (t(disp[i])) row = i + 1;
-      if (row > 0) break;
-    }
+    const row = appFindApplyRow_(disp, C, d);
     if (row < 0) return { error: "応募管理に見つかりませんでした" };
     const cur = String(disp[row - 1][C.st - 1] || "").trim();
     if (/対象外|ブラックリスト|入社済/.test(cur)) return { row: row, st: cur, skipped: true };

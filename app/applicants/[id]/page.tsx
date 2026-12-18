@@ -92,7 +92,7 @@ export default function ApplicantDetailPage() {
       body: JSON.stringify({
         action: "passerSet",
         data: {
-          name_kanji: cur.name_kanji, name_kana: cur.name_kana, gender: cur.gender, age: cur.age,
+          name_kanji: cur.name_kanji, name_kana: cur.name_kana, phone: cur.phone, gender: cur.gender, age: cur.age,
           source: cur.source, location: cur.location, apply_date: cur.apply_date, values, dates,
           job: patch.job_title ?? cur.job_title ?? cur.desired_job,
         },

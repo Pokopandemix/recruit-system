@@ -173,14 +173,12 @@ export async function POST() {
       if (error) throw new Error(error.message);
       updated.push({ name: p.name_kanji, notes: [...new Set(notes)].join(" / ") });
     }
-    // 合格者スプシにもスタート予定日・スタート・二次面接日を書く
+    // 合格者スプシにもスタート予定日・スタート・二次面接日を書く（対応拠点は応募管理の「面接」に合わせる。毎回）
     let sheet: Record<string, unknown> = {};
-    if (passers.length) {
-      try {
-        sheet = (await callGas({ action: "passer", items: passers })).json;
-      } catch (e) {
-        sheet = { error: (e as Error).message };
-      }
+    try {
+      sheet = (await callGas({ action: "passer", items: passers })).json;
+    } catch (e) {
+      sheet = { error: (e as Error).message };
     }
     return Response.json({ total: events.length, people: people.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet });
   } catch (e) {
