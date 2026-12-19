@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, fromIsoDateTime, toIsoDate, normKana, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, toIsoDate, type Applicant } from "@/lib/supabase";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -141,16 +141,20 @@ export default function ObPage() {
     if (!kana) return alert("件名から名前（カタカナ）を読めませんでした");
     const age = title.normalize("NFKC").match(/\((\d{2})\)/)?.[1] ?? null;
     void (async () => {
-    // すでにアプリにいる人（カナが同じ）なら、追加せずその人を開く（二重登録を防ぐ）
-    const { data: same } = await supabase.from("applicants").select("id,name_kanji,name_kana,age,created_at").ilike("name_kana", `${kana.slice(0, 2)}%`);
-    const hit = (same ?? []).filter((x) => normKana(x.name_kana) === kana).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
-    if (hit.length) {
-      if (confirm(`「${hit[0].name_kanji || kana}」はアプリにいます。開きますか？`)) location.href = `/applicants/${hit[0].id}`;
-      return;
-    }
-    if (!confirm(`「${kana}」をアプリに追加しますか？`)) return;
     const d = new Date(r.t);
     const p2 = (n: number) => String(n).padStart(2, "0");
+    const at = fromIsoDateTime(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`);
+    // すでにアプリにいれば開く。消えた人は応募管理スプシから戻す
+    const res = await fetch("/api/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kana, age, area: r.area, second_interview_at: at }) })
+      .then((x) => x.json())
+      .catch((e) => ({ error: (e as Error).message }));
+    if (res.id) {
+      if (!res.existed) await loadTT(true);
+      if (confirm(res.existed ? "この人はアプリにいます。開きますか？" : `「${res.name || kana}」を応募管理からアプリに戻しました。開きますか？`)) location.href = `/applicants/${res.id}`;
+      return;
+    }
+    if (res.error) return alert(res.error);
+    if (!confirm(`応募管理にも見つかりません。「${kana}」をアプリに追加しますか？`)) return;
     supabase
       .from("applicants")
       .insert({
@@ -159,7 +163,7 @@ export default function ObPage() {
         age,
         company: /universe/i.test(title) ? "universe" : "Antrace",
         location: r.area || null,
-        second_interview_at: fromIsoDateTime(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`),
+        second_interview_at: at,
         pass_first: true,
         stage: "一次通過",
         active: true,
