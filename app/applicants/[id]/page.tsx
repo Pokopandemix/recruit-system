@@ -248,7 +248,21 @@ export default function ApplicantDetailPage() {
         .catch((e) => ({ error: (e as Error).message }));
     const who = { name_kanji: x.name_kanji, name_kana: x.name_kana, phone: x.phone };
     const [st, ps] = await Promise.all([
-      post({ action: "firstResult", data: { ...who, result, day } }),
+      (async () => {
+        const r1 = await post({ action: "firstResult", data: { ...who, result, day } });
+        if (!/見つかりません/.test(r1.error ?? "")) return r1;
+        // 応募管理にいない人（登録時の追記失敗など）は、行を足してからもう一度書く
+        const ap = await post({
+          action: "append",
+          data: {
+            apply_date: (x.apply_date ?? "").replace(/-/g, "/") || undefined, source: x.source, desired_job: x.job_title ?? x.desired_job, ...who, name_kana: x.name_kana,
+            gender: x.gender, age: x.age, location: x.location, residence: x.residence ?? x.address, st: "",
+          },
+        });
+        if (ap.error) return { error: `応募管理に行を足せませんでした（${ap.error}）` };
+        const r2 = await post({ action: "firstResult", data: { ...who, result, day } });
+        return r2.error ? r2 : { ...r2, added: true };
+      })(),
       result === "通過"
         ? post({
             action: "passerSet",
@@ -260,7 +274,7 @@ export default function ApplicantDetailPage() {
         : Promise.resolve(null),
     ]);
     const msg = [
-      st.error ? `応募管理：${st.error}` : st.skipped ? `応募管理：STが「${st.st}」なので変えていません` : `応募管理${st.row}行目のSTを「${st.st || "空欄"}」に${st.day ? `・一次面談日を${st.day.slice(5).replace("-", "/")}に` : ""}`,
+      st.error ? `応募管理：${st.error}` : st.skipped ? `応募管理：STが「${st.st}」なので変えていません` : `応募管理${st.added ? "に行を足し、" : ""}${st.row}行目のSTを「${st.st || "空欄"}」に${st.day ? `・一次面談日を${st.day.slice(5).replace("-", "/")}に` : ""}`,
       ps ? (ps.error ? `合格表：${ps.error}` : `合格表${ps.row}行目${ps.added ? "に追加" : "にあり"}`) : "",
     ].filter(Boolean).join("・");
     if (st.error || ps?.error) setError(msg);
