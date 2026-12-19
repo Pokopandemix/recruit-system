@@ -31,18 +31,21 @@ export async function compute(req: Request): Promise<Response> {
     const evs = win.filter(isOb);
 
     // 名前で人を探す（3文字以上）
-    const data: { id: string; name_kanji: string | null; name_kana: string | null; age: string | null; active: boolean }[] = [];
+    const data: { id: string; name_kanji: string | null; name_kana: string | null; age: string | null; active: boolean; created_at: string | null }[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data: d, error } = await supabase.from("applicants").select("id,name_kanji,name_kana,age,active").range(from, from + 999);
+      const { data: d, error } = await supabase.from("applicants").select("id,name_kanji,name_kana,age,active,created_at").range(from, from + 999);
       if (error) throw new Error(error.message);
       data.push(...(d ?? []));
       if (!d || d.length < 1000) break;
     }
-    const index = new Map<string, { id: string; age: string | null; active: boolean }[]>();
+    type H = { id: string; age: string | null; active: boolean; created_at: string | null };
+    const index = new Map<string, H[]>();
+    // 同じ人が2回登録されているときは、新しく登録した方
+    const newest = (l: H[]) => [...l].sort((x, y) => String(y.created_at ?? "").localeCompare(String(x.created_at ?? "")))[0];
     for (const p of data ?? []) {
       for (const k of [normName(p.name_kanji), normKana(p.name_kana)]) {
         if (k.length < 3) continue;
-        index.set(k, [...(index.get(k) ?? []), { id: p.id, age: p.age, active: p.active }]);
+        index.set(k, [...(index.get(k) ?? []), { id: p.id, age: p.age, active: p.active, created_at: p.created_at }]);
       }
     }
     const keys = [...index.keys()].sort((a, b) => b.length - a.length);
@@ -54,7 +57,7 @@ export async function compute(req: Request): Promise<Response> {
         const age = /[(（](\d{2})[)）]/.exec(e.title ?? "")?.[1];
         const byAge = age ? hit.filter((h) => h.age === age) : hit;
         const act = byAge.filter((h) => h.active); // 同名なら進行中の人
-        hit = byAge.length === 1 ? byAge : act.length === 1 ? act : [];
+        hit = byAge.length === 1 ? byAge : act.length === 1 ? act : act.length > 1 && age ? [newest(act)] : [];
       }
       // 見つからなければ「名字の頭3文字＋年齢」で探す（スガワラ/スガハラのような表記ゆれ）
       if (hit.length !== 1) {
@@ -63,8 +66,8 @@ export async function compute(req: Request): Promise<Response> {
         if (age && kana) {
           const near = data.filter((p) => p.age === age && normKana(p.name_kana).startsWith(kana.slice(0, 3)));
           const act = near.filter((p) => p.active);
-          const one = near.length === 1 ? near : act.length === 1 ? act : [];
-          if (one.length === 1) hit = [{ id: one[0].id, age: one[0].age, active: one[0].active }];
+          const one = near.length === 1 ? near : act.length === 1 ? act : act.length > 1 ? [newest(act)] : [];
+          if (one.length === 1) hit = [{ id: one[0].id, age: one[0].age, active: one[0].active, created_at: one[0].created_at }];
         }
       }
       return { uuid: e.uuid, title: e.title, start: ms(e.start_at), area: e.label_id === ob.tokyo ? "東京" : "大阪", applicant_id: hit.length === 1 ? hit[0].id : null, zoom: /zoom|ズーム/i.test(`${e.title ?? ""} ${e.note ?? ""}`.normalize("NFKC")) };
