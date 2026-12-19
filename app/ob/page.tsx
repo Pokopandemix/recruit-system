@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, fromIsoDateTime, toIsoDate, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, toIsoDate, normKana, type Applicant } from "@/lib/supabase";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -139,14 +139,24 @@ export default function ObPage() {
     const title = r.a.name_kanji ?? "";
     const kana = title.normalize("NFKC").replace(/\s+/g, "").match(/[ァ-ヶー]{3,}/g)?.sort((x, y) => y.length - x.length)[0];
     if (!kana) return alert("件名から名前（カタカナ）を読めませんでした");
+    const age = title.normalize("NFKC").match(/\((\d{2})\)/)?.[1] ?? null;
+    void (async () => {
+    // すでにアプリにいる人（カナが同じ）なら、追加せずその人を開く（二重登録を防ぐ）
+    const { data: same } = await supabase.from("applicants").select("id,name_kanji,name_kana,age,created_at").ilike("name_kana", `${kana.slice(0, 2)}%`);
+    const hit = (same ?? []).filter((x) => normKana(x.name_kana) === kana).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+    if (hit.length) {
+      if (confirm(`「${hit[0].name_kanji || kana}」はアプリにいます。開きますか？`)) location.href = `/applicants/${hit[0].id}`;
+      return;
+    }
     if (!confirm(`「${kana}」をアプリに追加しますか？`)) return;
     const d = new Date(r.t);
     const p2 = (n: number) => String(n).padStart(2, "0");
     supabase
       .from("applicants")
       .insert({
+        name_kanji: kana,
         name_kana: kana,
-        age: title.normalize("NFKC").match(/\((\d{2})\)/)?.[1] ?? null,
+        age,
         company: /universe/i.test(title) ? "universe" : "Antrace",
         location: r.area || null,
         second_interview_at: fromIsoDateTime(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`),
@@ -156,6 +166,7 @@ export default function ObPage() {
         sources: "TimeTree",
       })
       .then(({ error }) => (error ? alert(error.message) : loadTT(true)));
+    })();
   }, [edit, rows, loadTT]);
 
   return (
