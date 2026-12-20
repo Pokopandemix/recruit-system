@@ -401,7 +401,7 @@ export default function ApplicantDetailPage() {
             <input
               type="date"
               value={toIsoDate(a.apply_date)}
-              onChange={(e) => setText("apply_date", fromIsoDate(e.target.value, false))}
+              onChange={(e) => setText("apply_date", e.target.value.replace(/-0?/g, "/"))}
               className="absolute inset-0 opacity-0"
               aria-label="応募日"
             />
