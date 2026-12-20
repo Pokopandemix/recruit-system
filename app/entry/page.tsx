@@ -195,6 +195,7 @@ export default function EntryPage() {
           const spec = ENTRY_FIELDS.find((x) => x.key === k);
           (f as Record<string, string>)[k] = spec?.options ? fitOption(v, spec.options) : v;
         }
+        delete f.apply_date; // 応募日＝アプリに入れた日（画像の応募日は使わない）
         if (f.location && !ENTRY_AREAS.includes(f.location)) delete f.location; // 大阪・東京以外は空に
         f.company = fitOption(f.company, COMPANIES) || "Antrace";
         if (f.job_title) f.desired_job = jobShort(f.job_title); // スプシ用の短い表記（音楽の編集などは職種名のまま）
