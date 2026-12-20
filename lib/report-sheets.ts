@@ -100,7 +100,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
   });
 
   // 合格者スプシ：載っている人＝一次通過（OB設置）。OBの来社・結果
-  sh.passer.forEach(([date, kanji, kana, gender, age, source, base, done, meet, obRes, closeRes, startDay, phase, obDay], i) => {
+  sh.passer.forEach(([date, kanji, kana, gender, age, source, base, done, meet, obRes, closeRes, startDay, phase, obDay], i, row) => {
     const d = dayOf(date);
     let r = find(d, "", kana, kanji, age);
     if (r) matched++;
@@ -112,6 +112,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
     r.age = set(age) ?? r.age;
     if (/東京|大阪/.test(base ?? "")) r.location = /東京/.test(base) ? "東京" : "大阪";
     r.passer = true;
+    r.passer_raw = row[i];
     r.pass_first = true;
     r.sheet_first = "通過";
     const v = (done ?? "").trim();

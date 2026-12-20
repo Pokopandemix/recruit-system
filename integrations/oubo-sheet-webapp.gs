@@ -772,7 +772,7 @@ function appReportSheets_(from) {
   if (pl >= 2) {
     const vals = ps.getRange(1, 1, pl, head.length).getValues();
     const disp = ps.getRange(1, 1, pl, head.length).getDisplayValues();
-    const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ", "二次面接日"].map(col);
+    const keys = ["応募日", "名前（漢字）", "名前(カタカナ)", "性別", "年齢", "媒体名", "対応拠点", "実施/未実施", "対面/zoom", "OB結果", "クロ面結果", "スタート予定日", "フェーズ", "二次面接日", "OB者", "クロ面者", "合格連絡", "オリテ予定日", "入社前研修日", "リーダー紹介日", "社長面談予定日", "配属先拠点", "退社"].map(col);
     const days = appYears_(vals, disp, keys[0]);
     for (let r = 1; r < pl; r++) {
       const d = disp[r];

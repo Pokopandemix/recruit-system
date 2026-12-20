@@ -9,11 +9,25 @@ export type SyncChange = { id: string; name: string; changes: string[] };
 
 const blank = (v: unknown) => v == null || String(v).trim() === "";
 const STEP_COLS = STEPS.map((s) => s.key).join(",");
+// 合格表の採用後の列（GASが返す順。0〜13は既存の列）
+const EXTRA = [
+  ["ob_person", 14, "OB者"],
+  ["close_person", 15, "クロ面者"],
+  ["pass_contact", 16, "合格連絡"],
+  ["orientation", 17, "オリテ日"],
+  ["pretraining", 18, "入社前研修"],
+  ["leader_intro", 19, "リーダー紹介"],
+  ["ceo_meeting", 20, "社長面談日"],
+  ["assignment", 21, "配属先"],
+  ["resign", 22, "退社"],
+  ["phase", 12, "フェーズ"],
+] as const;
+const DROP = /辞退|不通/;
 
 export async function syncSheets(apply: boolean, days = 120): Promise<{ changed: SyncChange[]; checked: number }> {
   const from = new Date(Date.now() - days * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
   const sheets = await fetchSheets(from);
-  const cols = [...new Set([...REPORT_COLUMNS.split(","), ...STEP_COLS.split(","), "stage"])].join(",");
+  const cols = [...new Set([...REPORT_COLUMNS.split(","), ...STEP_COLS.split(","), "stage", ...EXTRA.map((e) => e[0])])].join(",");
   const rows: Row[] = [];
   for (let p = 0; ; p++) {
     const { data, error } = await supabase.from("applicants").select(cols).range(p * 1000, p * 1000 + 999);
@@ -65,6 +79,29 @@ export async function syncSheets(apply: boolean, days = 120): Promise<{ changed:
       if (blank(o.second_interview_at) && !blank(m.second_interview_at)) {
         const d = parseDay(String(m.second_interview_at), today);
         if (d) put("second_interview_at", fromIsoDate(d), "二次面接日");
+      }
+      // 採用後の動き（スプシに書いてあれば上書き）
+      const raw = (m.passer_raw ?? []) as unknown[];
+      const v = (i: number) => String(raw[i] ?? "").trim();
+      for (const [k, i, label] of EXTRA) if (v(i) && v(i) !== String(o[k] ?? "")) put(k, v(i), label);
+      const past = (i: number) => {
+        const d = v(i) && parseDay(v(i), today);
+        return !!d && d <= today;
+      };
+      if (/〇|○/.test(v(16)) && !o.pass_notified) put("pass_notified", true, "合格連絡チェック");
+      if (past(17) && !/オリテ前辞退|合格連絡不通/.test(v(12)) && !o.orientation_done) put("orientation_done", true, "オリテチェック");
+      if (past(20) && !o.ceo_done) put("ceo_done", true, "社長面談チェック");
+      // 終了：アンクロ・OB×＝不採用／辞退・不通・退社＝脱落
+      if (o.active) {
+        const close = String(m.close_result ?? "");
+        if (/アンクロ/.test(close) || (!close && /[×✕]/.test(String(m.ob_result ?? "")))) {
+          put("active", false, "対応中");
+          put("end_type", "不採用", "終了");
+        } else if (DROP.test(v(12)) || m.ob_visit === "辞退" || v(22)) {
+          put("active", false, "対応中");
+          put("end_type", "脱落", "終了");
+          put("dropout_reason", DROP.test(v(12)) ? v(12) : v(22) ? "退社" : "OB辞退", "理由");
+        }
       }
       if (m.started && !o.started) put("started", true, "スタート");
       if (blank(o.start_date) && !blank(m.start_date)) {

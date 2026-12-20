@@ -41,6 +41,7 @@ export type ReportRow = {
   apply_first_day?: string | null; // 応募管理スプシの一次面談日
   apply_st_res?: string | null; // 応募管理スプシのSTの一次結果（通過・落ち・集計対象外）
   apply_pass?: boolean; // 応募管理スプシのSTが〇（日報の通過数＝OB設置はこの人だけ）
+  passer_raw?: string[]; // 合格表の行（アプリへの反映用）
 };
 export const REPORT_COLUMNS =
   "id,name_kanji,name_kana,gender,age,phone,source,company,location,apply_date,created_at,updated_at,first_at,pass_first,visited,hired,started,active,end_type,dropout_reason,hold_since,second_interview_at,ob_visit,ob_result,close_result,meet_type,start_date,start_available,setup_date,phone_date";
