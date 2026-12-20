@@ -1,3 +1,4 @@
+import { syncSheets } from "@/lib/sheet-sync";
 import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
 import { supabase as sb, normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
 import { callGas } from "@/lib/gas";
@@ -180,7 +181,14 @@ export async function POST() {
     } catch (e) {
       sheet = { error: (e as Error).message };
     }
-    return Response.json({ total: events.length, people: people.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet });
+    // 応募管理スプシ・合格表の結果をアプリに反映（毎朝）
+    let fromSheets: unknown;
+    try {
+      fromSheets = (await syncSheets(true)).changed.length;
+    } catch (e) {
+      fromSheets = { error: (e as Error).message };
+    }
+    return Response.json({ total: events.length, people: people.length, updated, unmatched: unmatched.slice(0, 50), ambiguous, sheet, fromSheets });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }

@@ -110,6 +110,8 @@ export default function ReportPage() {
         </p>
       </section>
 
+      <SheetSync />
+
       {error && (
         <div className="rounded-2xl bg-ios-red/10 p-4 text-[14px] text-ios-red">
           <p className="font-semibold">【取得エラー】</p>
@@ -152,6 +154,61 @@ export default function ReportPage() {
         </section>
       )}
     </div>
+  );
+}
+
+// 応募管理スプシ・合格表の内容をアプリに反映（先に確認だけ→反映）
+function SheetSync() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [list, setList] = useState<{ id: string; name: string; changes: string[] }[] | null>(null);
+  const run = async (apply: boolean) => {
+    setBusy(true);
+    try {
+      const r = await fetch("/api/sync-sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply }) });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error ?? "失敗しました");
+      if (apply) {
+        toast.show(`${j.changed.length}人をアプリに反映しました`);
+        setList(null);
+      } else setList(j.changed);
+    } catch (e) {
+      toast.show((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card space-y-2 p-4">
+      {toast.node}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[15px] font-semibold">スプシ → アプリに反映</p>
+        <button onClick={() => void run(false)} disabled={busy} className="tile press px-3 py-1.5 text-[14px]">
+          {busy && !list ? "確認中…" : "確認"}
+        </button>
+      </div>
+      <p className="text-[12px] text-label2">応募管理のST・合格表のOB／クロ面／スタートを、アプリの応募者に入れます（毎朝も自動で反映）</p>
+      {list && (
+        <>
+          {list.length === 0 ? (
+            <p className="text-[14px] text-label2">反映するものはありません</p>
+          ) : (
+            <ul className="max-h-80 space-y-1 overflow-auto text-[13px]">
+              {list.map((x) => (
+                <li key={x.id}>
+                  <Link href={`/applicants/${x.id}`} className="font-semibold text-accent">{x.name}</Link>　{x.changes.join("／")}
+                </li>
+              ))}
+            </ul>
+          )}
+          {list.length > 0 && (
+            <button onClick={() => void run(true)} disabled={busy} className="tile press w-full py-2.5 text-[15px]" style={{ "--c": "var(--green)" } as React.CSSProperties}>
+              {busy ? "反映中…" : `${list.length}人を反映する`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
