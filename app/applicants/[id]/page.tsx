@@ -68,6 +68,7 @@ export default function ApplicantDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [coSheet, setCoSheet] = useState(false);
+  const press = useRef<ReturnType<typeof setTimeout>>();
   const [open, setOpen] = useState<Record<number, boolean>>({});
 
   // 自動保存：入力が止まって0.8秒後に、変わった項目だけ保存
@@ -408,20 +409,19 @@ export default function ApplicantDetailPage() {
             />
           </label>
         </div>
-        {/* 応募先の会社：大きく表示。タップで変更 */}
-        <button
-          onClick={() => setCoSheet(true)}
-          className={`press mt-3 flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left ${
+        {/* 応募先の会社：大きく表示。長押しで変更 */}
+        <span
+          onPointerDown={() => (press.current = setTimeout(() => setCoSheet(true), 500))}
+          onPointerUp={() => clearTimeout(press.current)}
+          onPointerLeave={() => clearTimeout(press.current)}
+          onPointerCancel={() => clearTimeout(press.current)}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`mt-1.5 inline-block select-none rounded-lg px-2 py-0.5 text-[22px] font-bold leading-tight [-webkit-touch-callout:none] ${
             coOf(a) === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
           }`}
         >
-          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-[16px] font-bold text-white ${coOf(a) === "universe" ? "bg-[#0a84ff]" : "bg-[#e5323b]"}`}>
-            {coOf(a) === "universe" ? "U" : "A"}
-          </span>
-          <span className="text-[13px] font-semibold opacity-80">応募先</span>
-          <span className="text-[22px] font-bold leading-none">{coOf(a)}</span>
-          <span className="ml-auto text-[13px] opacity-70">変更</span>
-        </button>
+          {coOf(a)}
+        </span>
       </div>
 
       {a.active && (
