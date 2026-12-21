@@ -329,16 +329,12 @@ export function coOf(a: CoSrc, title?: string | null): "Antrace" | "universe" {
 }
 export function Co({ a, title, className = "ml-1.5" }: { a: CoSrc; title?: string | null; className?: string }) {
   const co = coOf(a, title);
-  const u = co === "universe";
   return (
     <span
-      className={`${className} inline-flex items-center gap-[3px] rounded-[5px] px-1 py-px align-[2px] text-[10px] font-bold leading-[14px] ${
-        u ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
+      className={`${className} inline-block rounded px-1 align-[1px] text-[14px] font-bold leading-[18px] ${
+        co === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
       }`}
     >
-      <span className={`flex h-[11px] w-[11px] items-center justify-center rounded-[3px] text-[8px] leading-none text-white ${u ? "bg-[#0a84ff]" : "bg-[#e5323b]"}`}>
-        {u ? "U" : "A"}
-      </span>
       {co}
     </span>
   );
