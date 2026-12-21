@@ -1,23 +1,35 @@
 // スプシ（Apps Script Webアプリ）を呼ぶ。トークンはサーバー側だけで使う
-export async function callGas(body: Record<string, unknown>): Promise<{ status: number; json: Record<string, unknown> }> {
+export async function callGas(body: Record<string, unknown>, wait = 45000): Promise<{ status: number; json: Record<string, unknown> }> {
   const url = process.env.GAS_URL;
   const token = process.env.GAS_TOKEN;
   if (!url || !token) return { status: 500, json: { error: "GAS_URL / GAS_TOKEN が未設定です（Vercelの環境変数）" } };
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url.trim()))
     return { status: 500, json: { error: "GAS_URL の形が正しくありません（…/exec で終わるURLを入れてください）" } };
   // Apps Script は POST の結果を 302 で別URLに置くので、そこは GET で取りに行く
-  let res = await fetch(url.trim(), {
+  // Vercelは60秒で打ち切るので、その前にこちらで止めて理由を返す
+  const t0 = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(url.trim(), {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ ...body, token }),
     redirect: "manual",
     cache: "no-store",
-    signal: AbortSignal.timeout(90000), // スプシが混んでいても待ち続けない
+    signal: AbortSignal.timeout(wait),
   });
+  } catch (e) {
+    return { status: 504, json: { error: (e as Error).name === "TimeoutError" ? `スプシ（GAS）が${wait / 1000}秒たっても応答しません` : `スプシ（GAS）に接続できません：${(e as Error).message}` } };
+  }
   const firstStatus = res.status;
   const loc = res.headers.get("location");
-  if (res.status >= 300 && res.status < 400 && loc) res = await fetch(loc, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(30000) });
-  const text = await res.text();
+  let text = "";
+  try {
+    if (res.status >= 300 && res.status < 400 && loc) res = await fetch(loc, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(Math.max(5000, wait + 10000 - (Date.now() - t0))) });
+    text = await res.text();
+  } catch (e) {
+    return { status: 504, json: { error: `スプシ（GAS）の結果を受け取れません：${(e as Error).name === "TimeoutError" ? "時間切れ" : (e as Error).message}` } };
+  }
   try {
     return { status: 200, json: JSON.parse(text) };
   } catch {

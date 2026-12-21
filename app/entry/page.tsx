@@ -225,7 +225,7 @@ export default function EntryPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "check", data: card.f }),
       });
-      const j = await res.json();
+      const j = await res.json().catch(() => ({ error: `スプシ確認の応答がありません（${res.status}）` }));
       if (j.error) sheetErr = j.detail ? `${j.error} / ${j.detail}` : j.error;
       else sheet = (j.hits ?? []).map((h: Hit) => ({ ...h, where: "応募管理スプシ" }));
     } catch {

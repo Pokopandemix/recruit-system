@@ -11,7 +11,7 @@ export type SheetApply = { id: string; name: string; day: string; source: string
 let cache: { at: number; from: string; v: Promise<Sheets> } | null = null;
 export function fetchSheets(from: string): Promise<Sheets> {
   if (cache && cache.from === from && Date.now() - cache.at < 120e3) return cache.v;
-  const v = callGas({ action: "reportSheets", from }).then(({ json }) => {
+  const v = callGas({ action: "reportSheets", from }, from < "2026" ? 200000 : 45000).then(({ json }) => {
     if (json.error) throw new Error(String(json.error));
     if (!Array.isArray(json.apply) || !Array.isArray(json.passer)) throw new Error("Apps Scriptが古いです（reportSheets がありません）");
     return json as unknown as Sheets;
