@@ -28,6 +28,7 @@ import {
   type Applicant,
   type TextKey,
   PASSER_FIELDS,
+  COMPANIES,
   passerSheetValues,
 } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
@@ -66,6 +67,8 @@ export default function ApplicantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [coSheet, setCoSheet] = useState(false);
+  const press = useRef<ReturnType<typeof setTimeout>>();
   const [open, setOpen] = useState<Record<number, boolean>>({});
 
   // 自動保存：入力が止まって0.8秒後に、変わった項目だけ保存
@@ -393,7 +396,17 @@ export default function ApplicantDetailPage() {
           <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
           <span className="min-w-0 truncate">
             {[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}
-            <Co a={a} />
+            {/* 応募先の会社：長押しで変更 */}
+            <span
+              className="select-none [-webkit-touch-callout:none]"
+              onPointerDown={() => (press.current = setTimeout(() => setCoSheet(true), 500))}
+              onPointerUp={() => clearTimeout(press.current)}
+              onPointerLeave={() => clearTimeout(press.current)}
+              onPointerCancel={() => clearTimeout(press.current)}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <Co a={a} />
+            </span>
           </span>
           {/* 応募日：タップで変更 */}
           <label className="relative ml-auto shrink-0 text-[13px] text-label3">
@@ -611,6 +624,12 @@ export default function ApplicantDetailPage() {
       </div>
 
       <Sheet open={sheet} title="状態を変更" actions={actions} onClose={() => setSheet(false)} />
+      <Sheet
+        open={coSheet}
+        title="応募先の会社"
+        actions={COMPANIES.map((co) => ({ label: co, onClick: () => setText("company", co) }))}
+        onClose={() => setCoSheet(false)}
+      />
     </div>
   );
 }
