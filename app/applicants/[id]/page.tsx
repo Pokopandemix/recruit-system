@@ -29,6 +29,7 @@ import {
   type TextKey,
   PASSER_FIELDS,
   COMPANIES,
+  coStaff,
   passerSheetValues,
 } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
@@ -420,6 +421,7 @@ export default function ApplicantDetailPage() {
             coOf(a) === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
           }`}
         >
+          {coStaff(a.company)}
           {coOf(a)}
         </span>
       </div>
@@ -629,7 +631,17 @@ export default function ApplicantDetailPage() {
       <Sheet
         open={coSheet}
         title="応募先の会社"
-        actions={COMPANIES.map((co) => ({ label: co, onClick: () => setText("company", co) }))}
+        actions={[
+          ...COMPANIES.map((co) => ({ label: co, onClick: () => setText("company", coStaff(a.company) + co) })),
+          {
+            label: coStaff(a.company) ? "担当者名を変える" : "担当者名を入れる（個人の求人）",
+            onClick: () => {
+              const n = window.prompt("求人を出した担当者の名前（例：丸山）", coStaff(a.company))?.trim();
+              if (n != null) setText("company", n.replace(/antrace|universe/gi, "") + coOf(a));
+            },
+          },
+          ...(coStaff(a.company) ? [{ label: "担当者名を外す", tone: "red" as const, onClick: () => setText("company", coOf(a)) }] : []),
+        ]}
         onClose={() => setCoSheet(false)}
       />
     </div>

@@ -61,7 +61,7 @@ function matcher(people: P[]) {
       }
     }
     const p = rows.length === 1 ? rows[0] : null;
-    const label = (/名前[：:]\s*([^\s　]+(?:[\s　][^\s　]+)?)\s*年齢/.exec(e.note ?? "")?.[1] ?? title.replace(/^[^：:]*[：:]/, "").replace(/電話.*$/, "")).replace(/🔥/g, "").replace(/^(Antrace|Universe|庄司|丸山由理|\s)+/gi, "").trim();
+    const label = (/名前[：:]\s*([^\s　]+(?:[\s　][^\s　]+)?)\s*年齢/.exec(e.note ?? "")?.[1] ?? title.replace(/^[^：:]*[：:]/, "").replace(/電話.*$/, "")).replace(/🔥/g, "").replace(/^[^ァ-ヶ]*?(Antrace|Universe)/i, "").replace(/^(Antrace|Universe|庄司|丸山由理|\s)+/gi, "").trim();
     return { p, label };
   };
 }

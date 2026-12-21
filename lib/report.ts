@@ -122,7 +122,7 @@ export function ageOf(a: string | null): number | null {
   return /^\d{1,3}$/.test(t) ? +t : null;
 }
 const genderOf = (g: string | null) => (/女/.test(g ?? "") ? "女性" : /男/.test(g ?? "") ? "男性" : "");
-const companyOf = (c: string | null) => (c ?? "").trim() || "Antrace";
+const companyOf = (c: string | null) => (/universe/i.test(c ?? "") ? "universe" : "Antrace"); // 担当者名付き（丸山Antrace）も会社でまとめる
 
 export const FIRST_OPTIONS = ["通過", "落ち", "辞退", "リスケ", "入室なし", "電話不通", "未決", "集計対象外"] as const;
 export const OB_OPTIONS = ["来社なし", "辞退", "アンクロ", "クローズ", "リスケ", "検討", "未決", "集計対象外"] as const;

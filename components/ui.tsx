@@ -335,6 +335,7 @@ export function Co({ a, title, className = "ml-1.5" }: { a: CoSrc; title?: strin
         co === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
       }`}
     >
+      {(a.company ?? "").replace(/antrace|universe/gi, "").trim()}
       {co}
     </span>
   );

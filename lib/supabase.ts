@@ -252,6 +252,9 @@ export const DAYS = ["週1", "週2", "週3", "週4", "週5", "週6", "週7"];
 export const OTHER_APPS = [...Array.from({ length: 11 }, (_, i) => String(i)), "10以上"]; // 他社応募の数
 export const GENDERS = ["男", "女"];
 export const COMPANIES = ["Antrace", "universe"];
+// 個人で求人を出すスタッフの応募は会社名の前に担当者名を付ける（例「丸山Antrace」）
+export const coBase = (c?: string | null): string => (/universe/i.test(c ?? "") ? "universe" : "Antrace");
+export const coStaff = (c?: string | null): string => (c ?? "").replace(/antrace|universe/gi, "").trim();
 export const ENTRY_AREAS = ["大阪", "東京"];
 export const RESULTS = ["クローズ", "アンクロ", "保留", "辞退"];
 export const YESNO = ["あり", "なし"];

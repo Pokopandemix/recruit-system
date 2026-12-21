@@ -61,7 +61,7 @@ export async function computeReport(day: string): Promise<Loaded> {
     }
   }
   result.notes.push(`スプシ：応募${sheets.apply.length}行・合格者${sheets.passer.length}行を照合（アプリにいない${merged.added.length}人をスプシから追加${merged.added.length ? `：${merged.added.slice(0, 30).join("、")}` : ""}）`);
-  const companies = [...new Set(rows.map((r) => (r.company ?? "").trim() || "Antrace"))].sort();
+  const companies = [...new Set(rows.map((r) => (/universe/i.test(r.company ?? "") ? "universe" : "Antrace")))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
   return { result, settings, fetchedAt: new Date().toISOString(), companies, areas };
 }

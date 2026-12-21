@@ -95,7 +95,7 @@ function Field({ f, v, on, left = false }: { f: FieldSpec; v: string; on: (v: st
   switch (f.kind) {
     case "select": {
       const opts = f.options ?? [];
-      const extra = v && !opts.includes(v); // 選択肢にない古い値も消さずに表示
+      const extra = v && !opts.includes(v) && !(f.key === "company" && /antrace|universe/i.test(v)); // 選択肢にない古い値も消さずに表示
       return (
         <select
           value={v}

@@ -1,5 +1,5 @@
 // SMS文面とTimeTreeの予定メモ
-import { pastDate, toIsoDateTime, type EntryData } from "@/lib/supabase";
+import { pastDate, toIsoDateTime, type EntryData, coBase, coStaff } from "@/lib/supabase";
 
 type P = EntryData & { pass_first?: boolean };
 
@@ -11,7 +11,7 @@ const VENUE: Record<string, string> = {
 const WD = "日月火水木金土";
 
 export const displayName = (p: P) => (p.name_kanji?.trim() || p.name_kana?.trim() || "").replace(/\s+/g, " ");
-const company = (p: P) => p.company?.trim() || "Antrace";
+const company = (p: P) => coBase(p.company); // SMSは会社名だけ（担当者名は付けない）
 
 // 「11/14(土) 18:00」→「11/14（土）18:00〜」
 function interviewText(v?: string | null): string {
@@ -138,7 +138,7 @@ export function ttTitle(p: P, fire = false, kari = true, sex = false): string {
   // 必ずカタカナ（ひらがなは変換）
   const kana = (p.name_kana ?? "").replace(/[\s　]+/g, "").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
   // 冒頭に(仮)（二次面接は付けない）、会社名・名前・年齢の間はスペースなし
-  return `${kari ? "(仮)" : ""}${fire ? "🔥" : ""}${company(p)}${kana || displayName(p).replace(/\s+/g, "")}(${p.age ?? ""})${sex ? (/女/.test(p.gender ?? "") ? "女" : /男/.test(p.gender ?? "") ? "男" : "") : ""}`;
+  return `${kari ? "(仮)" : ""}${fire ? "🔥" : ""}${coStaff(p.company)}${company(p)}${kana || displayName(p).replace(/\s+/g, "")}(${p.age ?? ""})${sex ? (/女/.test(p.gender ?? "") ? "女" : /男/.test(p.gender ?? "") ? "男" : "") : ""}`;
 }
 // 週5以上なら🔥
 export const isFire = (p: P) => Number((p.days_per_week ?? "").normalize("NFKC").match(/\d/)?.[0] ?? 0) >= 5;
