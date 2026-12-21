@@ -42,7 +42,7 @@ import NotesImport from "@/components/NotesImport";
 import { isFire, ttNote, ttTitle } from "@/lib/messages";
 import { BlacklistButton } from "@/components/BlacklistButton";
 import { GuysAlert } from "@/components/GuysAlert";
-import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, Co } from "@/components/ui";
+import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, coOf } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
 function defaultOpen(a: Applicant): number {
@@ -68,7 +68,6 @@ export default function ApplicantDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [coSheet, setCoSheet] = useState(false);
-  const press = useRef<ReturnType<typeof setTimeout>>();
   const [open, setOpen] = useState<Record<number, boolean>>({});
 
   // 自動保存：入力が止まって0.8秒後に、変わった項目だけ保存
@@ -396,17 +395,6 @@ export default function ApplicantDetailPage() {
           <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
           <span className="min-w-0 truncate">
             {[a.name_kana, a.location, a.age && `${a.age}歳`].filter(Boolean).join(" · ")}
-            {/* 応募先の会社：長押しで変更 */}
-            <span
-              className="select-none [-webkit-touch-callout:none]"
-              onPointerDown={() => (press.current = setTimeout(() => setCoSheet(true), 500))}
-              onPointerUp={() => clearTimeout(press.current)}
-              onPointerLeave={() => clearTimeout(press.current)}
-              onPointerCancel={() => clearTimeout(press.current)}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              <Co a={a} />
-            </span>
           </span>
           {/* 応募日：タップで変更 */}
           <label className="relative ml-auto shrink-0 text-[13px] text-label3">
@@ -420,6 +408,20 @@ export default function ApplicantDetailPage() {
             />
           </label>
         </div>
+        {/* 応募先の会社：大きく表示。タップで変更 */}
+        <button
+          onClick={() => setCoSheet(true)}
+          className={`press mt-3 flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left ${
+            coOf(a) === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
+          }`}
+        >
+          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-[16px] font-bold text-white ${coOf(a) === "universe" ? "bg-[#0a84ff]" : "bg-[#e5323b]"}`}>
+            {coOf(a) === "universe" ? "U" : "A"}
+          </span>
+          <span className="text-[13px] font-semibold opacity-80">応募先</span>
+          <span className="text-[22px] font-bold leading-none">{coOf(a)}</span>
+          <span className="ml-auto text-[13px] opacity-70">変更</span>
+        </button>
       </div>
 
       {a.active && (

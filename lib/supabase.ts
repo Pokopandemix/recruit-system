@@ -260,6 +260,7 @@ export type FieldKind = "text" | "number" | "tel" | "email" | "select" | "date" 
 export type FieldSpec = { key: TextKey; label: string; kind?: FieldKind; options?: readonly string[] };
 
 const F = {
+  company: { key: "company", label: "応募先の会社", kind: "select", options: COMPANIES },
   location: { key: "location", label: "大阪or東京", kind: "select", options: AREAS },
   name_kanji: { key: "name_kanji", label: "名前" },
   name_kana: { key: "name_kana", label: "カナ" },
@@ -285,7 +286,7 @@ const F = {
 
 // ① 一次面談ヒアリング（詳細・新規）
 export const MAIN_FIELDS: FieldSpec[] = [
-  F.location, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.email, F.address, F.source, F.job_title,
+  F.company, F.location, F.name_kanji, F.name_kana, F.gender, F.age, F.phone, F.email, F.address, F.source, F.job_title,
   F.days_per_week, F.job, F.current_status, F.other_applications, F.start_available, F.second_interview_at, { ...F.memo, label: "その他" },
 ];
 // ② 二次面接ヒアリング
