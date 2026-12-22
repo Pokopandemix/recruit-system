@@ -581,6 +581,8 @@ function RecentEntries({ reload }: { reload: number }) {
           .limit(50);
         // アーカイブした人は出さない（検索したときは出す）
         if (hide && !q.trim()) query = query.is("archived_at", null);
+        // 対応中（コール中）・採用管理（一次の日時が入った人）にいる人は出さない（1人は1か所だけ。検索したときは出す）
+        if (!q.trim()) query = query.or("in_call.is.null,in_call.eq.false").is("first_at", null);
         const f = searchFilter(q);
         if (f) query = query.or(f);
         return query;
@@ -627,6 +629,7 @@ function RecentEntries({ reload }: { reload: number }) {
         />
       </label>
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
+      {!q.trim() && <p className="px-1 text-[12px] text-label3">登録した人は「対応中」→ 一次の日時が入ったら「採用管理」に移ります（検索すると全員出ます）</p>}
       {rows.length > 0 && (
         <ul className="card">
           {rows.map((a) => (
