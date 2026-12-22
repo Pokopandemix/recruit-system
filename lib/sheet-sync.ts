@@ -78,7 +78,7 @@ export async function syncSheets(apply: boolean, days = 120): Promise<{ changed:
       if (!blank(m.meet_type) && m.meet_type !== o.meet_type) put("meet_type", m.meet_type, "対面/zoom");
       if (blank(o.second_interview_at) && !blank(m.second_interview_at)) {
         const d = parseDay(String(m.second_interview_at), today);
-        if (d) put("second_interview_at", fromIsoDate(d), "二次面接日");
+        if (d) put("second_interview_at", `${d.slice(0, 4)}/${fromIsoDate(d)}`, "二次面接日");
       }
       // 採用後の動き（スプシに書いてあれば上書き）
       const raw = (m.passer_raw ?? []) as unknown[];

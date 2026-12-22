@@ -7,7 +7,7 @@ import TimeTreeButton from "@/components/TimeTreeButton";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { PageHeader, Icon, AgeGender, Co } from "@/components/ui";
-import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, type Applicant } from "@/lib/supabase";
+import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, secondAt, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
@@ -191,7 +191,7 @@ export default function HomePage() {
                     {a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
                   </p>
                   <p className="truncate text-[13px] text-label2">
-                    {[a.location, a.source, a.job_title || a.desired_job, a.second_interview_at && `二次 ${a.second_interview_at}`].filter(Boolean).join(" · ")}
+                    {[a.location, a.source, a.job_title || a.desired_job, a.second_interview_at && `二次 ${secondAt(a)}`].filter(Boolean).join(" · ")}
                   </p>
                   {a.active && !a.started && (
                     <div className="mt-1">

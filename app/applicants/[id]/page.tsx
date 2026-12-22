@@ -22,6 +22,7 @@ import {
   getField,
   fieldPatch,
   toIsoDateTime,
+  secondAt,
   toIsoDate,
   fromIsoDate,
   type EndType,
@@ -137,11 +138,12 @@ export default function ApplicantDetailPage() {
   const syncTT = useCallback(
     async (x: Applicant) => {
       if (ttBusy.current) return;
-      const iso = toIsoDateTime(x.second_interview_at);
-      const want = x.pass_first && iso ? x.second_interview_at ?? "" : "";
+      const when = secondAt(x);
+      const iso = toIsoDateTime(when);
+      const want = x.pass_first && iso ? when ?? "" : "";
       const [uuid, at] = (x.tt_second ?? "").split("|");
       if (!want && !uuid) return;
-      if (uuid && at === want) return;
+      if (uuid && want && toIsoDateTime(secondAt({ ...x, second_interview_at: at })) === iso) return; // 年の書き方が違うだけなら入れ直さない
       ttBusy.current = true;
       try {
         const items = want
@@ -599,7 +601,7 @@ export default function ApplicantDetailPage() {
       {/* ヒアリング */}
       {sections.map(([title, fields], i) => (
         <Collapsible key={title} title={title} open={!!open[i]} onToggle={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}>
-          <FieldList compact fields={fields} get={(k) => getField(a, k)} set={setText} />
+          <FieldList compact fields={fields} get={(k) => (k === "second_interview_at" ? secondAt(a) : getField(a, k))} set={setText} />
         </Collapsible>
       ))}
 

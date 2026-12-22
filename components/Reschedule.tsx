@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toIsoDateTime, type Applicant } from "@/lib/supabase";
+import { secondAt, toIsoDateTime, type Applicant } from "@/lib/supabase";
 
 // リスケ：一次・二次の日時を変えて、TimeTreeの予定も同じ日時にずらす
 export default function Reschedule({ a, onDone, onMsg }: { a: Applicant; onDone: (patch: Partial<Applicant>, found: boolean) => void; onMsg: (m: string) => void }) {
@@ -11,7 +11,7 @@ export default function Reschedule({ a, onDone, onMsg }: { a: Applicant; onDone:
 
   const open = (k: "first" | "second") => {
     setKind(k);
-    setAt(toIsoDateTime(k === "first" ? a.first_at : a.second_interview_at) || "");
+    setAt(toIsoDateTime(k === "first" ? a.first_at : secondAt(a)) || "");
   };
   async function save() {
     if (!kind || !at) return;
