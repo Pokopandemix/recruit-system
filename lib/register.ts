@@ -1,6 +1,6 @@
 // 応募者の登録（サーバー側）：重複チェック→アプリ・スプシのうち「まだ無い方」にだけ登録（一次面談はスプシの一次面談日で管理。TimeTreeには入れない）
 // 画面を閉じても最後まで進むよう、API側で全部やる
-import { supabase, normKana, normPhone, type EntryData } from "@/lib/supabase";
+import { supabase, normKana, normPhone, todayYmd, toYmd, type EntryData } from "@/lib/supabase";
 import { blocksEntry, findInApp, type Hit } from "@/lib/dup";
 import { callGas } from "@/lib/gas";
 import { finishMemos, loadGuys, matchGuys } from "@/lib/guys";
@@ -24,6 +24,7 @@ export async function registerEntry(
   known?: { hits: Hit[]; sheetErr: string | null },
   exclude?: string | null
 ): Promise<RegisterResult> {
+  f = { ...f, apply_date: toYmd(f.apply_date) || todayYmd() }; // 応募日は年月日。空なら保存した日
   const who = f.name_kanji || f.name_kana || "";
   // 画面で確認済みならその結果を使う（スプシの確認は遅いので）
   let hits: Hit[], sheetErr: string | null;

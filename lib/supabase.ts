@@ -420,6 +420,10 @@ export function toIsoDate(v?: string | null): string {
   const y = m[1] ? +m[1] : guessYear(mo, d);
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
+// 「12/7」「2026-12-07」→ 2026/12/07（応募日・スプシ用。必ず年を入れる）
+export const toYmd = (v?: string | null): string => toIsoDate(v).replace(/-/g, "/");
+// 今日（日本時間）の 2026/12/07
+export const todayYmd = (): string => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10).replace(/-/g, "/");
 export function fromIsoDate(iso: string, weekday = true): string {
   if (!iso) return "";
   const [y, m, d] = iso.split("-").map(Number);

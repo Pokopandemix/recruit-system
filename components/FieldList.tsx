@@ -8,6 +8,7 @@ import {
   fromIsoDateTime,
   toIsoDate,
   toIsoDateTime,
+  toYmd,
   type FieldSpec,
   type TextKey,
 } from "@/lib/supabase";
@@ -122,7 +123,7 @@ function Field({ f, v, on, left = false }: { f: FieldSpec; v: string; on: (v: st
             <input
               type={dt ? "datetime-local" : "date"}
               value={iso}
-              onChange={(e) => on(dt ? fromIsoDateTime(e.target.value) : fromIsoDate(e.target.value, f.key !== "apply_date"))}
+              onChange={(e) => on(dt ? fromIsoDateTime(e.target.value) : f.key === "apply_date" ? toYmd(e.target.value) : fromIsoDate(e.target.value))}
               className={`${dt ? "min-w-[10.5rem]" : "min-w-[7.5rem]"} min-h-[32px] max-w-[200px] rounded-lg bg-fill/[0.12] px-2 py-1 text-[15px] outline-none ${iso ? "text-label" : "text-label3"}`}
             />
             {v && (

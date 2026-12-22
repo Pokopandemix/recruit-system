@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, normKana, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, type TextKey } from "@/lib/supabase";
+import { supabase, normKana, MAIN_FIELDS, OTHER_FIELDS, fieldPatch, todayYmd, type TextKey } from "@/lib/supabase";
 import FieldList from "@/components/FieldList";
 import { Busy, PageHeader, useDone } from "@/components/ui";
 
@@ -29,7 +29,7 @@ export default function NewApplicantPage() {
     );
     const { data, error } = await supabase
       .from("applicants")
-      .insert({ ...payload, stage: "応募", active: true, sources: "アプリ" })
+      .insert({ ...payload, apply_date: payload.apply_date || todayYmd(), stage: "応募", active: true, sources: "アプリ" })
       .select("id")
       .single();
     setSaving(false);
