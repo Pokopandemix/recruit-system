@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
 import SwipeRow from "@/components/SwipeRow";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, type Applicant } from "@/lib/supabase";
+import { supabase, toIsoDateTime, type Applicant } from "@/lib/supabase";
 import { daysSinceApply, fmt, logCall, syncEntryToCalls, type Call } from "@/lib/calls";
 import { enablePush, pushState } from "@/lib/push-client";
 
 const COLS =
-  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual,hold_since";
+  "id,name_kanji,name_kana,age,gender,phone,apply_date,created_at,source,job_title,desired_job,location,company,email,address,residence,job,current_status,days_per_week,other_applications,start_available,memo,next_call_at,sms_talked,in_call,active,temp_manual,hold_since,first_at";
 const PENDING = "call-pending"; // 発信ボタンを押した人（戻ってきたらその人の画面を開く）
 
 type Row = { a: Applicant; calls: Call[]; rusu: number };
@@ -49,22 +49,21 @@ export default function CallsPage() {
     const { data, error } = await supabase
       .from("applicants")
       .select(COLS)
-      .eq("in_call", true)
+      .or("in_call.eq.true,first_at.not.is.null") // 一次面接がまだの人（コール中＋一次の日時が入った人）
       .eq("active", true)
       .is("archived_at", null) // 応募管理でアーカイブした人は出さない（連動）
       .or("pass_first.is.null,pass_first.eq.false") // 一次通過・辞退の人は出さない
-      .is("first_at", null) // 一次の日時が入った人は採用管理へ（1人は1か所だけ）
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) return setErr(error.message);
     let list = (data ?? []) as unknown as Applicant[];
-    // 応募から14日以上たった人は自動で外す（時節の予定がこれからある人は残す）。左スライドで外すのと同じ扱い
-    const old = list.filter((a) => daysSinceApply(a) >= 14 && !(a.next_call_at && new Date(a.next_call_at).getTime() > Date.now()));
+    // 応募から5日たった人は自動で外す（一次の日時が入った人・時節の予定がこれからある人は残す）。左スライドで外すのと同じ扱い
+    const old = list.filter((a) => !a.first_at && daysSinceApply(a) >= 5 && !(a.next_call_at && new Date(a.next_call_at).getTime() > Date.now()));
     if (old.length) {
       const oldIds = old.map((a) => a.id);
       const { error: e2 } = await supabase.from("applicants").update({ in_call: false, next_call_at: null, archived_at: new Date().toISOString() }).in("id", oldIds);
       if (!e2) {
-        await Promise.all(old.map((a) => logCall(a.id, "外す", "応募から14日たったので自動で外しました")));
+        await Promise.all(old.map((a) => logCall(a.id, "外す", "応募から5日たったので自動で外しました")));
         list = list.filter((a) => !oldIds.includes(a.id));
       }
     }
@@ -126,9 +125,12 @@ export default function CallsPage() {
     });
   };
 
-  const { scheduled, toCall } = useMemo(() => {
-    const shown = rows ?? [];
+  const { scheduled, toCall, firstWait } = useMemo(() => {
+    const all = rows ?? [];
+    const t = (v: string | null) => +new Date(toIsoDateTime(v) || 0);
+    const shown = all.filter((r) => !r.a.first_at);
     return {
+      firstWait: all.filter((r) => r.a.first_at).sort((x, y) => t(x.a.first_at) - t(y.a.first_at)),
       scheduled: shown.filter((r) => r.a.next_call_at).sort((x, y) => +new Date(x.a.next_call_at!) - +new Date(y.a.next_call_at!)),
       toCall: shown
         .filter((r) => !r.a.next_call_at)
@@ -164,7 +166,8 @@ export default function CallsPage() {
       {undo.node}
       {scheduled.length > 0 && <Section title="時節" rows={scheduled} onArchive={archive} />}
       {toCall.length > 0 && <Section title="時節なし" rows={toCall} onArchive={archive} />}
-      {rows && !scheduled.length && !toCall.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
+      {firstWait.length > 0 && <Section title="一次面接待ち" rows={firstWait} onArchive={archive} />}
+      {rows && !scheduled.length && !toCall.length && !firstWait.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
 
     </div>
   );

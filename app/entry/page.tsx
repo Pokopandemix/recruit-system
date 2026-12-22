@@ -569,20 +569,12 @@ function RecentEntries({ reload }: { reload: number }) {
   useEffect(() => {
     const t = setTimeout(async () => {
       const make = (hide: boolean) => {
-        let query = supabase
-          .from("applicants")
-          .select("*")
-          .eq("pass_first", false)
-          // 脱落・不採用と、応募日がない人は出さない（採用管理には残る）
-          .eq("active", true)
-          .not("apply_date", "is", null)
-          .neq("apply_date", "")
-          .order("created_at", { ascending: false })
-          .limit(50);
+        let query = supabase.from("applicants").select("*").order("created_at", { ascending: false }).limit(200);
+        // 一次通過して、最終面接（クロ面）の結果がまだの人だけ（検索したときは全員）
+        if (!q.trim())
+          query = query.eq("pass_first", true).eq("active", true).or("hired.is.null,hired.eq.false").or("close_result.is.null,close_result.eq.");
         // アーカイブした人は出さない（検索したときは出す）
         if (hide && !q.trim()) query = query.is("archived_at", null);
-        // 対応中（コール中）・採用管理（一次の日時が入った人）にいる人は出さない（1人は1か所だけ。検索したときは出す）
-        if (!q.trim()) query = query.or("in_call.is.null,in_call.eq.false").is("first_at", null);
         const f = searchFilter(q);
         if (f) query = query.or(f);
         return query;
@@ -629,7 +621,7 @@ function RecentEntries({ reload }: { reload: number }) {
         />
       </label>
       {err && <p className="rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
-      {!q.trim() && <p className="px-1 text-[12px] text-label3">登録した人は「対応中」→ 一次の日時が入ったら「採用管理」に移ります（検索すると全員出ます）</p>}
+      {!q.trim() && <p className="px-1 text-[12px] text-label3">一次通過した人（最終面接の結果待ち）。一次前は「対応中」、最終面接が終わったら「採用管理」へ（検索すると全員出ます）</p>}
       {rows.length > 0 && (
         <ul className="card">
           {rows.map((a) => (
