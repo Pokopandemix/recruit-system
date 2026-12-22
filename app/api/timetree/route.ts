@@ -12,10 +12,6 @@ const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
 // 日本時間の日付（YYYY-MM-DD）
 const jstDay = (t: number) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
-const md = (t: number) => {
-  const d = new Date(t + 9 * 3600 * 1000);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
-};
 function fmt(e: TTEvent, withTime = true) {
   const d = new Date(ms(e) + 9 * 3600 * 1000); // JST
   const s = `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`;
@@ -161,7 +157,7 @@ export async function POST() {
         c.notes.push("スタート✓");
       }
       if (started && !cur.start) c.patch.start = "スタート";
-      passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, start: md(c.startAt), started, ob });
+      passers.push({ kanji: c.p.name_kanji, kana: c.p.name_kana, start: ymdSlash(c.startAt), started, ob });
     }
 
     const updated: { name: string; notes: string }[] = [];

@@ -17,6 +17,7 @@ import {
   ENTRY_FIELDS,
   JOBS,
   fieldPatch,
+  todayYmd,
   getField,
   prefOf,
   type TextKey,
@@ -63,13 +64,9 @@ async function toJpeg(file: File, n: number, quality = 0.85): Promise<{ url: str
   return { url, tiles };
 }
 
-function today() {
-  const d = new Date();
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
 
 type Card = {
+  dateEdited?: boolean; // 応募日を手で変えた（変えていなければ保存した日にする）
   key: number;
   f: EntryData;
   thumbs: string[];
@@ -108,7 +105,7 @@ const STORE = "entry-cards-v1";
 let seq = 1;
 const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
   key: seq++,
-  f: { apply_date: today(), company: "Antrace", ...f },
+  f: { apply_date: todayYmd(), company: "Antrace", ...f },
   thumbs,
   hits: [],
 });
@@ -239,7 +236,7 @@ export default function EntryPage() {
   // 登録ボタン：サーバーに頼んで最後まで進めてもらう（アプリを閉じても・別サイトを開いても止まらない）
   async function register(card: Card, slot = 0, manualExclude = false) {
     const exclude = autoExclude(card.f) ?? (manualExclude ? "手動" : null);
-    const f = card.f;
+    const f = card.dateEdited && card.f.apply_date ? card.f : { ...card.f, apply_date: todayYmd() }; // 応募日＝保存した日
     if (!f.name_kanji?.trim() && !f.name_kana?.trim()) {
       patch(card.key, { error: "名前（漢字かカナ）は必須です" });
       return;
@@ -372,7 +369,7 @@ export default function EntryPage() {
           others={cards
             .filter((o) => o.key !== c.key && !o.done)
             .map((o) => ({ key: o.key, label: `${cards.indexOf(o) + 1}人目 ${o.f.name_kanji ?? ""}` }))}
-          onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false, ...(k === "phone" ? { warn: undefined } : {}) })}
+          onChange={(k, v) => patch(c.key, { f: { ...c.f, ...fieldPatch(k as TextKey, v) } as EntryData, checked: false, ...(k === "apply_date" ? { dateEdited: true } : {}), ...(k === "phone" ? { warn: undefined } : {}) })}
           onCheck={() => check(c)}
           onRegister={() => register(c)}
           onExclude={() => register(c, 0, true)}

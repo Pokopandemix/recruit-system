@@ -1,5 +1,10 @@
+import { toYmd } from "@/lib/supabase";
+
 // スプシ（Apps Script Webアプリ）を呼ぶ。トークンはサーバー側だけで使う
 export async function callGas(body: Record<string, unknown>, wait = 45000): Promise<{ status: number; json: Record<string, unknown> }> {
+  // スプシの応募日は必ず年月日（アプリに「12/7」で残っている人も 2026/12/07 にして送る）
+  const data = body.data as Record<string, unknown> | undefined;
+  if (typeof data?.apply_date === "string") body = { ...body, data: { ...data, apply_date: toYmd(data.apply_date) || data.apply_date } };
   const url = process.env.GAS_URL;
   const token = process.env.GAS_TOKEN;
   if (!url || !token) return { status: 500, json: { error: "GAS_URL / GAS_TOKEN が未設定です（Vercelの環境変数）" } };
