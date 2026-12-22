@@ -105,6 +105,7 @@ export function TabBar() {
         .eq("in_call", true)
         .eq("active", true)
         .or("pass_first.is.null,pass_first.eq.false") // 一覧と同じ条件
+        .is("first_at", null)
         .lte("next_call_at", new Date(Date.now() + 10 * 60000).toISOString())
         .then(({ count }) => setDue(count ?? 0));
     load();

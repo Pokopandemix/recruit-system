@@ -53,6 +53,7 @@ export default function CallsPage() {
       .eq("active", true)
       .is("archived_at", null) // 応募管理でアーカイブした人は出さない（連動）
       .or("pass_first.is.null,pass_first.eq.false") // 一次通過・辞退の人は出さない
+      .is("first_at", null) // 一次の日時が入った人は採用管理へ（1人は1か所だけ）
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) return setErr(error.message);
