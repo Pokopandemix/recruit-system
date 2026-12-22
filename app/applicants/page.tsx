@@ -7,16 +7,13 @@ import TimeTreeButton from "@/components/TimeTreeButton";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { PageHeader, Icon, AgeGender, Co } from "@/components/ui";
-import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, HOLD_DAYS, type Applicant } from "@/lib/supabase";
+import { supabase, STAGES, searchFilter, autoDropStale, areaRow, areaDot, type Applicant } from "@/lib/supabase";
 import StatusBadge, { Progress } from "@/components/StatusBadge";
 
 const PAGE_SIZE = 50;
 const STATES = [
-  ["active", "進行中"],
-  ["hold", "保留中"],
-  ["check", "要確認"],
-  ["ended", "脱落・不採用"],
-  ["all", "すべて"],
+  ["working", "稼働中"],
+  ["before", "スタート前"],
 ] as const;
 
 export default function HomePage() {
@@ -26,62 +23,28 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("all");
-  const [state, setState] = useState("active");
+  const [state, setState] = useState("working");
   const [page, setPage] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const cutoff = new Date(Date.now() - HOLD_DAYS * 86400000).toISOString();
-    // 絞り込み条件と並び順（group: first=一次通過だけ / rest=それ以外 / all=指定ステータス）
-    const make = (group: "first" | "rest" | "all", head = false) => {
-      let query = supabase.from("applicants").select("*", { count: "exact", head });
-      const f = searchFilter(q);
-      if (f) query = query.or(f);
-      // 最終面接（クロ面）が終わった人＝採用・クロ面の結果あり（脱落・不採用と検索は全員出す）
-      if (state !== "ended" && !f) query = query.or("hired.eq.true,close_result.neq.");
-      if (group === "all" && stage !== "all") query = query.eq("stage", stage);
-      if (group === "first") query = query.eq("stage", "一次通過");
-      if (group === "rest") query = query.or("stage.is.null,stage.neq.一次通過");
-      // 名前・電話で検索したときは、状態に関係なく全員から探す
-      if (!f && state === "active") query = query.eq("active", true);
-      if (!f && state === "hold") query = query.eq("active", true).not("hold_since", "is", null);
-      if (!f && state === "check") query = query.eq("active", true).or(`check_reason.not.is.null,hold_since.lt.${cutoff}`);
-      if (!f && state === "ended") query = query.eq("active", false);
-      // 要確認（保留が長い人）を上に
-      if (state === "active" || state === "hold")
-        query = query.order("check_reason", { ascending: true, nullsFirst: false }).order("hold_since", { ascending: true, nullsFirst: false });
-      return query.order("updated_at", { ascending: false });
-    };
-    const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE; // exclusive
-    let rows: Applicant[] = [];
-    let count = 0;
-    let err: string | null = null;
-    // 脱落・不採用は、最近変えた人（不採用にした人）から順に。一次通過を上にまとめない
-    if (stage !== "all" || state === "ended") {
-      const r = await make("all").range(from, to - 1);
-      if (r.error) err = r.error.message;
-      rows = (r.data ?? []) as Applicant[];
-      count = r.count ?? 0;
-    } else {
-      // 一次通過を一番上、そのあとに他のステータス
-      const c = await make("first", true);
-      if (c.error) err = c.error.message;
-      const n1 = c.count ?? 0;
-      if (!err && from < n1) {
-        const r = await make("first").range(from, Math.min(to, n1) - 1);
-        if (r.error) err = r.error.message;
-        rows = (r.data ?? []) as Applicant[];
-      }
-      const r2From = Math.max(0, from - n1);
-      const r2To = to - n1; // exclusive
-      const r2 = !err && r2To > 0 ? await make("rest").range(r2From, r2To - 1) : await make("rest", true);
-      if (r2.error) err = r2.error.message;
-      if (r2To > 0) rows = rows.concat((r2.data ?? []) as Applicant[]);
-      count = n1 + (r2.count ?? 0);
+    // 採用した人（最終面接でクローズ）だけ。稼働中＝スタートした人／スタート前＝まだスタートしていない人
+    // 名前・電話で検索したときは、状態に関係なく全員から探す
+    let query = supabase.from("applicants").select("*", { count: "exact" });
+    const f = searchFilter(q);
+    if (f) query = query.or(f);
+    else {
+      query = query.eq("hired", true).eq("active", true);
+      query = state === "working" ? query.eq("started", true) : query.or("started.is.null,started.eq.false");
     }
+    if (stage !== "all") query = query.eq("stage", stage);
+    const from = page * PAGE_SIZE;
+    const r = await query.order("updated_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
+    const err = r.error?.message ?? null;
+    const rows = (r.data ?? []) as Applicant[];
+    const count = r.count ?? 0;
     if (err) setError(`読み込みエラー: ${err}`);
     else {
       setList(rows);
@@ -154,7 +117,7 @@ export default function HomePage() {
               onClick={() => setState(k)}
               className={`press rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-all duration-300 ease-spring ${
                 state === k ? "bg-surface text-label shadow-sm" : "text-label2"
-              } ${k === "check" && state !== k ? "text-ios-red" : ""}`}
+              }`}
             >
               {label}
             </button>
