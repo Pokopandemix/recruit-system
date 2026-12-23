@@ -111,6 +111,7 @@ export default function ReportPage() {
       </section>
 
       <SheetSync />
+      <SheetSync out />
 
       {error && (
         <div className="rounded-2xl bg-ios-red/10 p-4 text-[14px] text-ios-red">
@@ -158,18 +159,18 @@ export default function ReportPage() {
 }
 
 // 応募管理スプシ・合格表の内容をアプリに反映（先に確認だけ→反映）
-function SheetSync() {
+function SheetSync({ out = false }: { out?: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<{ id: string; name: string; changes: string[] }[] | null>(null);
   const run = async (apply: boolean) => {
     setBusy(true);
     try {
-      const r = await fetch("/api/sync-sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply }) });
+      const r = await fetch(out ? "/api/push-sheets" : "/api/sync-sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply }) });
       const j = await r.json();
       if (!r.ok || j.error) throw new Error(j.error ?? "失敗しました");
       if (apply) {
-        toast.show(`${j.changed.length}人をアプリに反映しました`);
+        toast.show(j.failed?.length ? `一部失敗：${j.failed.join("／")}` : `${j.changed.length}人を${out ? "スプシ" : "アプリ"}に反映しました`);
         setList(null);
       } else setList(j.changed);
     } catch (e) {
@@ -182,12 +183,16 @@ function SheetSync() {
     <section className="card space-y-2 p-4">
       {toast.node}
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[15px] font-semibold">スプシ → アプリに反映</p>
+        <p className="text-[15px] font-semibold">{out ? "アプリ → スプシに反映" : "スプシ → アプリに反映"}</p>
         <button onClick={() => void run(false)} disabled={busy} className="tile press px-3 py-1.5 text-[14px]">
           {busy && !list ? "確認中…" : "確認"}
         </button>
       </div>
-      <p className="text-[12px] text-label2">応募管理のST・合格表のOB／クロ面／スタートを、アプリの応募者に入れます（毎朝も自動で反映）</p>
+      <p className="text-[12px] text-label2">
+        {out
+          ? "アプリの一次結果を応募管理のSTに、OB〜採用後の項目を合格表に書きます（スプシの空欄だけ。直近120日の応募）"
+          : "応募管理のST・合格表のOB／クロ面／スタートを、アプリの応募者に入れます（毎朝も自動で反映）"}
+      </p>
       {list && (
         <>
           {list.length === 0 ? (

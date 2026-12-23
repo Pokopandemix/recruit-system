@@ -96,6 +96,7 @@ export function mergeSheets(rows: ReportRow[], sh: Sheets, today: string): { row
       r.sheet_first = "集計対象外";
       r.dropout_reason = "対象外";
     }
+    r.in_apply = true;
     if (d) applies.push({ id: r.id, name: (kanji || kana || "").trim() || "（名前なし）", day: d, source: set(source), age: set(age), area: set(area), out });
   });
 
