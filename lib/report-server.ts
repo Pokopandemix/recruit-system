@@ -31,18 +31,34 @@ export async function loadSettings(): Promise<ReportSettings> {
   return { ...DEFAULT_SETTINGS, ...((data?.value as Partial<ReportSettings>) ?? {}) };
 }
 
+// スプシの読み込みは時間がかかるので、同じ範囲なら3分間は前回の結果を使う（確認に答えるたびの再計算を速く）
+const sheetCache = new Map<string, { at: number; p: Promise<Awaited<ReturnType<typeof fetchSheets>>> }>();
+function cachedSheets(from: string) {
+  const c = sheetCache.get(from);
+  if (c && Date.now() - c.at < 3 * 60000) return c.p;
+  const p = fetchSheets(from);
+  sheetCache.set(from, { at: Date.now(), p });
+  p.catch(() => sheetCache.delete(from));
+  return p;
+}
+
 export type Loaded = { result: ReportResult; settings: ReportSettings; fetchedAt: string; companies: string[]; areas: string[] };
 export async function computeReport(day: string): Promise<Loaded> {
   // スプシ（応募管理・合格者）も同時に読む（前月の2か月前から）
   const d0 = new Date(`${day}T00:00:00+09:00`);
   const sheetFrom = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 3, 1)).toISOString().slice(0, 10);
-  const sheetFetch = fetchSheets(sheetFrom).catch((e: Error) => e);
+  const t0 = Date.now();
+  let tSheet = 0;
+  const sheetFetch = cachedSheets(sheetFrom)
+    .then((v) => ((tSheet = Date.now() - t0), v))
+    .catch((e: Error) => e);
   const [settings, appRows, hist, answers] = await Promise.all([
     loadSettings(),
     all<ReportRow>("applicants", REPORT_COLUMNS),
     all<Hist>("status_history", "applicant_id,stage,changed_at"),
     all<Answer>("report_answers", "applicant_id,kind,ref,answer,note,fp,created_at"),
   ]);
+  const tDb = Date.now() - t0;
   const sheets = await sheetFetch;
   if (sheets instanceof Error) throw new Error(`スプシが読めませんでした（${sheets.message}）`);
   const merged = mergeSheets(appRows, sheets, todayJst());
@@ -60,6 +76,7 @@ export async function computeReport(day: string): Promise<Loaded> {
       result.notes.push(`落ち理由の文章をAIで整えられませんでした（${(e as Error).message}）`);
     }
   }
+  result.notes.push(`読み込み時間：全体${((Date.now() - t0) / 1000).toFixed(1)}秒（スプシ${(tSheet / 1000).toFixed(1)}秒・アプリ${(tDb / 1000).toFixed(1)}秒）`);
   result.notes.push(`スプシ：応募${sheets.apply.length}行・合格者${sheets.passer.length}行を照合（アプリにいない${merged.added.length}人をスプシから追加${merged.added.length ? `：${merged.added.slice(0, 30).join("、")}` : ""}）`);
   const companies = [...new Set(rows.map((r) => (/universe/i.test(r.company ?? "") ? "universe" : "Antrace")))].sort();
   const areas = [...new Set(rows.map((r) => (r.location ?? "").trim()).filter((l) => l && l !== "東京" && l !== "大阪"))].sort();
