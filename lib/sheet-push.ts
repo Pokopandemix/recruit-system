@@ -33,7 +33,7 @@ const COLS: { i: number; sheet: string; get: (a: Row) => string | null | undefin
   { i: 22, sheet: "退社", get: (a) => toIsoDate(a.resign) || a.resign, date: true },
 ];
 
-export async function pushSheets(apply: boolean, days = 120): Promise<{ changed: PushChange[]; failed: string[] }> {
+export async function pushSheets(apply: boolean, days = 2): Promise<{ changed: PushChange[]; failed: string[] }> {
   const from = new Date(Date.now() - days * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   // スプシは1年分読む（対象の人が古い行で載っているのを見落として、行を二重に足さないように）
@@ -54,8 +54,10 @@ export async function pushSheets(apply: boolean, days = 120): Promise<{ changed:
   for (const m of merged) {
     const a = byId.get(m.id);
     if (!a || m.sheet) continue;
+    // 対象は直近（days日）に応募した人か、アプリで更新した人だけ
     const applied = parseDay(a.apply_date, today) ?? a.created_at.slice(0, 10);
-    if (applied < from) continue; // 対象は応募が直近の人だけ
+    const touched = new Date(new Date(a.updated_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+    if (applied < from && touched < from) continue;
     const name = a.name_kanji || a.name_kana || "";
     const why: string[] = [];
     const jobs: (() => Promise<void>)[] = [];

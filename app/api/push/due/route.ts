@@ -13,6 +13,13 @@ export async function POST(req: Request) {
   if (!process.env.GAS_TOKEN || token !== process.env.GAS_TOKEN) return Response.json({ error: "unauthorized" }, { status: 401 });
   // ついでに5分ごとに面接スケジュール（TimeTree）を温めて、開いたときにすぐ出るように
   if (new Date().getMinutes() % 5 === 0) waitUntil(obCached().catch(() => {}));
+  // 1時間ごと（毎時0分）：アプリの内容をスプシ（応募管理ST・合格表）に書く。時間がかかるので別の関数で動かす
+  if (new Date().getMinutes() === 0)
+    waitUntil(
+      fetch(new URL("/api/push-sheets/auto", req.url), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) })
+        .then(() => {})
+        .catch(() => {}),
+    );
   const { VAPID_PRIVATE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY } = process.env;
   if (!VAPID_PRIVATE_KEY || !NEXT_PUBLIC_VAPID_PUBLIC_KEY) return Response.json({ error: "VAPIDキーがありません" }, { status: 500 });
   webpush.setVapidDetails("mailto:noreply@example.com", NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
