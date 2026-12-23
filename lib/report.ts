@@ -337,11 +337,14 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
       const appRes = r.pass_first ? "通過" : !r.active && /辞退/.test(r.dropout_reason ?? "") ? "辞退" : !r.active && r.end_type === "不採用" ? "落ち" : null;
       const res = r.apply_st_res ?? appRes;
       // STもアプリも結果がない人は一次面談に数えない
-      if (r.apply_first_day && res) {
-        evs.push({ day: r.apply_first_day, time: "00:00", res, src: r.apply_st_res ? "応募管理スプシ" : "アプリ（スプシのSTは空欄）" });
+      // 一次通過の日（＝OB設置の日）は、アプリで「一次通過」を押した日を優先（スプシの一次面談日が空だと応募日になってしまうため）
+      const appPassDay = res === "通過" ? histSet(r.id) : null;
+      const fday = appPassDay ?? r.apply_first_day ?? null;
+      if (fday && res) {
+        evs.push({ day: fday, time: "00:00", res, src: `${r.apply_st_res ? "応募管理スプシ" : "アプリ（スプシのSTは空欄）"}${appPassDay ? "・アプリで一次通過にした日" : ""}` });
         // スプシとアプリで結果が違う人
-        if (r.apply_st_res && appRes && r.apply_st_res !== appRes && r.apply_st_res !== "集計対象外" && inRange(r.apply_first_day, wide))
-          diffs.push(`${name}（${md(r.apply_first_day)}）スプシ：${r.apply_st_res}／アプリ：${appRes}`);
+        if (r.apply_st_res && appRes && r.apply_st_res !== appRes && r.apply_st_res !== "集計対象外" && inRange(fday, wide))
+          diffs.push(`${name}（${md(fday)}）スプシ：${r.apply_st_res}／アプリ：${appRes}`);
       }
     }
     // 一次面談の「いつ・何件」はTimeTreeのグレーの予定だけで数える（アプリ・スプシは結果が空欄のときだけ使う）
