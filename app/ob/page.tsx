@@ -5,11 +5,11 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, fromIsoDateTime, toIsoDate, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, toIsoDate, resultPatch, type Applicant } from "@/lib/supabase";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
-  "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_remind_at,ob_reply,ob_visit,company,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,active";
+  "id,name_kanji,name_kana,age,gender,phone,apply_date,source,location,second_interview_at,interview_done,meet_type,ob_remind_at,ob_reply,ob_visit,company,ob_person,ob_result,close_person,close_result,pass_contact,pass_first,visited,hired,pass_notified,orientation_done,ceo_done,started,stage,end_type,dropout_reason,active";
 const MEET = ["対面", "zoom"];
 const OB_RES = ["○", "△", "×"]; // ○すごく興味 △特になし ×落としたい・興味なし
 const CLOSE_RES: [string, string][] = [["クローズ", "採用"], ["アンクロ", "不採用"]];
@@ -496,9 +496,10 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
     setSaving(false);
   }
   const upd = async (p: Partial<Applicant>) => {
-    const { error } = await supabase.from("applicants").update(p).eq("id", a.id);
+    const full = resultPatch(a, p); // 採用/不採用・ステータスも合わせて保存（他のタブも同じになる）
+    const { error } = await supabase.from("applicants").update(full).eq("id", a.id);
     if (error) throw new Error(error.message);
-    setMine((m) => ({ ...m, ...p }));
+    setMine((m) => ({ ...m, ...full }));
   };
 
   // 当日の状況：押したらすぐ保存（みんなの画面にすぐ反映）
@@ -534,7 +535,7 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
     run(async () => {
       // 合格連絡〇＝採用。採用管理へ移ってOBタブからは消える
       const passed = f.pass_contact === "〇";
-      await upd({ ...f, ...(passed ? { pass_first: true, visited: true, hired: true, pass_notified: true, stage: "合格連絡" } : {}) });
+      await upd({ ...f, ...(passed ? { pass_first: true, visited: true, hired: true, pass_notified: true } : {}) });
       await toSheet(a, f);
     }, true);
 

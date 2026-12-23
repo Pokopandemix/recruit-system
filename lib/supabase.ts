@@ -37,6 +37,32 @@ export function deriveStage(a: Pick<Applicant, StepKey>): string {
   return stage;
 }
 
+// OB画面などで来社・OB結果・クロ面結果・合格連絡を変えたとき、採用/不採用・対応中・ステータスも合わせる
+// （応募管理・採用管理・詳細ページは同じデータを見るので、ここを合わせれば全タブで同じになる）
+const AUTO_END = /^(アンクロ|クロ面辞退|OB辞退|OB×)$/;
+export function resultPatch(a: Partial<Applicant>, p: Partial<Applicant>): Partial<Applicant> {
+  const n = { ...a, ...p } as Partial<Applicant>;
+  const out: Partial<Applicant> = { ...p };
+  const close = (n.close_result ?? "").trim();
+  const ob = (n.ob_result ?? "").trim();
+  const end = (reason: string, type: "不採用" | "脱落") => Object.assign(out, { active: false, end_type: type, dropout_reason: reason });
+  if (/クローズ/.test(close) && !/アンクロ/.test(close)) Object.assign(out, { pass_first: true, visited: true, hired: true });
+  if (/アンクロ/.test(close)) Object.assign(out, { hired: false });
+  if (n.ob_visit === "来社") out.visited = true;
+  if (n.pass_contact === "〇") Object.assign(out, { pass_first: true, visited: true, hired: true, pass_notified: true });
+  if (/アンクロ/.test(close)) end("アンクロ", "不採用");
+  else if (/辞退/.test(close)) end("クロ面辞退", "脱落");
+  else if (!close && /[×✕]/.test(ob)) end("OB×", "不採用");
+  else if (n.ob_visit === "辞退" && !close) end("OB辞退", "脱落");
+  else if (AUTO_END.test(a.dropout_reason ?? "")) Object.assign(out, { active: true, end_type: null, dropout_reason: null }); // 結果を取り消したら戻す
+  // チェックを入れたら手前も入れて、ステータスを付け直す
+  const f = { ...n, ...out } as Record<string, unknown>;
+  const idx = STEPS.reduce((m, s, i) => (f[s.key] ? i : m), -1);
+  for (let i = 0; i < idx; i++) if (!f[STEPS[i].key]) (out as Record<string, unknown>)[STEPS[i].key] = f[STEPS[i].key] = true;
+  out.stage = deriveStage(f as Pick<Applicant, StepKey>);
+  return out;
+}
+
 // i 番目をチェック→手前も全部チェック / 外す→その1つだけ外す
 export function applyStep<T extends Pick<Applicant, StepKey>>(a: T, index: number, checked: boolean): T {
   const next = { ...a };
