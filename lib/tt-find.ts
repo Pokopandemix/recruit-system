@@ -1,5 +1,5 @@
 // アプリの人に対応するTimeTreeの予定を探す（一次面談＝東京・大阪ラベル以外 / 二次面接＝東京・大阪ラベル）
-import { normKana, normName, toIsoDateTime, type Applicant } from "@/lib/supabase";
+import { normKana, normName, secondAt, toIsoDateTime, type Applicant } from "@/lib/supabase";
 import { ttEvents, ttGrayLabel, ttObLabels } from "@/lib/timetree";
 
 export type RawEv = Record<string, unknown>;
@@ -29,7 +29,7 @@ export async function ttFindEvent(s: string, cal: string, p: Applicant, kind: "f
   });
   if (!cands.length) return null;
   // アプリの日時に一番近い予定
-  const iso = toIsoDateTime(kind === "first" ? p.first_at : p.second_interview_at);
+  const iso = toIsoDateTime(kind === "first" ? p.first_at : secondAt(p));
   const target = iso ? new Date(`${iso}:00+09:00`).getTime() : Date.now();
   return cands.sort((x, y) => Math.abs(evMs(x.start_at) - target) - Math.abs(evMs(y.start_at) - target))[0];
 }

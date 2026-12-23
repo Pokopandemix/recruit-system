@@ -1,12 +1,12 @@
 import { syncSheets } from "@/lib/sheet-sync";
 import { ttLogin, ttCalendarId, ttEvents, ttRoleLabels, type TTEvent } from "@/lib/timetree";
-import { supabase as sb, normName, normKana, applyStep, deriveStage, STEPS, type Applicant, type StepKey } from "@/lib/supabase";
+import { supabase as sb, normName, normKana, applyStep, deriveStage, STEPS, secondAt, toIsoDateTime, type Applicant, type StepKey } from "@/lib/supabase";
 import { callGas } from "@/lib/gas";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "active" | "start" | "visit_at" | "second_interview_at" | "start_available" | "first_at" | StepKey>;
+type Row = Pick<Applicant, "id" | "name_kanji" | "name_kana" | "age" | "active" | "start" | "visit_at" | "second_interview_at" | "start_available" | "first_at" | "apply_date" | StepKey>;
 
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const ms = (e: TTEvent) => (e.start_at < 1e12 ? e.start_at * 1000 : e.start_at);
@@ -51,7 +51,7 @@ export async function POST() {
 
     // 読み書きはサーバーの鍵で（ログイン必須の設定にしたため、公開鍵だと0人に見える）
     const people: Row[] = [];
-    const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", "first_at", ...STEPS.map((s) => s.key)];
+    const cols = ["id", "name_kanji", "name_kana", "age", "active", "start", "visit_at", "second_interview_at", "start_available", "first_at", "apply_date", ...STEPS.map((s) => s.key)];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from("applicants").select(cols.join(",")).range(from, from + 999);
       if (error) throw new Error(error.message);
@@ -122,8 +122,11 @@ export async function POST() {
           c.notes.push("一次通過✓");
         }
       } else if (k === "visit") {
-        c.patch.second_interview_at = fmt(e);
-        c.patch.visit_at = fmt(e);
+        // 年も入れる。年の書き方が違うだけ（同じ日時）なら書き換えない
+        const at = `${jstDay(ms(e)).slice(0, 4)}/${fmt(e)}`;
+        const same = toIsoDateTime(secondAt(p)) === toIsoDateTime(at);
+        c.patch.second_interview_at = same ? p.second_interview_at : at;
+        c.patch.visit_at = same && p.visit_at ? p.visit_at : at;
         c.obAt = ms(e); // 合格表の「二次面接日」にも書く（新しい予定で上書き）
         c.notes.push(`二次面接 ${fmt(e)}`);
         const notCame = /来ず|リスケ|仮|辞退|キャンセル/.test(title);

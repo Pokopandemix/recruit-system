@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
-import { supabase, fromIsoDateTime, toIsoDate, resultPatch, type Applicant } from "@/lib/supabase";
+import { supabase, fromIsoDateTime, secondAt, toIsoDate, resultPatch, type Applicant } from "@/lib/supabase";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -442,7 +442,7 @@ async function toSheet(a: Applicant, data: Record<string, string | null>) {
     body: JSON.stringify({
       action: "ob",
       data: {
-        ob_day: toIsoDate(a.second_interview_at).replace(/-/g, "/") || undefined, // 合格表の二次面接日
+        ob_day: toIsoDate(secondAt(a)).replace(/-/g, "/") || undefined, // 合格表の二次面接日
         ...data,
         name_kanji: a.name_kanji,
         name_kana: a.name_kana,

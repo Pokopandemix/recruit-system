@@ -414,7 +414,7 @@ function obEvents(): Row[] {
   return table("applicants")
     .filter((a) => a.second_interview_at && a.location)
     .map((a) => {
-      const m = String(a.second_interview_at).normalize("NFKC").match(/(\d{1,2})\/(\d{1,2}).*?(\d{1,2}):(\d{2})/);
+      const m = String(a.second_interview_at).normalize("NFKC").match(/(\d{1,2})\/(\d{1,2})(?!\/|\d).*?(\d{1,2}):(\d{2})/);
       if (!m) return null;
       const d = new Date();
       d.setMonth(+m[1] - 1, +m[2]);

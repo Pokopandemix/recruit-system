@@ -382,7 +382,7 @@ export function passerSheetValues(a: Partial<Applicant>, keys: string[]): { valu
   if (keys.includes("second_interview_at")) {
     // 合格表の「二次面接日」（日報はこの日でOB結果を数える）
     dates.push("二次面接日");
-    values["二次面接日"] = toIsoDate(a.second_interview_at) || "";
+    values["二次面接日"] = toIsoDate(secondAt(a)) || "";
   }
   if (keys.includes("job_title") || keys.includes("desired_job")) values["業種"] = a.job_title || a.desired_job || "";
   if (keys.some((k) => H2_FIELDS.some((f) => f.key === k && k !== "h2_days" && k !== "h2_location"))) values["二次面接のヒアリング内容"] = h2Summary(a);
@@ -465,7 +465,26 @@ export function toIsoDateTime(v?: string | null): string {
 export function fromIsoDateTime(iso: string): string {
   if (!iso) return "";
   const [date, time] = iso.split("T");
-  return `${fromIsoDate(date)} ${time ?? ""}`.trim();
+  return `${date.slice(0, 4)}/${fromIsoDate(date)} ${time ?? ""}`.trim(); // 年も残す（2026/12/7(月) 14:00）
+}
+// 二次面接日時を年つきにする（「12/23(火) 10:00」→「2025/12/23(火) 10:00」）。表示・計算はこれを使う
+// 年がない昔のデータは応募日から決める：曜日があれば曜日が合う年、なければ応募日と同じ年。
+// 応募日より前になるときは、応募から4か月以内なら翌年（年またぎ）、それ以上空くなら前の応募の面接とみて同じ年のまま
+export function secondAt(a: { second_interview_at?: string | null; apply_date?: string | null }): string | null {
+  const raw = a.second_interview_at ?? null;
+  const m = (raw ?? "").normalize("NFKC").match(/^\s*(\d{1,2})[\/月](\d{1,2})日?(?:\(([日月火水木金土])\))?(.*)$/);
+  const ap = toIsoDate(a.apply_date);
+  if (!raw || !m || !ap) return raw;
+  const mo = +m[1], d = +m[2], base = +ap.slice(0, 4);
+  const day = (y: number) => Date.UTC(y, mo - 1, d);
+  const from = +new Date(ap), near = 120 * 864e5;
+  let y = day(base) < from && day(base + 1) - from <= near ? base + 1 : base;
+  if (m[3]) {
+    const hit = [base, base + 1, base - 1].filter((c) => WD[new Date(day(c)).getUTCDay()] === m[3] && Math.abs(day(c) - from) <= 366 * 864e5);
+    if (hit.length && !hit.includes(y)) y = hit[0];
+  }
+  const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return `${y}/${fromIsoDate(iso)}${m[4].trimEnd() ? " " + m[4].trim() : ""}`;
 }
 
 // ===== 保留 =====
