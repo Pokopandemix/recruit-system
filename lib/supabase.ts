@@ -249,7 +249,8 @@ export function dropoutIndex(a: Pick<Applicant, StepKey>): number {
   return i === -1 ? STEPS.length : i;
 }
 // 終わった状態の表示：一次通過前に終わった人は「一次落ち」（辞退なら「一次辞退」）、それ以外は「不採用・採用前」など
-export function endText(a: Pick<Applicant, StepKey> & { end_type?: string | null; dropout_reason?: string | null }, sep = "・"): string {
+export function endText(a: Pick<Applicant, StepKey> & { end_type?: string | null; dropout_reason?: string | null; resign?: string | null }, sep = "・"): string {
+  if (a.started && /退社/.test(a.dropout_reason ?? "")) return `退社${a.resign ? sep + a.resign : ""}`; // スタート後に辞めた人
   if (dropoutIndex(a) === 0) return /辞退/.test(a.dropout_reason ?? "") ? "一次辞退" : "一次落ち";
   return `${endLabel(a)}${sep}${dropoutPhase(a)}`;
 }

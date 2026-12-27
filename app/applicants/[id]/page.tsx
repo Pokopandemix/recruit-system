@@ -244,6 +244,23 @@ export default function ApplicantDetailPage() {
       void pushFirstSheet(a, null);
     }
   };
+  // スタートした後に辞めた人：退社日を入れて終わりにする（合格表の「退社」にも書く）
+  const [retireAt, setRetireAt] = useState<string | null>(null);
+  const retire = async (iso: string) => {
+    if (!a || !iso) return;
+    const day = fromIsoDate(iso);
+    await patchNow({ active: false, end_type: "脱落", dropout_reason: "退社", hold_since: null, resign: day }, `退社にしました（${day}）`);
+    const { values, dates } = passerSheetValues({ ...a, resign: day }, ["resign"]);
+    const r = await fetch("/api/sheet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "passerSet",
+        data: { name_kanji: a.name_kanji, name_kana: a.name_kana, phone: a.phone, gender: a.gender, age: a.age, source: a.source, location: a.location, apply_date: a.apply_date, values, dates },
+      }),
+    }).then((x) => x.json()).catch((e) => ({ error: (e as Error).message }));
+    if (r.error) setError(`アプリには保存しました。合格表の退社欄に書けませんでした：${r.error}`);
+  };
   const setHold = async (on: boolean, msg?: string) => {
     if (!a) return;
     await patchNow({ hold_since: on ? new Date().toISOString() : null }, msg ?? (on ? "保留にしました" : "保留を解除しました"));
@@ -377,6 +394,7 @@ export default function ApplicantDetailPage() {
       ]
     : a.active
     ? [
+        ...(a.started ? [{ label: "退社にする（退社日を入れる）", tone: "red" as const, onClick: () => setRetireAt(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) }] : []),
         { label: "脱落にする", tone: "red", onClick: () => setEnd("脱落") },
         { label: "不採用にする", tone: "red", onClick: () => setEnd("不採用") },
         isHold(a)
@@ -546,7 +564,9 @@ export default function ApplicantDetailPage() {
               {!a.active
                 ? dropoutIndex(a) === 0
                   ? endText(a)
-                  : `${endLabel(a)}（${dropoutPhase(a)}）`
+                  : a.started && /退社/.test(a.dropout_reason ?? "")
+                    ? `退社（${a.resign || "日付なし"}）`
+                    : `${endLabel(a)}（${dropoutPhase(a)}）`
                 : isHold(a)
                   ? `保留中 · ${holdDays(a)}日目`
                   : "進行中"}
@@ -665,6 +685,27 @@ export default function ApplicantDetailPage() {
       </div>
 
       <Sheet open={sheet} title="状態を変更" actions={actions} onClose={() => setSheet(false)} />
+      {retireAt !== null && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <button aria-label="閉じる" onClick={() => setRetireAt(null)} className="absolute inset-0 bg-black/30" />
+          <div className="glass relative w-full max-w-md space-y-3 rounded-2.5xl p-4">
+            <p className="text-[17px] font-semibold">退社日</p>
+            <input type="date" value={retireAt} onChange={(e) => setRetireAt(e.target.value)} className="w-full rounded-lg bg-fill/[0.12] px-3 py-2 text-[16px]" />
+            <button
+              disabled={!retireAt}
+              onClick={() => {
+                const d = retireAt;
+                setRetireAt(null);
+                void retire(d);
+              }}
+              className="btn w-full bg-ios-red py-2.5 text-white disabled:opacity-50"
+            >
+              退社にする
+            </button>
+          </div>
+        </div>
+      )}
+
       <Sheet
         open={coSheet}
         title="応募先の会社"
