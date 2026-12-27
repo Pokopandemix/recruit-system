@@ -1,5 +1,7 @@
 import { admin, currentUser, isAdmin } from "@/lib/admin";
 import { emailToId, idToEmail, idError, PW_MIN } from "@/lib/auth";
+import { loadStaff } from "@/lib/staff-server";
+import { namesOf } from "@/lib/staff";
 
 export const runtime = "nodejs";
 
@@ -16,7 +18,14 @@ export async function GET() {
     return Response.json({
       me: me?.id ?? null,
       users: data.users
-        .map((u) => ({ uid: u.id, id: emailToId(u.email), name: (u.user_metadata?.name as string) || emailToId(u.email), last: u.last_sign_in_at ?? null }))
+        .map((u) => ({
+          uid: u.id,
+          id: emailToId(u.email),
+          name: (u.user_metadata?.name as string) || emailToId(u.email),
+          last: u.last_sign_in_at ?? null,
+          leader: u.app_metadata?.role === "leader",
+          staff: (u.app_metadata?.staff as string) ?? null,
+        }))
         .sort((a, b) => a.id.localeCompare(b.id)),
     });
   } catch (e) {
@@ -43,8 +52,28 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     if (!(await isAdmin(await currentUser()))) return denied();
-    const { uid, password } = (await req.json()) as { uid?: string; password?: string };
+    const { uid, password, leader, staff } = (await req.json()) as { uid?: string; password?: string; leader?: boolean; staff?: string | null };
     if (!uid) return fail("uidがありません");
+    // リーダーにする／外す・担当者名（スタッフ一覧の名前）
+    if (leader !== undefined) {
+      const me = await currentUser();
+      if (me?.id === uid && leader) return fail("自分をリーダーにはできません（管理者がいなくなるため）");
+      const a = admin();
+      const { data: got, error: e1 } = await a.auth.admin.getUserById(uid);
+      if (e1 || !got.user) return fail(e1?.message ?? "アカウントが見つかりません");
+      const m = { ...(got.user.app_metadata ?? {}) } as Record<string, unknown>;
+      if (leader) {
+        if (!staff?.trim()) return fail("担当者名を選んでください");
+        Object.assign(m, { role: "leader", staff: staff.trim(), staff_names: namesOf(await loadStaff(), staff) });
+      } else {
+        if (m.role === "leader") delete m.role;
+        delete m.staff;
+        delete m.staff_names;
+      }
+      const { error } = await a.auth.admin.updateUserById(uid, { app_metadata: m });
+      if (error) return fail(error.message);
+      return Response.json({ ok: true });
+    }
     if ((password ?? "").length < PW_MIN) return fail(`パスワードは${PW_MIN}文字以上で`);
     const { error } = await admin().auth.admin.updateUserById(uid, { password });
     if (error) return fail(error.message);

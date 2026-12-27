@@ -42,6 +42,8 @@ import { logCall } from "@/lib/calls";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
 import { isFire, isZoom, ttNote, ttTitle } from "@/lib/messages";
+import { useMe } from "@/lib/use-me";
+import { canEdit } from "@/lib/staff";
 import { BlacklistButton } from "@/components/BlacklistButton";
 import { GuysAlert } from "@/components/GuysAlert";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, coOf } from "@/components/ui";
@@ -66,6 +68,10 @@ export default function ApplicantDetailPage() {
   const toast = useToast();
 
   const [a, setA] = useState<Applicant | null>(null);
+  const me = useMe();
+  const editable = canEdit(me, a); // リーダーはOB者が自分の人だけ編集できる
+  const editableRef = useRef(editable);
+  editableRef.current = editable;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -192,6 +198,7 @@ export default function ApplicantDetailPage() {
   }, [a, syncTT]);
 
   function setText(key: TextKey, value: string) {
+    if (!editableRef.current) return; // リーダーは自分の人だけ
     if (key === "second_interview_at") ttDirty.current = true;
     const fp = fieldPatch(key, value) as Partial<Applicant>;
     setA((p) => (p ? { ...p, ...fp } : p));
@@ -390,6 +397,12 @@ export default function ApplicantDetailPage() {
   return (
     <div className="space-y-6">
       {toast.node}
+      {!editable && (
+        <p className="rounded-2xl bg-ios-orange/10 px-4 py-2.5 text-[14px] text-ios-orange">
+          閲覧のみ：OB者が{me?.staff ?? "自分"}の人だけ編集できます{a.ob_person ? `（この人のOB者：${a.ob_person}）` : "（OB者がまだ決まっていない人は管理者が編集します）"}
+        </p>
+      )}
+      <fieldset disabled={!editable} className="min-w-0 space-y-6">
       <div>
         <PageHeader title={a.name_kanji || "（無題）"} back={home} right={
             <span className="flex items-center gap-1.5">
@@ -416,7 +429,7 @@ export default function ApplicantDetailPage() {
         </div>
         {/* 応募先の会社：大きく表示。長押しで変更 */}
         <span
-          onPointerDown={() => (press.current = setTimeout(() => setCoSheet(true), 500))}
+          onPointerDown={() => editable && (press.current = setTimeout(() => setCoSheet(true), 500))}
           onPointerUp={() => clearTimeout(press.current)}
           onPointerLeave={() => clearTimeout(press.current)}
           onPointerCancel={() => clearTimeout(press.current)}
@@ -668,6 +681,7 @@ export default function ApplicantDetailPage() {
         ]}
         onClose={() => setCoSheet(false)}
       />
+      </fieldset>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMe } from "@/lib/use-me";
 import { ImeInput } from "@/components/ImeInput";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -112,6 +113,7 @@ const newCard = (f: EntryData = {}, thumbs: string[] = []): Card => ({
 const isBlank = (c: Card) => !c.done && Object.entries(c.f).every(([k, v]) => k === "apply_date" || k === "company" || !v);
 
 export default function EntryPage() {
+  const me = useMe(); // リーダーは見るだけ
   const [cards, setCards] = useState<Card[]>([]); // 手入力はめったにないので最初は出さない
   const [reading, setReading] = useState(false);
   const [sec, setSec] = useState(0);
@@ -303,6 +305,8 @@ export default function EntryPage() {
 
   return (
     <div className="space-y-5">
+      {me?.leader && <p className="rounded-2xl bg-ios-orange/10 px-4 py-2.5 text-[14px] text-ios-orange">閲覧のみ：応募者の登録・一次前の操作は管理者が行います</p>}
+      <fieldset disabled={!!me?.leader} className="min-w-0 space-y-5">
       <PageHeader
         title="応募管理"
         right={
@@ -392,6 +396,7 @@ export default function EntryPage() {
       )}
 
       <RecentEntries reload={reload} />
+      </fieldset>
     </div>
   );
 }

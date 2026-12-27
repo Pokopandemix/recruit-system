@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Busy, PageHeader } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { PW_MIN } from "@/lib/auth";
+import { normName, type Staff } from "@/lib/staff";
 
-type U = { uid: string; id: string; name: string; last: string | null };
+type U = { uid: string; id: string; name: string; last: string | null; leader: boolean; staff: string | null };
 const input = "w-full rounded-xl bg-fill/[0.12] px-3 py-2 text-[16px] outline-none placeholder:text-label3";
 
 export default function UsersPage() {
@@ -92,6 +93,7 @@ export default function UsersPage() {
                   {u.name}
                   {u.uid === me && <span className="ml-1.5 text-[12px] font-semibold text-accent">自分</span>}
                 </p>
+                {u.leader && <p className="truncate text-[12px] font-semibold text-ios-orange">リーダー：{u.staff}（OB者が{u.staff}の人だけ編集）</p>}
                 <p className="truncate text-[12px] text-label2">
                   ID: {u.id}
                   {u.last && ` · 最終ログイン ${new Date(u.last).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}`}
@@ -107,6 +109,19 @@ export default function UsersPage() {
               >
                 パス変更
               </button>
+              {u.uid !== me && (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (u.leader) return void (confirm(`${u.name} をリーダーから外しますか？（全員を編集できるようになります）`) && call("PATCH", { uid: u.uid, leader: false }, `${u.name} をリーダーから外しました`));
+                    const n = prompt(`${u.name} をリーダーにします。担当者名（スタッフ一覧の名前）を入れてください`, u.name)?.trim();
+                    if (n) call("PATCH", { uid: u.uid, leader: true, staff: n }, `${u.name} をリーダー（${n}）にしました`);
+                  }}
+                  className="press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-ios-orange"
+                >
+                  {u.leader ? "リーダー解除" : "リーダー"}
+                </button>
+              )}
               {u.uid !== me && (
                 <button
                   disabled={busy}
@@ -147,6 +162,7 @@ export default function UsersPage() {
           <Busy busy={adding}>追加</Busy>
         </button>
       </section>
+      <StaffAdmin />
       </>
       )}
 
@@ -160,5 +176,95 @@ export default function UsersPage() {
         ログアウト
       </button>
     </div>
+  );
+}
+
+// スタッフ一覧（OB者・クロ面者のボタン）と、今入っている名前の整理（表記ゆれをまとめる）
+function StaffAdmin() {
+  const [list, setList] = useState<Staff[] | null>(null);
+  const [names, setNames] = useState<{ name: string; n: number }[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const r = await fetch("/api/staff?names=1");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setErr(j.error ?? "読めませんでした");
+    setList(j.list);
+    setNames(j.names);
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const post = async (body: object) => {
+    setBusy(true);
+    setErr(null);
+    const r = await fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) return setErr(j.error ?? "失敗しました");
+    setList(j.list);
+  };
+  // 一覧の名前・表記ゆれのどれにも当たらない名前（整理が必要）
+  const known = new Set((list ?? []).flatMap((s) => [s.name, ...s.aliases].map(normName)));
+  const loose = names.filter((x) => !known.has(normName(x.name)));
+  const btn = "press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-accent disabled:opacity-50";
+  return (
+    <>
+      <section>
+        <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">スタッフ一覧（OB者・クロ面者のボタン）</h2>
+        {err && <p className="mb-1.5 rounded-2xl bg-ios-red/10 px-4 py-2.5 text-[14px] text-ios-red">{err}</p>}
+        <ul className="card">
+          {!list && <li className="px-4 py-3 text-label3">読み込み中…</li>}
+          {list?.length === 0 && <li className="px-4 py-3 text-[14px] text-label2">まだいません。下の「名前の整理」から登録してください</li>}
+          {list?.map((s) => (
+            <li key={s.name} className="row space-y-1 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 truncate text-[16px] font-medium">{s.name}</p>
+                <button disabled={busy} className={btn} onClick={() => { const to = prompt("正式な名前（今の名前は表記ゆれとして残します）", s.name)?.trim(); if (to && to !== s.name) post({ action: "rename", name: s.name, to }); }}>名前変更</button>
+                <button disabled={busy} className={`${btn} text-ios-red`} onClick={() => confirm(`${s.name} を一覧から外しますか？（入っているデータは変わりません）`) && post({ action: "remove", name: s.name })}>外す</button>
+              </div>
+              {s.aliases.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {s.aliases.map((a) => (
+                    <button key={a} disabled={busy} onClick={() => confirm(`「${a}」を${s.name}の表記ゆれから外しますか？`) && post({ action: "unalias", name: s.name, alias: a })} className="rounded-full bg-fill/[0.08] px-2 py-0.5 text-[12px] text-label2">
+                      {a} ×
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <button disabled={busy} className={`${btn} mt-2`} onClick={() => { const n = prompt("追加する名前")?.trim(); if (n) post({ action: "add", name: n }); }}>＋スタッフを追加</button>
+      </section>
+
+      <section>
+        <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-label2">名前の整理（OB者・クロ面者に入っている名前で、一覧にないもの）</h2>
+        <ul className="card">
+          {loose.length === 0 && <li className="px-4 py-3 text-[14px] text-label2">{list ? "整理が必要な名前はありません" : "読み込み中…"}</li>}
+          {loose.map((x) => (
+            <li key={x.name} className="row flex items-center gap-2 px-4 py-2">
+              <p className="min-w-0 flex-1 truncate text-[15px]">
+                {x.name}
+                <span className="ml-1.5 text-[12px] text-label3">{x.n}件</span>
+              </p>
+              <button disabled={busy} className={btn} onClick={() => post({ action: "add", name: x.name })}>スタッフにする</button>
+              <select
+                disabled={busy || !list?.length}
+                value=""
+                onChange={(e) => e.target.value && post({ action: "alias", name: e.target.value, alias: x.name })}
+                className="max-w-[9rem] rounded-full bg-fill/[0.12] px-2 py-1.5 text-[13px] font-semibold text-accent"
+              >
+                <option value="">同じ人にまとめる…</option>
+                {list?.map((s) => (
+                  <option key={s.name} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 px-1 text-[12px] text-label3">まとめても入っているデータは書き換えません（リーダーの編集範囲とボタン表示だけ同じ人として扱います）</p>
+      </section>
+    </>
   );
 }

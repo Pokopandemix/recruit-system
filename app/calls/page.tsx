@@ -1,5 +1,6 @@
 "use client";
 
+import { useMe } from "@/lib/use-me";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,6 +41,7 @@ const telText = (s: string) => {
 };
 
 export default function CallsPage() {
+  const me = useMe(); // リーダーは見るだけ
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
@@ -140,6 +142,8 @@ export default function CallsPage() {
 
   return (
     <div className="space-y-5">
+      {me?.leader && <p className="rounded-2xl bg-ios-orange/10 px-4 py-2.5 text-[14px] text-ios-orange">閲覧のみ：対応中（一次前）の人は管理者が操作します</p>}
+      <fieldset disabled={!!me?.leader} className="min-w-0 space-y-5">
       <PageHeader
         title="対応中"
         right={
@@ -169,6 +173,7 @@ export default function CallsPage() {
       {firstWait.length > 0 && <Section title="一次面接待ち" rows={firstWait} onArchive={archive} />}
       {rows && !scheduled.length && !toCall.length && !firstWait.length && <p className="py-6 text-center text-[15px] text-label3">対応中の人はいません</p>}
 
+      </fieldset>
     </div>
   );
 }

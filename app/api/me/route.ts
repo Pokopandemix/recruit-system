@@ -13,6 +13,9 @@ export async function GET() {
       id: emailToId(me.email),
       name: (me.user_metadata?.name as string) || emailToId(me.email),
       admin: await isAdmin(me),
+      leader: me.app_metadata?.role === "leader",
+      staff: (me.app_metadata?.staff as string) ?? null,
+      staff_names: (me.app_metadata?.staff_names as string[]) ?? [],
     });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

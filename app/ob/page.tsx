@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import { AgeGender, Busy, Co, PageHeader, useDone } from "@/components/ui";
 import { ImeInput } from "@/components/ImeInput";
 import { supabase, fromIsoDateTime, secondAt, toIsoDate, resultPatch, type Applicant } from "@/lib/supabase";
+import StaffPick from "@/components/StaffPick";
+import { useMe } from "@/lib/use-me";
+import { canEdit } from "@/lib/staff";
 import { obRemindText, passThanksText, smsLink } from "@/lib/messages";
 
 const COLS =
@@ -463,6 +466,8 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
   // 押した状況はすぐ画面に出す（みんなの画面へはリアルタイム更新で反映）
   const [mine, setMine] = useState<Partial<Applicant>>({});
   const a = { ...r.a, ...mine } as Applicant;
+  const me = useMe();
+  const editable = canEdit(me, r.a); // リーダーはOB者が自分の人だけ
   const [f, setF] = useState<Form>({
     meet_type: a.meet_type,
     ob_person: a.ob_person,
@@ -550,15 +555,7 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
       ))}
     </div>
   );
-  const who = (k: "ob_person" | "close_person") => (
-    <ImeInput
-      value={f[k] ?? ""}
-      onValue={(v) => set(k, v || null)}
-      list="ob-people-sheet"
-      placeholder="自分の名前"
-      className="w-full rounded-lg bg-fill/[0.1] px-2.5 py-2 text-[15px] outline-none placeholder:text-label3"
-    />
-  );
+  const who = (k: "ob_person" | "close_person") => <StaffPick value={f[k]} onChange={(v) => set(k, v)} />;
   const lab = (t: string) => <p className="mb-1 text-[12px] font-semibold text-label2">{t}</p>;
   // 番号提示SMSの番号：合格連絡する人が毎回違うので空から入力。使った番号は候補に出す（端末ごと）
   const [tel, setTel] = useState("");
@@ -594,11 +591,12 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
           </button>
         </div>
         <p className="-mt-2 text-[12px] text-label2">二次 {when(r.t)}</p>
-        <datalist id="ob-people-sheet">
-          {people.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
+        {!editable && (
+          <p className="rounded-xl bg-ios-orange/10 px-3 py-2 text-[13px] text-ios-orange">
+            閲覧のみ：OB者が{me?.staff ?? "自分"}の人だけ編集できます{a.ob_person ? `（この人のOB者：${a.ob_person}）` : "（OB者がまだ決まっていない人は管理者が編集します）"}
+          </p>
+        )}
+        <fieldset disabled={!editable} className="min-w-0 space-y-3">
 
         {/* 当日の状況（押すとすぐ保存） */}
         <div className="space-y-2 rounded-2xl bg-fill/[0.06] p-3">
@@ -702,6 +700,7 @@ function ObSheet({ r, people, onClose, onSaved, onMoved }: { r: Row; people: str
             保存
           </Busy>
         </button>
+        </fieldset>
       </div>
     </div>
   );

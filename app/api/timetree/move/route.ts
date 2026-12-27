@@ -1,3 +1,5 @@
+import { currentUser } from "@/lib/admin";
+import { normName } from "@/lib/staff";
 // リスケ：一次面談・二次面接のTimeTreeの予定を新しい日時にずらし、アプリの日時も変える
 import { supabase, fromIsoDateTime, type Applicant } from "@/lib/supabase";
 import { ttFindEvent, evMs } from "@/lib/tt-find";
@@ -13,6 +15,10 @@ export async function POST(req: Request) {
   const { TIMETREE_EMAIL, TIMETREE_PASSWORD, TIMETREE_CALENDAR } = process.env;
   if (!TIMETREE_EMAIL || !TIMETREE_PASSWORD || !TIMETREE_CALENDAR) return Response.json({ error: "TimeTreeの設定がありません" }, { status: 500 });
   const { data, error } = await supabase.from("applicants").select("*").eq("id", id).single();
+  // リーダーは OB者 が自分の人だけ
+  const me = await currentUser();
+  if (me?.app_metadata?.role === "leader" && !((me.app_metadata.staff_names as string[]) ?? []).includes(normName(data?.ob_person)))
+    return Response.json({ error: "この人はOB者が自分ではないので変更できません" }, { status: 403 });
   if (error || !data) return Response.json({ error: error?.message ?? "見つかりません" }, { status: 404 });
   const p = data as Applicant;
   const label = fromIsoDateTime(at!); // アプリの表記「12/12(土) 14:00」
