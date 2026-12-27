@@ -162,6 +162,7 @@ export default function UsersPage() {
           <Busy busy={adding}>追加</Busy>
         </button>
       </section>
+      <BulkLeaders onDone={load} />
       <StaffAdmin />
       </>
       )}
@@ -266,5 +267,41 @@ function StaffAdmin() {
         <p className="mt-1 px-1 text-[12px] text-label3">まとめても入っているデータは書き換えません（リーダーの編集範囲とボタン表示だけ同じ人として扱います）</p>
       </section>
     </>
+  );
+}
+
+// リーダーをまとめて追加：「名前,ID,パスワード」を1行に1人ずつ貼る
+function BulkLeaders({ onDone }: { onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const rows = text
+    .split(/\r?\n/)
+    .map((l) => l.split(/[,，\t]/).map((x) => x.trim()))
+    .filter((r) => r.length >= 3 && r[0] && r[0] !== "名前");
+  return (
+    <section className="card space-y-2 p-4">
+      <h2 className="text-[15px] font-semibold">リーダーをまとめて追加</h2>
+      <p className="text-[12px] text-label2">「名前,ID,パスワード」を1行に1人ずつ貼ってください。同じIDがあれば、パスワードを変えてリーダーにします</p>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={"渕上玲奈,fuchigami,ant26316\n中田善隆,nakata,ant19059"} className={`${input} font-mono text-[13px]`} />
+      {msg && <p className="whitespace-pre-wrap text-[13px] text-label2">{msg}</p>}
+      <button
+        disabled={busy || !rows.length}
+        onClick={async () => {
+          setBusy(true);
+          setMsg(null);
+          const r = await fetch("/api/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bulk: rows.map(([name, id, password]) => ({ name, id, password })) }) });
+          const j = await r.json().catch(() => ({}));
+          setBusy(false);
+          if (!r.ok) return setMsg(j.error ?? "失敗しました");
+          setMsg(`${j.done.length}人を追加しました${j.failed.length ? `\nできなかった人：\n${j.failed.join("\n")}` : ""}`);
+          if (!j.failed.length) setText("");
+          onDone();
+        }}
+        className="btn-primary w-full py-2.5 disabled:opacity-50"
+      >
+        <Busy busy={busy}>{rows.length ? `${rows.length}人を追加` : "追加"}</Busy>
+      </button>
+    </section>
   );
 }

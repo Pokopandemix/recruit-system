@@ -1,6 +1,6 @@
 import { admin, currentUser, isAdmin } from "@/lib/admin";
 import { emailToId, idToEmail, idError, PW_MIN } from "@/lib/auth";
-import { loadStaff } from "@/lib/staff-server";
+import { loadStaff, saveStaff } from "@/lib/staff-server";
 import { namesOf } from "@/lib/staff";
 
 export const runtime = "nodejs";
@@ -36,7 +36,35 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     if (!(await isAdmin(await currentUser()))) return denied();
-    const { id, password, name } = (await req.json()) as { id?: string; password?: string; name?: string };
+    const body = (await req.json()) as { id?: string; password?: string; name?: string; bulk?: { name: string; id: string; password: string }[] };
+    // リーダーをまとめて作る（名前・ID・パスワード）。同じIDがあればパスワードを変えてリーダーにする。スタッフ一覧にも名前を足す
+    if (body.bulk) {
+      const a = admin();
+      const staff = await loadStaff();
+      for (const r of body.bulk) if (r.name?.trim() && !staff.some((s) => s.name === r.name.trim())) staff.push({ name: r.name.trim(), aliases: [] });
+      const saved = await saveStaff(staff);
+      const { data } = await a.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      const byEmail = new Map((data?.users ?? []).map((u) => [u.email, u]));
+      const done: string[] = [], failed: string[] = [];
+      for (const r of body.bulk) {
+        const uid = (r.id ?? "").trim().toLowerCase();
+        const name = (r.name ?? "").trim();
+        const bad = idError(uid) ?? ((r.password ?? "").length < PW_MIN ? `パスワードは${PW_MIN}文字以上で` : null) ?? (!name ? "名前がありません" : null);
+        if (bad) {
+          failed.push(`${name || uid}：${bad}`);
+          continue;
+        }
+        const app_metadata = { role: "leader", staff: name, staff_names: namesOf(saved, name) };
+        const old = byEmail.get(idToEmail(uid));
+        const { error } = old
+          ? await a.auth.admin.updateUserById(old.id, { password: r.password, app_metadata: { ...(old.app_metadata ?? {}), ...app_metadata }, user_metadata: { ...(old.user_metadata ?? {}), name } })
+          : await a.auth.admin.createUser({ email: idToEmail(uid), password: r.password, email_confirm: true, user_metadata: { name }, app_metadata });
+        if (error) failed.push(`${name}：${error.message}`);
+        else done.push(name);
+      }
+      return Response.json({ ok: true, done, failed });
+    }
+    const { id, password, name } = body;
     const uid = (id ?? "").trim().toLowerCase();
     const bad = idError(uid);
     if (bad) return Response.json({ error: bad }, { status: 400 });
