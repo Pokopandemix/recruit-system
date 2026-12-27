@@ -24,12 +24,14 @@ export default function FieldList({
   set,
   required = ["name_kanji"],
   compact = false,
+  extra,
 }: {
   fields: FieldSpec[];
   get: (k: TextKey) => string | null | undefined;
   set: (k: TextKey, v: string) => void;
   required?: TextKey[];
   compact?: boolean; // 2列に詰めて並べる（ラベルは小さく上に）
+  extra?: Partial<Record<TextKey, React.ReactNode>>; // 項目名の横に出すボタンなど
 }) {
   if (compact)
     return (
@@ -50,9 +52,10 @@ export default function FieldList({
           return (
           // ラベルを上に、その下に入力ボックス
           <Box key={f.key} className={`block min-w-0 ${wide ? "col-span-2" : ""}`}>
-            <span className="mb-0.5 block text-[12px] font-semibold leading-tight text-label2">
+            <span className="mb-0.5 flex items-center gap-1.5 text-[12px] font-semibold leading-tight text-label2">
               {f.label}
               {required.includes(f.key) && <span className="ml-0.5 text-ios-red">*</span>}
+              {extra?.[f.key]}
             </span>
             {f.kind === "orite" || f.kind === "leaders" ? (
               <SlotsInput value={get(f.key) ?? ""} onChange={(v) => set(f.key, v)} leaders={f.kind === "leaders"} />

@@ -9,6 +9,10 @@ const VENUE: Record<string, string> = {
   大阪: "大阪府大阪市北区梅田1丁目13-1 大阪梅田ツインタワーズ・サウス 12Fエントランス",
 };
 const WD = "日月火水木金土";
+// Zoom面接のURL（全員共通）
+export const ZOOM_URL = "https://us06web.zoom.us/j/85652028557?pwd=RVl0fvF6F2Ra9BnBRBKfiIiLPhJ17f.1#success";
+export const isZoom = (p: { meet_type?: string | null }) => /zoom/i.test(p.meet_type ?? "");
+const ZOOM_JOIN = `当日はお時間になりましたら以下リンクよりご入室ください。\n${ZOOM_URL}`;
 
 export const displayName = (p: P) => (p.name_kanji?.trim() || p.name_kana?.trim() || "").replace(/\s+/g, " ");
 const company = (p: P) => coBase(p.company); // SMSは会社名だけ（担当者名は付けない）
@@ -37,9 +41,10 @@ export function smsText(p: P): string {
 
 株式会社${company(p)} 採用担当の${SENDER}です。先ほどは一次面談のご対応ありがとうございました。
 
-【最終面接】${interviewText(p.second_interview_at || p.visit_at)}
-【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
-私服可、持ち物不要です。当日の朝、担当スタッフから確認のSMSをお送りします。
+【最終面接】${interviewText(p.second_interview_at || p.visit_at)}${isZoom(p) ? "（Zoom）" : ""}
+${isZoom(p) ? ZOOM_JOIN : `【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
+私服可、持ち物不要です。`}
+当日の朝、担当スタッフから確認のSMSをお送りします。
 
 無断欠席・無断遅刻の場合は、弊社グループ各社での採用を見送らせていただきます。欠席・遅刻の際は、必ず事前にご連絡ください。
 
@@ -74,7 +79,7 @@ export function passFirstText(p: P, slots: number[]): string {
 選考の結果、一次面談は【通過】となりました。
 
 最終面接のご案内です。
-【場所】${p.location === "大阪" ? "梅田駅から徒歩5分" : "池袋駅から徒歩5分"}（詳しい住所は日時が決まり次第お送りします）
+${isZoom(p) ? "【場所】Zoom（オンライン。入室用のリンクは日時が決まり次第お送りします）" : `【場所】${p.location === "大阪" ? "梅田駅から徒歩5分" : "池袋駅から徒歩5分"}（詳しい住所は日時が決まり次第お送りします）`}
 
 最終面接の日程を、下記の中からお選びください（面接は1〜2時間ほどです）。
 ${list}
@@ -88,8 +93,10 @@ ${list}
 export function passFirstText2(p: P): string {
   return `ご確認ありがとうございます。承知致しました。
 【日時】${interviewText(p.second_interview_at || p.visit_at)}
-【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
-【服装・持ち物】指定なし（私服可・持ち物不要）
+${isZoom(p) ? `【会場】Zoom（オンライン）
+
+${ZOOM_JOIN}` : `【会場】${VENUE[p.location ?? ""] ?? VENUE["東京"]}
+【服装・持ち物】指定なし（私服可・持ち物不要）`}
 
 当日は、採用担当を兼ねる現場スタッフが対応いたします。当社では価値観や考え方を重視した採用を行っておりますので、どうぞ緊張なさらず、楽しくお話しできれば幸いです。
 
@@ -110,7 +117,7 @@ export function obRemindText(p: P & { ob_person?: string | null; meet_type?: str
 
 本日${time}最終面接についてのご連絡です。
 
-${zoom ? "会場：Zoom（URLは別途お送りします）" : `会場：${VENUE[p.location ?? ""] ?? VENUE["東京"]}`}
+${zoom ? `会場：Zoom\n${ZOOM_JOIN}` : `会場：${VENUE[p.location ?? ""] ?? VENUE["東京"]}`}
 
 本日のご予定に相違がなければこちらにご返信お願いいたします。`;
 }

@@ -41,7 +41,7 @@ import ContactPanel from "@/components/ContactPanel";
 import { logCall } from "@/lib/calls";
 import StartChip from "@/components/StartChip";
 import NotesImport from "@/components/NotesImport";
-import { isFire, ttNote, ttTitle } from "@/lib/messages";
+import { isFire, isZoom, ttNote, ttTitle } from "@/lib/messages";
 import { BlacklistButton } from "@/components/BlacklistButton";
 import { GuysAlert } from "@/components/GuysAlert";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, coOf } from "@/components/ui";
@@ -140,16 +140,18 @@ export default function ApplicantDetailPage() {
       if (ttBusy.current) return;
       const when = secondAt(x);
       const iso = toIsoDateTime(when);
-      const want = x.pass_first && iso ? when ?? "" : "";
-      const [uuid, at] = (x.tt_second ?? "").split("|");
+      const zoom = isZoom(x);
+      const want = x.pass_first && iso ? (when ?? "") + (zoom ? "|zoom" : "") : "";
+      const [uuid, at, z] = (x.tt_second ?? "").split("|");
       if (!want && !uuid) return;
-      if (uuid && want && toIsoDateTime(secondAt({ ...x, second_interview_at: at })) === iso) return; // 年の書き方が違うだけなら入れ直さない
+      // 年の書き方が違うだけなら入れ直さない（Zoomを切り替えたらタイトルを変えるので入れ直す）
+      if (uuid && want && toIsoDateTime(secondAt({ ...x, second_interview_at: at })) === iso && (z === "zoom") === zoom) return;
       ttBusy.current = true;
       try {
         const items = want
           ? [
               {
-                title: ttTitle(x as never, isFire(x as never), false, true), // 二次面接は(仮)なし・年齢の後に性別
+                title: `${zoom ? "zoom" : ""}${ttTitle(x as never, isFire(x as never), false, true)}`, // 二次面接は(仮)なし・年齢の後に性別。Zoomは冒頭に「zoom」
                 note: ttNote(x as never, true),
                 start: new Date(`${iso}:00+09:00`).getTime(),
                 minutes: 120,
@@ -601,7 +603,27 @@ export default function ApplicantDetailPage() {
       {/* ヒアリング */}
       {sections.map(([title, fields], i) => (
         <Collapsible key={title} title={title} open={!!open[i]} onToggle={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}>
-          <FieldList compact fields={fields} get={(k) => (k === "second_interview_at" ? secondAt(a) : getField(a, k))} set={setText} />
+          <FieldList
+            compact
+            fields={fields}
+            get={(k) => (k === "second_interview_at" ? secondAt(a) : getField(a, k))}
+            set={setText}
+            extra={{
+              second_interview_at: (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    ttDirty.current = true;
+                    setText("meet_type", isZoom(a) ? "対面" : "zoom");
+                  }}
+                  className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${isZoom(a) ? "bg-accent text-white" : "bg-fill/[0.12] text-label2"}`}
+                >
+                  Zoom
+                </button>
+              ),
+            }}
+          />
         </Collapsible>
       ))}
 
