@@ -283,7 +283,7 @@ function BulkLeaders({ onDone }: { onDone: () => void }) {
     <section className="card space-y-2 p-4">
       <h2 className="text-[15px] font-semibold">リーダーをまとめて追加</h2>
       <p className="text-[12px] text-label2">「名前,ID,パスワード」を1行に1人ずつ貼ってください。同じIDがあれば、パスワードを変えてリーダーにします</p>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={"渕上玲奈,fuchigami,ant26316\n中田善隆,nakata,ant19059"} className={`${input} font-mono text-[13px]`} />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={"山田太郎,yamada,パスワード（8文字以上）"} className={`${input} font-mono text-[13px]`} />
       {msg && <p className="whitespace-pre-wrap text-[13px] text-label2">{msg}</p>}
       <button
         disabled={busy || !rows.length}
