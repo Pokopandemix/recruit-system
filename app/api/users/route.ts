@@ -24,6 +24,7 @@ export async function GET() {
           name: (u.user_metadata?.name as string) || emailToId(u.email),
           last: u.last_sign_in_at ?? null,
           leader: u.app_metadata?.role === "leader",
+          admin: u.app_metadata?.role === "admin",
           staff: (u.app_metadata?.staff as string) ?? null,
         }))
         .sort((a, b) => a.id.localeCompare(b.id)),
@@ -80,8 +81,23 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     if (!(await isAdmin(await currentUser()))) return denied();
-    const { uid, password, leader, staff } = (await req.json()) as { uid?: string; password?: string; leader?: boolean; staff?: string | null };
+    const { uid, password, leader, staff, admin: toAdmin } = (await req.json()) as { uid?: string; password?: string; leader?: boolean; staff?: string | null; admin?: boolean };
     if (!uid) return fail("uidがありません");
+    // 管理者にする／外す（全員の編集・アカウント管理ができる）
+    if (toAdmin !== undefined) {
+      const a = admin();
+      const { data: got, error: e1 } = await a.auth.admin.getUserById(uid);
+      if (e1 || !got.user) return fail(e1?.message ?? "アカウントが見つかりません");
+      const m = { ...(got.user.app_metadata ?? {}) } as Record<string, unknown>;
+      if (toAdmin) {
+        m.role = "admin";
+        delete m.staff;
+        delete m.staff_names;
+      } else if (m.role === "admin") delete m.role;
+      const { error } = await a.auth.admin.updateUserById(uid, { app_metadata: m });
+      if (error) return fail(error.message);
+      return Response.json({ ok: true });
+    }
     // リーダーにする／外す・担当者名（スタッフ一覧の名前）
     if (leader !== undefined) {
       const me = await currentUser();

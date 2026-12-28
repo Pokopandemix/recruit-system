@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { PW_MIN } from "@/lib/auth";
 import { normName, type Staff } from "@/lib/staff";
 
-type U = { uid: string; id: string; name: string; last: string | null; leader: boolean; staff: string | null };
+type U = { uid: string; id: string; name: string; last: string | null; leader: boolean; admin?: boolean; staff: string | null };
 const input = "w-full rounded-xl bg-fill/[0.12] px-3 py-2 text-[16px] outline-none placeholder:text-label3";
 
 export default function UsersPage() {
@@ -93,6 +93,7 @@ export default function UsersPage() {
                   {u.name}
                   {u.uid === me && <span className="ml-1.5 text-[12px] font-semibold text-accent">自分</span>}
                 </p>
+                {u.admin && <p className="truncate text-[12px] font-semibold text-accent">管理者（全員を編集できる）</p>}
                 {u.leader && <p className="truncate text-[12px] font-semibold text-ios-orange">リーダー：{u.staff}（OB者が{u.staff}の人だけ編集）</p>}
                 <p className="truncate text-[12px] text-label2">
                   ID: {u.id}
@@ -120,6 +121,18 @@ export default function UsersPage() {
                   className="press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-ios-orange"
                 >
                   {u.leader ? "リーダー解除" : "リーダー"}
+                </button>
+              )}
+              {u.uid !== me && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    confirm(u.admin ? `${u.name} を管理者から外しますか？` : `${u.name} を管理者にしますか？（全員の編集・アカウント管理ができます）`) &&
+                    call("PATCH", { uid: u.uid, admin: !u.admin }, u.admin ? `${u.name} を管理者から外しました` : `${u.name} を管理者にしました`)
+                  }
+                  className="press rounded-full bg-fill/[0.12] px-3 py-1.5 text-[13px] font-semibold text-accent"
+                >
+                  {u.admin ? "管理者解除" : "管理者"}
                 </button>
               )}
               {u.uid !== me && (
