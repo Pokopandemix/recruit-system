@@ -46,6 +46,7 @@ import { useMe } from "@/lib/use-me";
 import { canEdit } from "@/lib/staff";
 import { BlacklistButton } from "@/components/BlacklistButton";
 import { GuysAlert } from "@/components/GuysAlert";
+import StaffCard from "@/components/StaffCard";
 import { Collapsible, Icon, PageHeader, Sheet, useToast, type SheetAction, coOf } from "@/components/ui";
 
 // 段階に合わせて最初に開いておくヒアリング
@@ -673,6 +674,8 @@ export default function ApplicantDetailPage() {
           />
         </Collapsible>
       )}
+
+      {a.started && <StaffCard a={a} patch={patchNow} onError={setError} />}
 
       {a.pass_first && <CallHistory id={a.id} />}
 

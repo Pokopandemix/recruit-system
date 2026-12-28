@@ -123,6 +123,8 @@ export type Applicant = {
   assignment: string | null;
   location_pref: string | null;
   resign: string | null;
+  position: string | null; // 役職（ビギナー・リーダー・マネージャー・オーナー）
+  contract_signed: boolean | null; // 業務委託契約の締結
   apply_month: string | null;
   apply_id: string | null;
   // メタ
