@@ -675,7 +675,7 @@ export default function ApplicantDetailPage() {
         </Collapsible>
       )}
 
-      {a.started && <StaffCard a={a} patch={patchNow} onError={setError} />}
+      {(a.started || /退社/.test(a.dropout_reason ?? "")) && <StaffCard a={a} patch={patchNow} onError={setError} />}
 
       {a.pass_first && <CallHistory id={a.id} />}
 
