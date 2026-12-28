@@ -34,11 +34,23 @@ export function leaveRows(a: Applicant): [string, string][] {
   ];
 }
 
-export type KfKind = "入社" | "退社";
+export type PosChange = { from: string; to: string; day: string };
+export function posRows(a: Applicant, c: PosChange): [string, string][] {
+  return [
+    ["申請チーム", "株式会社Antrace"],
+    ["種別", "ポジション変更"],
+    ["対象のガイズ（ガイズマスタで名前検索）", (a.name_kanji ?? "").normalize("NFKC").replace(/\s+/g, "")],
+    ["昇格/降格日", c.day],
+    ["（変更前）ポジション", c.from],
+    ["（変更後）ポジション", c.to],
+  ];
+}
 
-export default function KickflowSheet({ a, kind, onClose }: { a: Applicant; kind: KfKind; onClose: () => void }) {
+export type KfKind = "入社" | "退社" | "ポジション変更";
+
+export default function KickflowSheet({ a, kind, pos, onClose }: { a: Applicant; kind: KfKind; pos?: PosChange; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const rows = kind === "入社" ? entryRows(a) : leaveRows(a);
+  const rows = kind === "入社" ? entryRows(a) : kind === "退社" ? leaveRows(a) : posRows(a, pos ?? { from: "", to: a.position ?? "", day: "" });
   const copy = (k: string, v: string) => navigator.clipboard.writeText(v).then(() => setCopied(k));
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

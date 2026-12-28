@@ -4,7 +4,7 @@ import { useState } from "react";
 import { supabase, type Applicant } from "@/lib/supabase";
 import { namesOf, normName } from "@/lib/staff";
 import { useStaff } from "@/lib/use-me";
-import KickflowSheet, { type KfKind } from "@/components/KickflowSheet";
+import KickflowSheet, { type KfKind, type PosChange } from "@/components/KickflowSheet";
 
 export const POSITIONS = ["ビギナー", "リーダー", "マネージャー", "オーナー"] as const;
 export const PROJECTS = ["すまえる", "ASP", "CRTM大阪"] as const;
@@ -31,10 +31,19 @@ export default function StaffCard({ a, patch, onError }: { a: Applicant; patch: 
   const [list] = useStaff();
   const [owner, setOwner] = useState<Applicant[] | null>(null);
   const [kf, setKf] = useState<KfKind | null>(null);
+  const [pos, setPos] = useState<PosChange | undefined>();
   const pill = (on: boolean) => `press rounded-full px-3 py-1.5 text-[14px] font-semibold ${on ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`;
 
   const choose = async (p: string) => {
-    if (p !== "オーナー") return patch({ position: p }, `役職を${p}にしました`);
+    if (p !== "オーナー") {
+      const from = a.position ?? "ビギナー";
+      if (from === p) return;
+      await patch({ position: p }, `役職を${p}にしました`);
+      // kickflowのポジション変更申請の内容を出す
+      setPos({ from, to: p, day: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) });
+      setKf("ポジション変更");
+      return;
+    }
     setOwner(await orgOf(a, list));
   };
   const independ = async () => {
@@ -75,7 +84,7 @@ export default function StaffCard({ a, patch, onError }: { a: Applicant; patch: 
           </button>
         ))}
       </div>
-      {kf && <KickflowSheet a={a} kind={kf} onClose={() => setKf(null)} />}
+      {kf && <KickflowSheet a={a} kind={kf} pos={pos} onClose={() => setKf(null)} />}
 
       {owner && (
         <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
