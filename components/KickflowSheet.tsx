@@ -1,0 +1,49 @@
+"use client";
+// kickflow「01.ガイズ情報連携申請」に入れる内容を、項目ごとにコピーできるように出す（APIが使えないので貼り付けで申請）
+import { useState } from "react";
+import { toIsoDate, type Applicant } from "@/lib/supabase";
+
+const KF_URL = "https://venturesupport.kickflow.com/dashboard/mytickets";
+
+function splitName(n: string): [string, string] {
+  const s = n.normalize("NFKC").trim().split(/\s+/);
+  return s.length >= 2 ? [s[0], s.slice(1).join("")] : [s[0] ?? "", ""];
+}
+
+export function entryRows(a: Applicant): [string, string][] {
+  const [sei, mei] = splitName(a.name_kanji ?? "");
+  return [
+    ["申請チーム", "株式会社Antrace"],
+    ["種別", "ガイズの入社"],
+    ["入社種別", "新しく入社"],
+    ["ガイズ氏名（姓）漢字", sei],
+    ["ガイズ氏名（名）漢字", mei],
+    ["配属案件名", a.assignment ?? ""],
+    ["入社日", toIsoDate(a.start_date ?? a.start) || ""],
+    ["業務委託契約書の締結済チェック", a.contract_signed ? "締結済" : "未締結"],
+  ];
+}
+
+export default function KickflowSheet({ a, onClose }: { a: Applicant; onClose: () => void }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const rows = entryRows(a);
+  const copy = (k: string, v: string) => navigator.clipboard.writeText(v).then(() => setCopied(k));
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <button aria-label="閉じる" onClick={onClose} className="absolute inset-0 bg-black/30" />
+      <div className="glass relative max-h-[85vh] w-full max-w-md space-y-2 overflow-y-auto rounded-2.5xl p-4">
+        <p className="text-[17px] font-semibold">kickflow 入社申請</p>
+        <p className="text-[13px] text-label2">01.ガイズ情報連携申請。項目を押すとコピーします</p>
+        {rows.map(([k, v]) => (
+          <button key={k} onClick={() => copy(k, v)} className="press flex w-full items-center justify-between gap-3 rounded-xl bg-fill/[0.12] px-3 py-2 text-left">
+            <span className="text-[13px] text-label2">{k}</span>
+            <span className={`text-[15px] font-semibold ${v ? "" : "text-ios-red"}`}>{v || "未入力"}{copied === k ? " ✓" : ""}</span>
+          </button>
+        ))}
+        <a href={KF_URL} target="_blank" rel="noreferrer" className="btn-primary block w-full py-2.5 text-center">
+          kickflowを開く
+        </a>
+      </div>
+    </div>
+  );
+}

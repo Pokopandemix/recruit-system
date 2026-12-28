@@ -4,6 +4,7 @@ import { useState } from "react";
 import { supabase, type Applicant } from "@/lib/supabase";
 import { namesOf, normName } from "@/lib/staff";
 import { useStaff } from "@/lib/use-me";
+import KickflowSheet from "@/components/KickflowSheet";
 
 export const POSITIONS = ["ビギナー", "リーダー", "マネージャー", "オーナー"] as const;
 export const PROJECTS = ["すまえる", "ASP", "CRTM大阪"] as const;
@@ -29,6 +30,7 @@ async function orgOf(a: Applicant, list: ReturnType<typeof useStaff>[0]): Promis
 export default function StaffCard({ a, patch, onError }: { a: Applicant; patch: (p: Partial<Applicant>, msg: string) => Promise<void>; onError: (m: string) => void }) {
   const [list] = useStaff();
   const [owner, setOwner] = useState<Applicant[] | null>(null);
+  const [kf, setKf] = useState(false);
   const pill = (on: boolean) => `press rounded-full px-3 py-1.5 text-[14px] font-semibold ${on ? "bg-accent text-white" : "bg-fill/[0.12] text-label"}`;
 
   const choose = async (p: string) => {
@@ -64,6 +66,11 @@ export default function StaffCard({ a, patch, onError }: { a: Applicant; patch: 
       <button onClick={() => patch({ contract_signed: !a.contract_signed }, a.contract_signed ? "契約を未締結に戻しました" : "業務委託契約を締結済にしました")} className={`${pill(!!a.contract_signed)} w-full`}>
         業務委託契約：{a.contract_signed ? "締結済 ✓" : "未締結"}
       </button>
+
+      <button onClick={() => setKf(true)} className="press w-full rounded-full bg-accent/10 px-3 py-2 text-[14px] font-semibold text-accent">
+        kickflow 入社申請の内容を出す
+      </button>
+      {kf && <KickflowSheet a={a} onClose={() => setKf(false)} />}
 
       {owner && (
         <div className="fixed inset-0 z-40 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
