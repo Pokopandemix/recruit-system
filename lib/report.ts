@@ -217,10 +217,23 @@ export function buildReport(rows: ReportRow[], hist: Hist[], answers: Answer[], 
   const byApp = new Map<string, Hist[]>();
   for (const h of hist) (byApp.get(h.applicant_id) ?? byApp.set(h.applicant_id, []).get(h.applicant_id)!).push(h);
   const imported = new Set(rows.filter((r) => jstDay(new Date(r.created_at)) === IMPORT_DAY).map((r) => r.id));
+  // スプシ → アプリの一括反映で一斉に進んだ記録（10分の間に5人以上が「応募」から進んだ）は、一次通過を押した日として使わない
+  const bulk = new Set<string>();
+  {
+    const cnt = new Map<string, number>();
+    const key = (h: Hist) => `${h.changed_at.slice(0, 15)}`; // 10分単位
+    for (const hs of byApp.values()) {
+      const s0 = hs.slice().sort((a, b) => a.changed_at.localeCompare(b.changed_at));
+      const up = s0[0]?.stage === "応募" ? s0.find((h) => h.stage !== "応募") : undefined;
+      if (up) cnt.set(key(up), (cnt.get(key(up)) ?? 0) + 1);
+    }
+    for (const [k, n] of cnt) if (n >= 5) bulk.add(k);
+  }
   const histSet = (id: string): string | null => {
     const hs = (byApp.get(id) ?? []).slice().sort((a, b) => a.changed_at.localeCompare(b.changed_at));
     if (!hs.length || hs[0].stage !== "応募") return null;
     const up = hs.find((h) => h.stage !== "応募");
+    if (up && bulk.has(up.changed_at.slice(0, 15))) return null;
     const d = up ? jstDay(new Date(up.changed_at)) : null;
     // 12/6の一括登録で入った人の記録（その日に一斉に一次通過になっている）は設置日に使わない
     if (d === IMPORT_DAY && imported.has(id)) return null;
