@@ -123,6 +123,7 @@ export type Applicant = {
   assignment: string | null;
   location_pref: string | null;
   resign: string | null;
+  ob_ng_reason: string | null; // OB不採用の理由（合格表の「OB不採用理由」）
   position: string | null; // 役職（ビギナー・リーダー・マネージャー・オーナー）
   contract_signed: boolean | null; // 業務委託契約の締結
   apply_month: string | null;
@@ -356,6 +357,7 @@ export const PASSER_FIELDS: (FieldSpec & { sheet: string })[] = [
   { key: "h2_days", label: "勤務日数", kind: "select", options: DAYS, sheet: "勤務日数" },
   { key: "h2_location", label: "勤務地希望", kind: "select", options: AREAS, sheet: "勤務地希望" },
   { key: "assignment", label: "配属先拠点", kind: "select", options: BASES, sheet: "配属先拠点" },
+  { key: "ob_ng_reason", label: "OB不採用理由", kind: "textarea", sheet: "OB不採用理由" },
   { key: "resign", label: "退社日", kind: "date", sheet: "退社" },
   { key: "address", label: "住所", kind: "textarea", sheet: "住所" },
   { key: "leader_hit", label: "リーダーヒット", kind: "select", options: ["〇"], sheet: "リーダーヒット" },
