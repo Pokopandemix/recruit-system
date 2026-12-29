@@ -8,7 +8,7 @@
  *    実行ユーザー: 自分 / アクセスできるユーザー: 全員 → デプロイ → URLを控える
  */
 const APP_TAB = "Antrace";
-const APP_WIDTH = 15; // 読み取る列数（A〜O）
+const APP_WIDTH = 16; // 読み取る列数（A〜P）
 
 // 1行目の見出しから列を探す（見つからなければ既定の列）
 function appCols_(sh, headRow) {
@@ -34,6 +34,7 @@ function appCols_(sh, headRow) {
     residence: find(["住まい"], 13),
     memo: find(["メモ"], 14),
     firstDay: find(["一次面談日"], 15), // 一次面談の日（応募が来た日＝一次面談の日）
+    reason: find(["落ち理由"], 0), // 一次落ちの理由
   };
   c.date = c.source > 1 ? c.source - 1 : 1;
   return c;
@@ -739,6 +740,12 @@ function appFirstResult_(d) {
     if (/対象外|ブラックリスト|入社済/.test(cur)) return { row: row, st: cur, skipped: true };
     const st = d.result === "通過" ? "〇" : d.result === "落ち" ? "落ち" : /^(〇|○|落ち)$/.test(cur) ? "" : cur;
     if (st !== cur) sh.getRange(row, C.st).setValue(st);
+    // 落ちの理由（落ち以外にしたら消す）
+    if (C.reason) {
+      const why = d.result === "落ち" ? String(d.reason || "").trim() : "";
+      const old = String(disp[row - 1][C.reason - 1] || "").trim();
+      if ((d.result === "落ち" ? why && why !== old : old && st !== "落ち")) sh.getRange(row, C.reason).setValue(why);
+    }
     // 保留から通過にしたときは、一次面談日を通過にした日にする（日報はこの日で数える）
     if (d.result === "通過" && d.day && C.firstDay) sh.getRange(row, C.firstDay).setValue(String(d.day).replace(/-/g, "/"));
     return { row: row, st: st, day: d.result === "通過" && d.day ? d.day : undefined };

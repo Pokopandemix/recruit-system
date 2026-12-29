@@ -272,7 +272,7 @@ export default function ApplicantDetailPage() {
   const firstRes = (x: Applicant): string | null =>
     x.pass_first ? "通過" : !x.active ? (/辞退/.test(x.dropout_reason ?? "") ? "辞退" : x.end_type === "不採用" ? "落ち" : null) : isHold(x) ? "保留" : null;
   // 一次の結果を応募管理のSTに書く（通過→〇・落ち→落ち・それ以外→空）。通過なら合格表にも行を作る
-  async function pushFirstSheet(x: Applicant, result: string | null) {
+  async function pushFirstSheet(x: Applicant, result: string | null, reason?: string | null) {
     // 保留にしていた人を通過にしたら、一次面談日を今日にする（日報は今日の通過として数える）
     const day = result === "通過" && isHold(x) ? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) : undefined;
     const post = (body: object) =>
@@ -282,7 +282,7 @@ export default function ApplicantDetailPage() {
     const who = { name_kanji: x.name_kanji, name_kana: x.name_kana, phone: x.phone };
     const [st, ps] = await Promise.all([
       (async () => {
-        const r1 = await post({ action: "firstResult", data: { ...who, result, day } });
+        const r1 = await post({ action: "firstResult", data: { ...who, result, day, reason: result === "落ち" ? (reason ?? x.dropout_reason ?? "") : "" } });
         if (!/見つかりません/.test(r1.error ?? "")) return r1;
         // 応募管理にいない人（登録時の追記失敗など）は、行を足してからもう一度書く
         const ap = await post({
@@ -293,7 +293,7 @@ export default function ApplicantDetailPage() {
           },
         });
         if (ap.error) return { error: `応募管理に行を足せませんでした（${ap.error}）` };
-        const r2 = await post({ action: "firstResult", data: { ...who, result, day } });
+        const r2 = await post({ action: "firstResult", data: { ...who, result, day, reason: result === "落ち" ? (reason ?? x.dropout_reason ?? "") : "" } });
         return r2.error ? r2 : { ...r2, added: true };
       })(),
       result === "通過"
@@ -355,6 +355,7 @@ export default function ApplicantDetailPage() {
     if (!a || firstRes(a) !== "落ち" || !why || why === reasonSent.current) return;
     reasonSent.current = why;
     void pushFirstTT(a.id, "落ち", why);
+    void pushFirstSheet(a, "落ち", why); // 応募管理の「落ち理由」にも書く
   }
 
   // 対象外（電話の段階で対象にならない人）
