@@ -329,7 +329,10 @@ export function coOf(a: CoSrc, title?: string | null): "Antrace" | "universe" {
 }
 export function Co({ a, title, className = "ml-1.5" }: { a: CoSrc; title?: string | null; className?: string }) {
   const co = coOf(a, title);
+  const spo = /スポジョバ|spojoba/i.test(a.source ?? "");
   return (
+    <>
+    {spo && <span className="ml-1 align-[1px] text-[14px]" title="スポジョバ" aria-label="スポジョバ">⚽</span>}
     <span
       className={`${className} inline-block rounded px-1 align-[1px] text-[14px] font-bold leading-[18px] ${
         co === "universe" ? "bg-[#0a84ff]/12 text-[#0a6fd6]" : "bg-[#e5323b]/12 text-[#d42a33]"
@@ -338,5 +341,6 @@ export function Co({ a, title, className = "ml-1.5" }: { a: CoSrc; title?: strin
       {(a.company ?? "").replace(/antrace|universe/gi, "").trim()}
       {co}
     </span>
+    </>
   );
 }
