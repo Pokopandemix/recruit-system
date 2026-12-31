@@ -371,6 +371,13 @@ export default function ApplicantDetailPage() {
     await logCall(a.id, "外す");
   }
 
+  // 外れた人を対応中（と応募管理）に戻す
+  async function onCall() {
+    if (!a) return;
+    await patchNow({ in_call: true, archived_at: null }, "対応中に戻しました");
+    await logCall(a.id, "メモ", "対応中に戻しました");
+  }
+
   async function remove() {
     if (!a || !confirm("この求職者を削除しますか？")) return;
     await supabase.from("applicants").delete().eq("id", a.id);
@@ -392,7 +399,9 @@ export default function ApplicantDetailPage() {
   const actions: SheetAction[] = a.active && preFirst
     ? [
         { label: "対象外にする", tone: "red", onClick: () => void outOfScope() },
-        ...(a.in_call ? [{ label: "対応中から外す", onClick: () => void offCall() }] : []),
+        ...(a.in_call && !a.archived_at
+          ? [{ label: "対応中から外す", onClick: () => void offCall() }]
+          : [{ label: "対応中に戻す", onClick: () => void onCall() }]),
       ]
     : a.active
     ? [
