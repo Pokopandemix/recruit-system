@@ -53,7 +53,7 @@ ${isZoom(p) ? ZOOM_JOIN : `【会場】${VENUE[p.location ?? ""] ?? VENUE["東�
 }
 
 // 初回連絡の2回目（電話がつながらなかったとき）
-export const CALL_FROM = "〇〇〇-〇〇〇〇-〇〇〇〇"; // 電話をかけた番号
+export const CALL_FROM = "090-9367-5749"; // 電話をかけた番号
 export function smsText2(p: P): string {
   const name = displayName(p) || "〇〇";
   return `${name}様
