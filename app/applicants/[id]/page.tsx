@@ -143,7 +143,7 @@ export default function ApplicantDetailPage() {
   const ttDirty = useRef(false);
   const ttBusy = useRef(false);
   const syncTT = useCallback(
-    async (x: Applicant) => {
+    async (x: Applicant, force = false) => {
       if (ttBusy.current) return;
       const when = secondAt(x);
       const iso = toIsoDateTime(when);
@@ -152,7 +152,7 @@ export default function ApplicantDetailPage() {
       const [uuid, at, z] = (x.tt_second ?? "").split("|");
       if (!want && !uuid) return;
       // 年の書き方が違うだけなら入れ直さない（Zoomを切り替えたらタイトルを変えるので入れ直す）
-      if (uuid && want && toIsoDateTime(secondAt({ ...x, second_interview_at: at })) === iso && (z === "zoom") === zoom) return;
+      if (!force && uuid && want && toIsoDateTime(secondAt({ ...x, second_interview_at: at })) === iso && (z === "zoom") === zoom) return;
       ttBusy.current = true;
       try {
         const items = want
@@ -608,9 +608,9 @@ export default function ApplicantDetailPage() {
             }}
           />
           {/* 二次面接がTimeTreeに未登録なら手動で入れ直せる */}
-          {a.pass_first && toIsoDateTime(a.second_interview_at) && !(a.tt_second ?? "").split("|")[0] && (
-            <button onClick={() => void syncTT(a)} className="btn-tinted mt-2 w-full py-2 text-[14px]">
-              二次面接をTimeTreeに入れる
+          {a.pass_first && toIsoDateTime(secondAt(a)) && (
+            <button onClick={() => void syncTT(a, true)} className="btn-tinted mt-2 w-full py-2 text-[14px]">
+              {(a.tt_second ?? "").split("|")[0] ? "TimeTreeの二次面接を入れ直す" : "二次面接をTimeTreeに入れる"}
             </button>
           )}
           {!a.active && (
