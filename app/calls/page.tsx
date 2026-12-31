@@ -23,7 +23,7 @@ function StatusChip({ r, className = "" }: { r: Row; className?: string }) {
   const t = hold ? "保留" : r.a.next_call_at ? "時節" : r.rusu > 0 ? `留守${r.rusu}` : "";
   return (
     <span
-      className={`inline-block w-[3.4rem] rounded-md py-1 text-center text-[11px] font-bold ${
+      className={`inline-block w-[2.4rem] rounded py-0.5 text-center text-[10px] font-bold leading-tight ${
         hold ? "bg-ios-purple text-white" : r.a.next_call_at ? "bg-accent text-white" : r.rusu > 0 ? "bg-ios-orange text-white" : ""
       } ${className}`}
     >
@@ -200,17 +200,17 @@ function CallRow({ r }: { r: Row }) {
   const soon = at && !late && at - Date.now() < 10 * 60000;
   const last = r.calls[0];
   return (
-    <div className="flex items-center gap-3 py-2.5 pl-3 pr-3">
+    <div className="flex items-center gap-2 py-2 pl-2 pr-2">
       {/* 押すとその人の画面（留守・時節・繋がった などの記録もそこで） */}
-      <Link href={`/calls/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+      <Link href={`/calls/${a.id}`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
         <StatusChip r={r} className="shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-medium">
+          <span className="block break-words text-[16px] font-medium leading-snug">
             {a.name_kanji || a.name_kana}
             <AgeGender age={a.age} gender={a.gender} />
             {a.phone && <span className="ml-2 text-[13px] font-normal tabular-nums text-label2">{telText(a.phone)}</span>}
           </span>
-          <span className="block truncate text-[12px] text-label2">
+          <span className="mt-0.5 block break-words text-[12px] leading-snug text-label2">
             <Co a={a} className="mr-1" />
             {a.next_call_at ? (
               <span className={`font-semibold ${late ? "text-ios-red" : soon ? "text-ios-orange" : "text-accent"}`}>
@@ -234,7 +234,7 @@ function CallRow({ r }: { r: Row }) {
           } catch {}
         }}
         aria-label="発信"
-        className={`press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
+        className={`press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${a.phone ? "bg-ios-green" : "pointer-events-none bg-label3"}`}
       >
         {Icon.phone("h-5 w-5")}
       </a>
