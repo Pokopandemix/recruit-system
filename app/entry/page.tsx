@@ -637,19 +637,18 @@ function RecentEntries({ reload }: { reload: number }) {
               <Link href={`/entry/${a.id}`} className={`flex items-center gap-3 py-2.5 pl-4 pr-3 hl ${areaRow(a.location)}`}>
                 <span className={`h-2 w-2 shrink-0 rounded-full ${areaDot(a.location)}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[16px] font-medium">
+                  <p className="break-words text-[16px] font-medium leading-snug">
                     {a.name_kanji || a.name_kana}
                     <AgeGender age={a.age} gender={a.gender} />
                     <Co a={a} />
                     {a.name_kanji && a.name_kana && <span className="ml-1.5 text-[12px] font-normal text-label3">{a.name_kana}</span>}
                   </p>
-                  <p className="truncate text-[13px] text-label2">
+                  <p className="mt-0.5 break-words text-[13px] leading-snug text-label2">
                     {a.archived_at && <span className="mr-1 font-semibold text-ios-orange">アーカイブ済</span>}
                     {[a.apply_date, a.location, a.source, a.job_title || a.desired_job].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {!a.active && <span className="text-[12px] font-medium text-ios-red">{endLabel(a)}</span>}
-                <SmsButton p={a as never} />
                 <span className="text-label3">{Icon.chevron()}</span>
               </Link>
             </SwipeRow>
