@@ -52,6 +52,18 @@ ${isZoom(p) ? ZOOM_JOIN : `【会場】${VENUE[p.location ?? ""] ?? VENUE["東�
 引き続きどうぞ宜しくお願い致します。`;
 }
 
+// 初回連絡の2回目（電話がつながらなかったとき）
+export const CALL_FROM = "〇〇〇-〇〇〇〇-〇〇〇〇"; // 電話をかけた番号
+export function smsText2(p: P): string {
+  const name = displayName(p) || "〇〇";
+  return `${name}様
+株式会社${company(p)}の採用担当、${SENDER}です。
+
+${CALL_FROM}よりお電話させていただきました。
+お手すきの際に折り返しいただくか、電話面談をご希望でしたら、その旨をご返信いただけますと幸いです。
+よろしくお願いいたします。`;
+}
+
 // 保留にしていた人へ、翌日に送る一次通過のご連絡（最終面接の候補日時つき）
 export function passFirstText(p: P, slots: number[]): string {
   const name = displayName(p) || "〇〇";

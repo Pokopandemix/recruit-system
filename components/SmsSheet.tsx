@@ -3,7 +3,7 @@
 import { ImeTextarea } from "@/components/ImeInput";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { smsLink, smsText, passFirstText, passFirstText2, displayName } from "@/lib/messages";
+import { smsLink, smsText, smsText2, passFirstText, passFirstText2, displayName } from "@/lib/messages";
 import type { EntryData } from "@/lib/supabase";
 
 type P = EntryData & { pass_first?: boolean };
@@ -24,7 +24,15 @@ export default function SmsButton({ p, className = "" }: { p: P; className?: str
       >
         SMS
       </button>
-      {open && createPortal(<SmsSheet p={p} onClose={() => setOpen(false)} />, document.body)}
+      {open &&
+        createPortal(
+          <SmsSheet
+            p={p}
+            onClose={() => setOpen(false)}
+            tabs={p.pass_first ? undefined : [{ label: "初回", text: smsText(p) }, { label: "2回目", text: smsText2(p) }]}
+          />,
+          document.body
+        )}
     </>
   );
 }
@@ -119,7 +127,7 @@ function SmsSheet({ p, onClose, initial, title, warn, tabs }: { p: P; onClose: (
         <div className="flex items-center justify-between">
           <p className="text-[15px] font-semibold">
             SMS · {displayName(p)}
-            <span className="ml-1.5 text-[12px] font-normal text-label2">{title ?? (p.pass_first ? "最終面接のご案内" : "初回連絡")}</span>
+            <span className="ml-1.5 text-[12px] font-normal text-label2">{title ?? (p.pass_first ? "最終面接のご案内" : tabs ? (tab === 0 ? "初回連絡" : "初回連絡・2回目") : "初回連絡")}</span>
           </p>
           <button onClick={onClose} className="text-[15px] text-accent">
             閉じる
