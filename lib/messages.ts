@@ -59,7 +59,7 @@ export function smsText2(p: P): string {
   return `${name}様
 株式会社${company(p)}の採用担当、${SENDER}です。
 
-${CALL_FROM}よりお電話させていただきました。
+「${p.job_title || p.desired_job || "〇〇"}」の募集の件で、${CALL_FROM}よりお電話させていただきました。
 お手すきの際に折り返しいただくか、電話面談をご希望でしたら、その旨をご返信いただけますと幸いです。
 よろしくお願いいたします。`;
 }
