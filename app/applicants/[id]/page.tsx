@@ -437,6 +437,15 @@ export default function ApplicantDetailPage() {
             <span className="flex items-center gap-1.5">
               {isHold(a) && !a.pass_first && <PassSmsButton p={a as never} />}
               <SmsButton p={a as never} />
+              {a.phone && (
+                <a
+                  href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}
+                  aria-label="発信"
+                  className="press flex h-8 w-8 items-center justify-center rounded-full bg-ios-green text-white"
+                >
+                  {Icon.phone("h-4 w-4")}
+                </a>
+              )}
             </span>
           } />
         <div className="flex items-center gap-1.5 text-[15px] text-label2">

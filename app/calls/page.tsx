@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AgeGender, Co, Icon, PageHeader, useUndo } from "@/components/ui";
+import { garaSet } from "@/lib/gara";
 import SwipeRow from "@/components/SwipeRow";
 import { ImeInput } from "@/components/ImeInput";
 import { supabase, toIsoDateTime, type Applicant } from "@/lib/supabase";
@@ -140,6 +141,18 @@ export default function CallsPage() {
     };
   }, [rows]);
 
+  // ガラ回し：最後の記録が留守の人（時節・一次の日時なし）を、その留守が古い順に
+  const gara = useMemo(() => {
+    const last = (r: Row) => r.calls.find((c) => c.result !== "メモ");
+    return toCall
+      .filter((r) => last(r)?.result === "留守")
+      .sort((x, y) => +new Date(last(x)!.at) - +new Date(last(y)!.at));
+  }, [toCall]);
+  const startGara = () => {
+    garaSet({ ids: gara.map((r) => r.a.id), names: Object.fromEntries(gara.map((r) => [r.a.id, r.a.name_kanji || r.a.name_kana || ""])) });
+    router.push(`/calls/${gara[0].a.id}`);
+  };
+
   return (
     <div className="space-y-5">
       {me?.leader && <p className="rounded-2xl bg-ios-orange/10 px-4 py-2.5 text-[14px] text-ios-orange">閲覧のみ：対応中（一次前）の人は管理者が操作します</p>}
@@ -168,6 +181,11 @@ export default function CallsPage() {
       {!rows && !err && <p className="py-6 text-center text-label3">読み込み中…</p>}
 
       {undo.node}
+      {gara.length > 0 && (
+        <button onClick={startGara} className="btn-tinted w-full py-3 text-[15px] font-semibold">
+          ガラ回し（留守の人 {gara.length}人・古い順）
+        </button>
+      )}
       {scheduled.length > 0 && <Section title="時節" rows={scheduled} onArchive={archive} />}
       {toCall.length > 0 && <Section title="時節なし" rows={toCall} onArchive={archive} />}
       {firstWait.length > 0 && <Section title="一次面接待ち" rows={firstWait} onArchive={archive} />}

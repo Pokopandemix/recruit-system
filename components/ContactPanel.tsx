@@ -8,6 +8,7 @@ import { daysSinceApply, fmt, logCall, type Call } from "@/lib/calls";
 import { ImeInput } from "@/components/ImeInput";
 import TimePick from "@/components/TimePick";
 import { Busy, useDone } from "@/components/ui";
+import { garaGet, garaNext, garaPos, garaSet } from "@/lib/gara";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -89,12 +90,30 @@ export default function ContactPanel({
     setErr(null);
     try {
       onMsg(await rusuSave());
-      router.replace("/calls");
+      goNext();
     } catch (e) {
       setErr((e as Error).message);
       setBusy("");
     }
   };
+  // ガラ回し中なら次の人へ、終わったら（ガラ回しでなければ）一覧へ
+  const [pos, setPos] = useState<{ i: number; n: number } | null>(null);
+  useEffect(() => setPos(fromCalls ? garaPos(a.id) : null), [a.id, fromCalls]);
+  const goNext = () => {
+    const next = pos ? garaNext(a.id) : null;
+    if (next) return router.replace(`/calls/${next}`);
+    if (pos) {
+      garaSet(null);
+      onMsg("ガラ回しが終わりました");
+    }
+    router.replace("/calls");
+  };
+  const stopGara = () => {
+    garaSet(null);
+    setPos(null);
+  };
+  const nextName = pos ? garaGet()?.names[garaNext(a.id) ?? ""] : "";
+
   const doJisetsu = () =>
     run("時節", async () => {
       const d = new Date(at);
@@ -141,6 +160,18 @@ export default function ContactPanel({
 
   return (
     <div className="space-y-2.5">
+      {pos && (
+        <div className="flex items-center gap-2 rounded-xl bg-ios-orange/12 px-3 py-2 text-[13px]">
+          <span className="font-semibold text-ios-orange">ガラ回し {pos.i}/{pos.n}</span>
+          <span className="min-w-0 flex-1 truncate text-label2">{nextName ? `次：${nextName}` : "この人で最後"}</span>
+          <button type="button" onClick={goNext} className="font-semibold text-accent">
+            {nextName ? "次へ" : "終える"}
+          </button>
+          <button type="button" onClick={stopGara} className="text-label3">
+            やめる
+          </button>
+        </div>
+      )}
       {calling && (
         <>
           <div className="flex items-baseline gap-2">
